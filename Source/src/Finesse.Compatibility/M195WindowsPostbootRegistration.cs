@@ -350,15 +350,15 @@ internal static class M195WindowsPostbootRegistration
             $already=Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
             if($already) {throw 'M195_STEP11_TASK_ALREADY_EXISTS'}
             $action=New-ScheduledTaskAction -Execute $exe -Argument $arguments -WorkingDirectory (Split-Path -Parent $exe)
-            $trigger=New-ScheduledTaskTrigger -AtLogOn
-            $principal=New-ScheduledTaskPrincipal -UserId $sid -LogonType Interactive -RunLevel Highest
+            $trigger=New-ScheduledTaskTrigger -AtLogOn -User $sid
+            $principal=New-ScheduledTaskPrincipal -UserId $sid -LogonType Interactive -RunLevel Limited
             $settings=New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 20)
             Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -ErrorAction Stop | Out-Null
             $r=Get-ScheduledTask -TaskName $taskName -ErrorAction Stop
             if(@($r.Actions).Count -ne 1 -or @($r.Triggers).Count -ne 1 -or
                [string]$r.Actions[0].Execute -ine $exe -or
                [string]$r.Actions[0].Arguments -cne $arguments -or
-               [string]$r.Principal.RunLevel -notin @('Highest','1') -or
+               [string]$r.Principal.RunLevel -notin @('Limited','0') -or
                [string]$r.Principal.LogonType -notin @('Interactive','InteractiveToken','3')) {
                throw 'M195_STEP11_TASK_READBACK_FAILED'
             }
@@ -399,7 +399,7 @@ internal static class M195WindowsPostbootRegistration
             if(@($task.Actions).Count -ne 1 -or
                [string]$task.Actions[0].Execute -ine $exe -or
                [string]$task.Actions[0].Arguments -cne $args -or
-               [string]$task.Principal.RunLevel -notin @('Highest','1')) {
+               [string]$task.Principal.RunLevel -notin @('Limited','0')) {
               throw 'M195_STEP12_TASK_CLEANUP_IDENTITY_MISMATCH'
             }
             $taskSid=[string]$task.Principal.UserId

@@ -1,4 +1,6 @@
 using System.Security.Principal;
+using System.Diagnostics;
+using System.ComponentModel;
 using System.Windows.Forms;
 using Finesse.Compatibility;
 
@@ -16,35 +18,78 @@ internal static class Program
              !M195PostbootDispatch.IsExactResumeCommand(args)))
             return 2;
 
-        // app.manifest requests elevation once at process launch. The same
-        // elevated process handles all 11 preboot steps. The postboot Task
-        // Scheduler launch uses highest InteractiveToken without another
-        // installer self-relaunch or UAC request.
-        using WindowsIdentity identity = WindowsIdentity.GetCurrent();
-        if (!new WindowsPrincipal(identity).IsInRole(
-                WindowsBuiltInRole.Administrator))
-        {
-            MessageBox.Show("Administrator approval is required to install the driver.",
-                "Finesse", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            return 5;
-        }
-
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+        using WindowsIdentity identity = WindowsIdentity.GetCurrent();
+        bool elevated = new WindowsPrincipal(identity).IsInRole(
+            WindowsBuiltInRole.Administrator);
 
         if (args.Length == 1)
         {
-            // Mandatory earliest executable dispatch: never launch the
-            // normal GUI or start a new installation for this argument.
+            // A limited logon task displays consent before requesting elevation.
+            // The protected staged host and SID-bound ticket are checked even
+            // before consent; the elevated child independently checks again.
+            if (!elevated)
+            {
+                try
+                {
+                    string exe = Environment.ProcessPath ?? throw new IOException("Executable unavailable.");
+                    var state = M195WindowsPostbootRegistration.ReadStagedStateAsync(
+                        exe, CancellationToken.None).GetAwaiter().GetResult();
+                    if (!M195PostbootTicketContract.IsNewBoot(state.Pending.RegisteredBootIdentity,
+                            M195PostbootTicketContract.CurrentBootUtc()))
+                        return 21;
+                    if (MessageBox.Show("Finesse requires administrator permission for one final validation check. Would you like to proceed?",
+                        "Finesse — Final installation verification", MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Question) == DialogResult.Yes)
+                    {
+                        if (RequestElevation(M195PostbootTicketContract.ResumeArgument))
+                            return 0;
+                    }
+                    MessageBox.Show("No check performed. Installation validation cannot be verified automatically. Your installation has not been modified. You may verify later by running the pending Finesse validation again.",
+                        "Finesse — Installation not verified", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    // Keep the limited task for a later retry. No elevated
+                    // cleanup or recovery is authorized by declining.
+                    return 22;
+                }
+                catch (Exception)
+                {
+                    MessageBox.Show("Finesse could not read the pending validation transaction.",
+                        "Finesse", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return 21;
+                }
+            }
             using var postboot = new M195PostbootStatusForm();
             Application.Run(postboot);
             return postboot.ResultCode ?? 21;
         }
 
+        if (!elevated)
+            return RequestElevation(null) ? 0 : 5;
+
         using var gui = new M195InstallForm();
         Application.Run(gui);
         return gui.ResultCode;
+    }
+
+    private static bool RequestElevation(string? argument)
+    {
+        try
+        {
+            var start = new ProcessStartInfo(Environment.ProcessPath ??
+                throw new IOException("Executable unavailable.")) {
+                UseShellExecute = true, Verb = "runas",
+                WorkingDirectory = Environment.SystemDirectory
+            };
+            if (argument is not null) start.ArgumentList.Add(argument);
+            using Process? child = Process.Start(start);
+            return child is not null;
+        }
+        catch (Win32Exception error) when (error.NativeErrorCode == 1223)
+        {
+            return false;
+        }
     }
 
     internal static string ReadOriginal194Manifest()

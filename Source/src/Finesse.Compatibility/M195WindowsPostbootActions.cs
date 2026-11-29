@@ -34,6 +34,10 @@ internal sealed class M195WindowsPostbootActions : M195LifecycleSequence.IPostbo
     internal static async Task<M195LifecycleSequence.PostbootOutcome> ResumeAsync(
         string executingFinesseExe, CancellationToken token = default)
     {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        using var identity = WindowsIdentity.GetCurrent();
+        if (!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
+            throw new UnauthorizedAccessException("FINESSE_POSTBOOT_ADMIN_REQUIRED");
         // The staged SHA-verified executable and exact SID/state are checked
         // BEFORE any Windows PnP or software-state observation.
         var state = await M195WindowsPostbootRegistration.ReadStagedStateAsync(
