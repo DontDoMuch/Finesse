@@ -389,7 +389,16 @@ internal static class M195WindowsPostbootRegistration
             $exe=Decode('@EXE@')
             $args=Decode('@ARGS@')
             $sid=Decode('@SID@')
-            $task=Get-ScheduledTask -TaskName $taskName -ErrorAction Stop
+            $task=Get-ScheduledTask -TaskName $taskName -TaskPath '\' -ErrorAction SilentlyContinue
+            if(-not $task) {
+              # Distinguish an absent task from a failed scheduler query.
+              $all=@(Get-ScheduledTask -TaskPath '\' -ErrorAction Stop)
+              if(@($all | Where-Object {$_.TaskName -eq $taskName}).Count -ne 0) {
+                throw 'FINESSE_TASK_QUERY_INCONSISTENT'
+              }
+              Write-Output 'FINESSE_TASK_ABSENT'
+              return
+            }
             if(@($task.Actions).Count -ne 1 -or
                [string]$task.Actions[0].Execute -ine $exe -or
                [string]$task.Actions[0].Arguments -cne $args -or
@@ -402,7 +411,10 @@ internal static class M195WindowsPostbootRegistration
                 [Security.Principal.SecurityIdentifier]).Value
             }
             if($taskSid -ne $sid) {throw 'M195_STEP12_TASK_CLEANUP_PRINCIPAL_CHANGED'}
-            Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction Stop
+            Unregister-ScheduledTask -TaskName $taskName -TaskPath '\' -Confirm:$false -ErrorAction Stop
+            $remaining=@(Get-ScheduledTask -TaskPath '\' -ErrorAction Stop | Where-Object {$_.TaskName -eq $taskName})
+            if($remaining.Count -ne 0) {throw 'FINESSE_TASK_REMOVAL_NOT_VERIFIED'}
+            Write-Output 'FINESSE_TASK_ABSENT'
             """;
         script = script.Replace("@TASK@", Enc(state.TaskName), StringComparison.Ordinal)
             .Replace("@EXE@", Enc(state.StagedExecutablePath), StringComparison.Ordinal)
@@ -421,7 +433,7 @@ internal static class M195WindowsPostbootRegistration
         var output = child.StandardOutput.ReadToEndAsync(token);
         var errors = child.StandardError.ReadToEndAsync(token);
         await Task.WhenAll(output, errors, child.WaitForExitAsync(token));
-        if (child.ExitCode != 0)
+        if (child.ExitCode != 0 || !output.Result.Contains("FINESSE_TASK_ABSENT", StringComparison.Ordinal))
             throw new InvalidDataException(
                 "M195_STEP12_TASK_CLEANUP_FAILED_" + child.ExitCode + ":" +
                 errors.Result[..Math.Min(1024, errors.Result.Length)]);
