@@ -185,6 +185,28 @@ internal sealed class M195WindowsPostbootActions : M195LifecycleSequence.IPostbo
                     exported.FilesIncluded, exported.PrebootFilesIncluded,
                     exported.Sha256Sidecar
                 }, CancellationToken.None);
+            try
+            {
+                var inventory = FinesseRuntimeCleanup.InspectDisposableExtractions(
+                    state.SourceSessionWorkspace);
+                await M195WindowsPostbootRegistration.WriteNewAsync(
+                    Path.Combine(reports, "Finesse-CleanupInventory.json"), new {
+                        state.Pending.TransactionId, inventory.Candidates,
+                        inventory.Warnings, DeletionPerformed = false,
+                        RecoveryBackupPreserved = true
+                    }, CancellationToken.None);
+            }
+            catch (Exception cleanupError)
+            {
+                try
+                {
+                    await M195WindowsPostbootRegistration.WriteNewAsync(
+                        Path.Combine(reports, "Finesse-CleanupInventoryWarning.json"), new {
+                            Warning = cleanupError.Message, DeletionPerformed = false
+                        }, CancellationToken.None);
+                }
+                catch { /* diagnostic only */ }
+            }
         }
         catch (Exception reportError)
         {
