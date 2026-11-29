@@ -53,6 +53,14 @@ public static class M195WindowsGpuInventory
         return matches[0];
     }
 
+    /// <summary>Choose an actual reported hardware ID for the selected subsystem.</summary>
+    internal static string? SelectRecoveryHardwareId(ExactGpu observed) =>
+        observed.Display.HardwareIds
+            .Where(id => HandheldProfiles.ResolveDeviceIdentity(id) == observed.Profile)
+            .OrderByDescending(id => id.Equals(observed.Profile.HardwareId, StringComparison.OrdinalIgnoreCase))
+            .ThenByDescending(id => id.Length)
+            .FirstOrDefault();
+
     /// <summary>Read-only native Windows enumeration of present display-class devices.</summary>
     public static Task<IReadOnlyList<ObservedDisplay>> EnumerateAsync(
         CancellationToken token = default)

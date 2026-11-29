@@ -746,6 +746,13 @@ foreach (var profile in new[] { HandheldProfiles.Go1, HandheldProfiles.GoS, Hand
     Check(M195WindowsGpuInventory.RequireUniqueExactGpu(
         [DisplayFor(profile) with { HardwareIds = [baseId + "&REV_FF", baseId] }]).Profile == profile,
         "revision-independent device routing " + profile.Id);
+    var recoveryGpu = M195WindowsGpuInventory.RequireUniqueExactGpu(
+        [DisplayFor(profile) with { HardwareIds = [baseId, baseId + "&REV_FF"] }]);
+    Check(M195WindowsGpuInventory.SelectRecoveryHardwareId(recoveryGpu) == baseId + "&REV_FF",
+        "recovery chooses observed revision, not fabricated recipe ID " + profile.Id);
+    Check(M195WindowsGpuInventory.SelectRecoveryHardwareId(recoveryGpu with {
+        Display = recoveryGpu.Display with { HardwareIds = ["PCI\\VEN_1002&DEV_0000"] }
+    }) is null, "recovery rejects unrelated hardware ID " + profile.Id);
     Check(HandheldProfiles.ResolveDeviceIdentity(baseId + "&REV_ZZ") is null &&
           HandheldProfiles.ResolveDeviceIdentity(baseId + "&OTHER") is null &&
           HandheldProfiles.ResolveDeviceIdentity(baseId.Replace("SUBSYS_", "SUBSYS_F")) is null,

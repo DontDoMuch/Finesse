@@ -285,18 +285,7 @@ internal sealed class M195WindowsPostbootActions : M195LifecycleSequence.IPostbo
             }
             else
             {
-                string? hardwareId = current.Display.HardwareIds.FirstOrDefault(h =>
-                    string.Equals(h, pending.ExactHardwareId,
-                        StringComparison.OrdinalIgnoreCase));
-                if (hardwareId is null &&
-                    current.Profile == HandheldProfiles.Go1)
-                {
-                    string revisionless = pending.ExactHardwareId.Split(
-                        "&REV_", StringSplitOptions.None)[0];
-                    hardwareId = current.Display.HardwareIds.FirstOrDefault(h =>
-                        string.Equals(h, revisionless,
-                            StringComparison.OrdinalIgnoreCase));
-                }
+                string? hardwareId = M195WindowsGpuInventory.SelectRecoveryHardwareId(current);
                 if (hardwareId is null)
                 {
                     status = "RECOVERY_BIND_HARDWARE_ID_NOT_PRESENT";

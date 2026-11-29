@@ -352,15 +352,7 @@ public static class M195WindowsNativeBind
                 observed.Display.PublishedInf, observed.Display.Version,
                 observed.Display.ProblemCode, true,
                 "RECOVERY_VERIFIED_CODE0_BASELINE");
-        string? hardwareId = observed.Display.HardwareIds.FirstOrDefault(h =>
-            string.Equals(h, device.ExactHardwareId, StringComparison.OrdinalIgnoreCase));
-        if (hardwareId is null && device.Profile == HandheldProfiles.Go1)
-        {
-            string revisionless = device.ExactHardwareId[
-                ..device.ExactHardwareId.IndexOf("&REV_", StringComparison.Ordinal)];
-            hardwareId = observed.Display.HardwareIds.FirstOrDefault(h =>
-                string.Equals(h, revisionless, StringComparison.OrdinalIgnoreCase));
-        }
+        string? hardwareId = M195WindowsGpuInventory.SelectRecoveryHardwareId(observed);
         if (hardwareId is null)
             throw new InvalidDataException("M195_PREBOOT_RECOVERY_EXACT_HARDWARE_ID_MISSING");
         var plan = new BindPlan(device.InstanceId, hardwareId,
@@ -388,6 +380,7 @@ public static class M195WindowsNativeBind
         if (observed.Profile != expected ||
             !observed.Display.InstanceId.Equals(pending.InstanceId,
                 StringComparison.OrdinalIgnoreCase) ||
+            HandheldProfiles.ResolveDeviceIdentity(observedHardwareId) != expected ||
             !observed.Display.HardwareIds.Any(h =>
                 h.Equals(observedHardwareId, StringComparison.OrdinalIgnoreCase)))
             throw new InvalidDataException("M195_POSTBOOT_RECOVERY_HARDWARE_ID_DRIFT");
