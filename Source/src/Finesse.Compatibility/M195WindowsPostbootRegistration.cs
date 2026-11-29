@@ -345,10 +345,48 @@ internal static class M195WindowsPostbootRegistration
             if($already) {throw 'M195_STEP11_TASK_ALREADY_EXISTS'}
             $action=New-ScheduledTaskAction -Execute $exe -Argument $arguments -WorkingDirectory (Split-Path -Parent $exe)
             $trigger=New-ScheduledTaskTrigger -AtLogOn -User $sid
+            $expires=[DateTimeOffset]::UtcNow.AddHours(24)
+            $trigger.EndBoundary=$expires.ToString("yyyy-MM-ddTHH:mm:ss'Z'",[Globalization.CultureInfo]::InvariantCulture)
             $principal=New-ScheduledTaskPrincipal -UserId $sid -LogonType Interactive -RunLevel Limited
-            $settings=New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 20)
+            $settings=New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 20) -DeleteExpiredTaskAfter (New-TimeSpan -Minutes 1) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
             Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -ErrorAction Stop | Out-Null
+            # Scope the permission to this task only. Preserve its existing
+            # DACL (including SYSTEM and Administrators); grant the exact
+            # interactive SID generic read and DELETE, not write or full control.
+            $scheduler=New-Object -ComObject 'Schedule.Service'
+            $scheduler.Connect()
+            $taskObject=$scheduler.GetFolder('\').GetTask($taskName)
+            $descriptor=[Security.AccessControl.RawSecurityDescriptor]::new([string]$taskObject.GetSecurityDescriptor(4))
+            $userSid=[Security.Principal.SecurityIdentifier]::new($sid)
+            $accessMask=0x00130089 # FILE_GENERIC_READ | DELETE
+            $ace=[Security.AccessControl.CommonAce]::new(
+              [Security.AccessControl.AceFlags]::None,
+              [Security.AccessControl.AceQualifier]::AccessAllowed,
+              $accessMask,$userSid,$false,$null)
+            # Insert before inherited entries, preserving explicit deny ordering.
+            $position=$descriptor.DiscretionaryAcl.Count
+            for($i=0;$i -lt $descriptor.DiscretionaryAcl.Count;$i++) {
+              if($descriptor.DiscretionaryAcl[$i].IsInherited) {$position=$i;break}
+            }
+            $descriptor.DiscretionaryAcl.InsertAce($position,$ace)
+            $taskObject.SetSecurityDescriptor($descriptor.GetSddlForm([Security.AccessControl.AccessControlSections]::Access),16)
+            $actualDescriptor=[Security.AccessControl.RawSecurityDescriptor]::new([string]$taskObject.GetSecurityDescriptor(4))
+            $actualAllow=@($actualDescriptor.DiscretionaryAcl | Where-Object {
+              $_ -is [Security.AccessControl.CommonAce] -and
+              $_.AceQualifier -eq [Security.AccessControl.AceQualifier]::AccessAllowed -and
+              $_.SecurityIdentifier.Value -eq $sid -and
+              ($_.AccessMask -band $accessMask) -eq $accessMask
+            })
+            if($actualAllow.Count -eq 0) {throw 'FINESSE_TASK_DELETE_PERMISSION_NOT_VERIFIED'}
             $r=Get-ScheduledTask -TaskName $taskName -ErrorAction Stop
+            $actualExpiry=[DateTimeOffset]::Parse([string]$r.Triggers[0].EndBoundary,[Globalization.CultureInfo]::InvariantCulture)
+            if([Math]::Abs(($actualExpiry-$expires).TotalSeconds) -gt 2 -or
+               [Xml.XmlConvert]::ToTimeSpan([string]$r.Settings.DeleteExpiredTaskAfter).TotalSeconds -ne 60 -or
+               $r.Settings.DisallowStartIfOnBatteries -or $r.Settings.StopIfGoingOnBatteries) {
+              throw 'FINESSE_TASK_EXPIRATION_OR_POWER_POLICY_NOT_VERIFIED'
+            }
+            Write-Output ('FINESSE_TASK_EXPIRATION_UTC='+$actualExpiry.ToUniversalTime().ToString('O'))
+            Write-Output 'FINESSE_TASK_DELETE_ACE_VERIFIED=TRUE'
             if(@($r.Actions).Count -ne 1 -or @($r.Triggers).Count -ne 1 -or
                [string]$r.Actions[0].Execute -ine $exe -or
                [string]$r.Actions[0].Arguments -cne $arguments -or
