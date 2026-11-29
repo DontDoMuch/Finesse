@@ -20,7 +20,10 @@ internal sealed class M195WindowsFullLifecycleActions :
         string FreshSoftwareWorkspace,
         string FreshSoftwareEvidenceRoot,
         string FreshPrebootRecoveryEvidenceRoot,
-        string FreshScopedCleanupEvidenceRoot);
+        string FreshScopedCleanupEvidenceRoot,
+        bool InstallAdrenalin = true);
+
+    public bool InstallAdrenalin => _settings.InstallAdrenalin;
 
     private readonly Settings _settings;
     private readonly M195WindowsPreparationActions _preparation;
@@ -34,6 +37,7 @@ internal sealed class M195WindowsFullLifecycleActions :
     private M195LifecycleSequence.GeneratedCatalog? _unsigned;
     private M195LifecycleSequence.BoundDriver? _bound;
     private M195WindowsStep10Native.Result? _software;
+    private bool _prebootObserved;
     private M195WindowsScopedCleanup.Result? _scopedCleanup;
 
     internal M195WindowsFullLifecycleActions(Settings settings)
@@ -196,13 +200,15 @@ internal sealed class M195WindowsFullLifecycleActions :
         return native.Bound;
     }
 
-    public Task<M195LifecycleSequence.PrebootObservation> ObservePrebootAsync(
+    public async Task<M195LifecycleSequence.PrebootObservation> ObservePrebootAsync(
         M195LifecycleSequence.Device device,
         M195LifecycleSequence.BoundDriver bound, CancellationToken token)
     {
         RequireSame(_device, device, "PREBOOT_DEVICE");
         RequireSame(_bound, bound, "PREBOOT_BOUND_DRIVER");
-        return _preparation.ObservePrebootAsync(device, bound, token);
+        var observed = await _preparation.ObservePrebootAsync(device, bound, token);
+        _prebootObserved = observed.Classification != M195LifecycleSequence.PrebootState.Reject;
+        return observed;
     }
 
     public async Task<M195LifecycleSequence.SoftwareResult>
@@ -210,6 +216,8 @@ internal sealed class M195WindowsFullLifecycleActions :
             OfficialAmdInstallerVerifier.VerifiedSource source,
             M195LifecycleSequence.BoundDriver bound, CancellationToken token)
     {
+        if (!InstallAdrenalin)
+            throw new InvalidOperationException("FINESSE_SOFTWARE_NOT_SELECTED");
         RequireSame(_amd, source, "SOFTWARE_VERIFIED_AMD_SOURCE");
         RequireSame(_bound, bound, "SOFTWARE_BOUND_TARGET");
         if (_device is null || _extraction is null || _software is not null)
@@ -237,7 +245,8 @@ internal sealed class M195WindowsFullLifecycleActions :
         RequireSoftware();
         RequireSame(_original, original, "REGISTER_ORIGINAL_DRIVER");
         RequireSame(_baseline, baseline, "REGISTER_BASELINE");
-        if (_device is null || _bound is null || _amd is null ||
+        if (pending.InstallAdrenalin != InstallAdrenalin ||
+            _device is null || _bound is null || _amd is null ||
             !string.Equals(pending.InstanceId, _device.InstanceId,
                 StringComparison.OrdinalIgnoreCase) ||
             !string.Equals(pending.ExactHardwareId, _device.ExactHardwareId,
@@ -332,6 +341,12 @@ internal sealed class M195WindowsFullLifecycleActions :
 
     private void RequireSoftware()
     {
+        if (!InstallAdrenalin)
+        {
+            if (_bound is null || !_prebootObserved)
+                throw new InvalidOperationException("FINESSE_DRIVER_ONLY_NOT_VERIFIED_BEFORE_RESTART");
+            return;
+        }
         if (_software is null || !_software.Software.InstalledAndVerified ||
             !_software.Installed.InstalledAndVerified)
             throw new InvalidOperationException("M195_FULL_SOFTWARE_NOT_VERIFIED_BEFORE_RESTART");

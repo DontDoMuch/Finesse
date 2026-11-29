@@ -49,13 +49,14 @@ public static class M195LifecycleSequence
         string ExpectedPublishedInf, string ExpectedDriverVersion,
         string ExpectedInstallerSha256, string ExpectedMainCatalogSha256,
         string OriginalPublishedInf, string OriginalDriverVersion,
-        string? VerifiedBackupDirectory, bool PrebootCode43, string RegisteredBootIdentity);
+        string? VerifiedBackupDirectory, bool PrebootCode43, string RegisteredBootIdentity, bool InstallAdrenalin = true);
 
     public sealed record PostbootOutcome(PostbootState Status, PostbootObservation FirstObservation,
         RecoveryResult? Recovery, bool TargetDriverConfirmed);
 
     public interface IWindowsInstallationActions
     {
+        bool InstallAdrenalin => true;
         Task<Device> IdentifyExactDeviceAsync(CancellationToken token);
         Task<AssignedDriver> InspectAssignedDriverAsync(Device device, CancellationToken token);
         Task<Baseline> ExportBaselineAsync(Device device, AssignedDriver assigned, CancellationToken token);
@@ -204,10 +205,15 @@ public static class M195LifecycleSequence
             // M194 invariant: AMD Software MUST be verified before any request
             // to register/schedule a Windows reboot. Provisional Code 43 is
             // explicitly NOT a healthy postboot result.
-            Advance(Step.InstallAdrenalin, "Installing AMD Software");
-            var software = await actions.InstallVerifiedAmdSoftwareAsync(source, bound, token);
-            if (software is null || !software.InstalledAndVerified)
-                throw new InvalidDataException("M195_LIFECYCLE_AMD_SOFTWARE_NOT_INSTALLED");
+            bool installAdrenalin = actions.InstallAdrenalin;
+            Advance(Step.InstallAdrenalin, installAdrenalin
+                ? "Installing AMD Software" : "Install AMD Software — Skipped by user");
+            if (installAdrenalin)
+            {
+                var software = await actions.InstallVerifiedAmdSoftwareAsync(source, bound, token);
+                if (software is null || !software.InstalledAndVerified)
+                    throw new InvalidDataException("FINESSE_LIFECYCLE_AMD_SOFTWARE_NOT_INSTALLED");
+            }
 
             Advance(Step.RegisterAndRequestRestart, "Preparing one restart and postboot verification");
             string bootIdentity = await actions.ReadPreRebootBootIdentityAsync(token);
@@ -220,7 +226,7 @@ public static class M195LifecycleSequence
                 bound.PublishedInf, bound.TargetDriverVersion,
                 source.Sha256, bound.MainSignedCatalogSha256,
                 assigned.PublishedInf, assigned.Version, baseline.VerifiedExportDirectory,
-                preboot.Classification == PrebootState.Code43AwaitingPostboot, bootIdentity);
+                preboot.Classification == PrebootState.Code43AwaitingPostboot, bootIdentity, installAdrenalin);
             var registration = await actions.RegisterPostbootAsync(
                 pending, assigned, baseline, token);
             if (registration is null || !registration.RegistrationVerified ||
@@ -274,7 +280,7 @@ public static class M195LifecycleSequence
                 pending.RegisteredBootIdentity, first.BootIdentity))
             throw new InvalidDataException("M195_LIFECYCLE_REAL_REBOOT_NOT_CONFIRMED");
 
-        bool target = first.ProblemCode == 0 && first.SoftwareInstalled &&
+        bool target = first.ProblemCode == 0 && (!pending.InstallAdrenalin || first.SoftwareInstalled) &&
             string.Equals(first.InstanceId, pending.InstanceId, StringComparison.OrdinalIgnoreCase) &&
             string.Equals(first.PublishedInf, pending.ExpectedPublishedInf,
                 StringComparison.OrdinalIgnoreCase) &&

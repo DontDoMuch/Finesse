@@ -1547,6 +1547,27 @@ Check(noRealBoot.Calls.Contains("ObserveFirstPostboot") &&
     "same boot first snapshot is recorded before reboot check, never rollback");
 
 
+// Driver-only consent must survive serialization and must never invoke MSI.
+var driverOnly = new FakeM195Lifecycle {
+    InstallAdrenalin = false, FailSoftware = true, PostbootSoftwareInstalled = false
+};
+var driverOnlyTicket = await L.RunPrebootAsync(driverOnly);
+Check(!driverOnlyTicket.InstallAdrenalin && !driverOnly.Calls.Contains("Software"),
+    "driver-only skips software even when MSI would fail");
+var driverOnlyRoundTrip = System.Text.Json.JsonSerializer.Deserialize<L.PendingPostboot>(
+    System.Text.Json.JsonSerializer.Serialize(driverOnlyTicket))!;
+Check(driverOnlyRoundTrip == driverOnlyTicket,
+    "driver-only consent survives durable ticket serialization");
+var driverOnlyOutcome = await L.RunPostbootAsync(driverOnlyRoundTrip, driverOnly);
+Check(driverOnlyOutcome.TargetDriverConfirmed && !driverOnly.Calls.Contains("RecoverPostboot"),
+    "missing AMD Software does not trigger driver-only recovery");
+var badDriverOnly = new FakeM195Lifecycle {
+    InstallAdrenalin = false, PostbootSoftwareInstalled = false, PostbootProblemCode = 43
+};
+var badDriverOnlyTicket = await L.RunPrebootAsync(badDriverOnly);
+Check(!(await L.RunPostbootAsync(badDriverOnlyTicket, badDriverOnly)).TargetDriverConfirmed,
+    "driver-only cannot conceal a failed GPU");
+
 // Lifecycle Step12 cannot claim target success on mismatched native state,
 // even when the GPU reports Code0 and AMD Software is present.
 foreach (var caseSpec in new (string Name, FakeM195Lifecycle Fake)[] {
@@ -1821,6 +1842,7 @@ Console.WriteLine($"OFFLINE_COMPATIBILITY_TESTS_PASS={passed}");
 sealed class FakeM195Lifecycle : L.IWindowsInstallationActions, L.IPostbootActions
 {
     public List<string> Calls { get; } = [];
+    public bool InstallAdrenalin { get; init; } = true;
     public bool FailSoftware { get; init; }
     public bool VerifiedBaseline { get; init; } = true;
     public bool UseGo2 { get; init; }
