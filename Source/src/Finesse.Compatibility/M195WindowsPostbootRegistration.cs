@@ -62,8 +62,7 @@ internal static class M195WindowsPostbootRegistration
             throw new InvalidDataException("M195_STEP11_CURRENT_EXE_REQUIRED");
         string sha = Hash(running);
         string root = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-            "Finesse", "Postboot", sha, pending.TransactionId);
+            FinessePaths.RuntimeRoot(), "Postboot", sha, pending.TransactionId);
         RequireNoReparse(Path.GetDirectoryName(root)!);
         if (Directory.Exists(root) || File.Exists(root))
             throw new IOException("M195_STEP11_TRANSACTION_ALREADY_STAGED");
@@ -72,9 +71,7 @@ internal static class M195WindowsPostbootRegistration
         RequireNoReparse(Path.GetDirectoryName(evidenceFolder)!);
         string sessionWorkspace = Path.GetDirectoryName(evidenceFolder) ??
             throw new InvalidDataException("M195_STEP11_SESSION_ROOT_MISSING");
-        string allowedSessionBase = Path.GetFullPath(Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
-            "Finesse", "Sessions")) + Path.DirectorySeparatorChar;
+        string allowedSessionBase = Path.GetFullPath(FinessePaths.SessionsRoot()) + Path.DirectorySeparatorChar;
         if (!sessionWorkspace.StartsWith(allowedSessionBase,
                 StringComparison.OrdinalIgnoreCase) ||
             !Directory.Exists(sessionWorkspace))
@@ -235,8 +232,7 @@ internal static class M195WindowsPostbootRegistration
         string directory = Path.GetDirectoryName(exe) ??
             throw new InvalidDataException("M195_STEP12_EXE_DIRECTORY_MISSING");
         string root = Path.GetFullPath(Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-            "Finesse", "Postboot")) + Path.DirectorySeparatorChar;
+            FinessePaths.RuntimeRoot(), "Postboot")) + Path.DirectorySeparatorChar;
         if (!exe.StartsWith(root, StringComparison.OrdinalIgnoreCase) ||
             Path.GetFileName(exe) != M195PostbootTicketContract.ExecutableName)
             throw new InvalidDataException("M195_STEP12_NOT_STAGED_EXECUTABLE");
@@ -259,9 +255,7 @@ internal static class M195WindowsPostbootRegistration
             throw new InvalidDataException("M195_STEP12_BINARY_OR_TASK_IDENTITY_CHANGED");
         if (!string.IsNullOrWhiteSpace(state.SourceSessionWorkspace))
         {
-            string allowed = Path.GetFullPath(Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
-                "Finesse", "Sessions")) + Path.DirectorySeparatorChar;
+            string allowed = Path.GetFullPath(FinessePaths.SessionsRoot()) + Path.DirectorySeparatorChar;
             string original = Path.GetFullPath(state.SourceSessionWorkspace);
             if (!original.StartsWith(allowed, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("M195_STEP12_PREBOOT_WORKSPACE_OUTSIDE_SESSION");

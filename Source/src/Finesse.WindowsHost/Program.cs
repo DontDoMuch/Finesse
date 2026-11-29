@@ -146,12 +146,11 @@ internal static class Program
         });
         string policy = M195FrozenProfileRegistryPolicies.RequireAuthorized(
             gpu.Profile);
-        M195PinnedToolBootstrap.Tools tools =
-            await M195PinnedToolBootstrap.EnsureAsync(
-                cacheRoot: null, toolProgress, token);
-
         string workspace = Path.GetFullPath(sessionRoot);
         Directory.CreateDirectory(workspace);
+        M195PinnedToolBootstrap.Tools tools =
+            await M195PinnedToolBootstrap.EnsureAsync(
+                cacheRoot: Path.Combine(workspace, "Tools"), toolProgress, token);
         var preparer = new M195WindowsPreparationActions.Settings(
             Path.Combine(workspace, "OriginalDriverBackup"),
             Path.Combine(workspace, "OfficialAmdDownload"),
@@ -177,8 +176,6 @@ internal static class Program
     }
 
     internal static string NewSessionRoot() =>
-        Path.Combine(Environment.GetFolderPath(
-            Environment.SpecialFolder.CommonApplicationData),
-            "Finesse", "Sessions",
-            "M195-" + Guid.NewGuid().ToString("N"));
+        Path.Combine(FinessePaths.SessionsRoot(),
+            "Finesse-" + Guid.NewGuid().ToString("N"));
 }

@@ -31,6 +31,15 @@ public static class FinessePaths
 
     public static string ReportsRoot() => Path.Combine(DownloadsRoot(), "Finesse", "Reports");
 
+    // Temporary privileged transaction data is not a user-facing cache.
+    // Program Files supplies the system-managed ACL boundary; do not run
+    // tools directly from Downloads or a per-user writable tool cache.
+    public static string RuntimeRoot() => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+        "Finesse", "Runtime");
+
+    public static string SessionsRoot() => Path.Combine(RuntimeRoot(), "Sessions");
+
     [DllImport("shell32.dll", ExactSpelling = true)]
     private static extern int SHGetKnownFolderPath(ref Guid folderId, uint flags,
         IntPtr token, out IntPtr path);
