@@ -34,6 +34,7 @@ internal sealed class M195InstallForm : Form
         "Install AMD Software", "Prepare one restart", "Verify after restart"
     ];
     private bool _busy;
+    private bool _installAdrenalin = true;
     private readonly System.Diagnostics.Stopwatch _downloadClock = new();
     private long _lastDownloadUpdate;
     private string? _sessionRoot;
@@ -176,7 +177,7 @@ internal sealed class M195InstallForm : Form
         _headline.ForeColor = Bright;
         _headline.Font = new Font("Segoe UI Semibold", 18f);
         right.Controls.Add(_headline, 0, 2);
-        _status.Text = "Finesse will verify the AMD files, preserve your current driver, and install AMD Software before restarting.";
+        _status.Text = "Finesse will verify the AMD files, preserve your current driver, and install optional AMD Software before restarting.";
         _status.ForeColor = Secondary;
         _status.AutoSize = false;
         _status.Dock = DockStyle.Fill;
@@ -259,9 +260,32 @@ internal sealed class M195InstallForm : Form
         _device.Text = model;
     }
 
+    private bool? SelectInstallationMode()
+    {
+        while (true)
+        {
+            var choice = MessageBox.Show(this,
+                "Install AMD Software: Adrenalin Edition?\n\nRecommended for users who do not use third-party graphics management solutions such as RadeonTuner.\n\nYes: Install Adrenalin\nNo: Driver only\nCancel: Return to Finesse",
+                "Finesse — Installation options", MessageBoxButtons.YesNoCancel,
+                MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
+            if (choice == DialogResult.Yes) return true;
+            if (choice != DialogResult.No) return null;
+            var confirm = MessageBox.Show(this,
+                "Continue with driver-only installation?\n\nAMD Adrenalin, AMD DVR and associated graphics feature, overlay and hotkey configurations will not be applied. Existing software will not be deliberately removed.\n\nOK: Proceed — Driver only\nCancel: Go back",
+                "Finesse — Confirm driver-only installation",
+                MessageBoxButtons.OKCancel, MessageBoxIcon.Information,
+                MessageBoxDefaultButton.Button2);
+            if (confirm == DialogResult.OK) return false;
+        }
+    }
+
     private async Task InstallAsync()
     {
         if (_busy) return;
+        bool? selection = SelectInstallationMode();
+        if (selection is null) return;
+        _installAdrenalin = selection.Value;
+        _stepTitles[9] = _installAdrenalin ? "Install AMD Software" : "AMD Software — Skipped by user";
         _busy = true;
         _action.Enabled = false;
         _action.Text = "Installing…";
@@ -281,13 +305,15 @@ internal sealed class M195InstallForm : Form
                     M195WindowsFullLifecycleActions actions =
                         await Program.CreateActionsAsync(
                             _sessionRoot, toolsProgress, deviceProgress,
-                            CancellationToken.None, downloadProgress);
+                            CancellationToken.None, downloadProgress, _installAdrenalin);
                     return await M195LifecycleSequence.RunPrebootAsync(
                         actions, UpdateStep, CancellationToken.None);
                 });
             ResultCode = 0;
             _headline.Text = "Restart scheduled";
-            _status.Text = "AMD Software is installed. Windows will restart once. Finesse will verify the graphics driver after you sign in.";
+            _status.Text = pending.InstallAdrenalin
+                ? "AMD Software is installed. Windows will restart once. Finesse will verify the graphics driver after you sign in."
+                : "Driver-only installation completed. AMD Software was skipped by request. Windows will restart once for driver verification.";
             _progress.Value = 91;
             _percent.Text = "91%";
             _action.Text = "Restart scheduled";

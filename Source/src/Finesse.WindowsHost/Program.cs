@@ -65,7 +65,8 @@ internal static class Program
     internal static async Task<M195WindowsFullLifecycleActions> CreateActionsAsync(
         string sessionRoot, IProgress<string>? toolProgress,
         IProgress<string>? identifiedDevice, CancellationToken token,
-        IProgress<(long Copied, long Total)>? downloadProgress = null)
+        IProgress<(long Copied, long Total)>? downloadProgress = null,
+        bool installAdrenalin = true)
     {
         // The exact physical display adapter is read-only inspected before
         // composing its corresponding frozen 26/30/28 policy; never use a
@@ -107,7 +108,7 @@ internal static class Program
             Path.Combine(workspace, "SoftwareExtraction"),
             Path.Combine(workspace, "SoftwareInstallEvidence"),
             Path.Combine(workspace, "PrebootRecoveryEvidence"),
-            Path.Combine(workspace, "ScopedCleanupEvidence"));
+            Path.Combine(workspace, "ScopedCleanupEvidence"), installAdrenalin);
         return new M195WindowsFullLifecycleActions(settings);
     }
 

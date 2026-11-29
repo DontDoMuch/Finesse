@@ -73,7 +73,7 @@ internal sealed class M195PostbootStatusForm : Form
                 case 0:
                     _heading.Text = "Graphics driver verified";
                     _heading.ForeColor = Color.FromArgb(151, 216, 175);
-                    _detail.Text = "The exact AMD driver is running without a device problem, and AMD Software is installed. Diagnostic evidence has been saved.";
+                    _detail.Text = "The exact AMD driver is running without a device problem. The selected installation requirements passed verification. Review the diagnostic report for evidence export status.";
                     break;
                 case 20:
                     _heading.Text = "Original driver restored";
