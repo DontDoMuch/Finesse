@@ -83,10 +83,16 @@ public static class M195WindowsAmdSettingsMsiIdentity
 
     public static bool ExactTargetInstalled() =>
         OperatingSystem.IsWindows() &&
-        MsiQueryProductState(M195AmdSettings26111.ProductCode) == 5;
+        IsProductInstalled(M195AmdSettings26111.ProductCode);
+
+    internal static bool IsProductInstalled(string code) =>
+        OperatingSystem.IsWindows() && MsiQueryProductState(code) == 5;
 
     public static IReadOnlyList<M195AmdSettings26111.RegisteredProduct>
-        EnumerateRelatedDesktopProducts()
+        EnumerateRelatedDesktopProducts() => EnumerateRelatedProducts(M195AmdSettings26111.UpgradeCode);
+
+    internal static IReadOnlyList<M195AmdSettings26111.RegisteredProduct>
+        EnumerateRelatedProducts(string upgradeCode)
     {
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("Related MSI inventory requires Windows.");
@@ -95,7 +101,7 @@ public static class M195WindowsAmdSettingsMsiIdentity
         {
             var buffer = new StringBuilder(39);
             uint status = MsiEnumRelatedProducts(
-                M195AmdSettings26111.UpgradeCode, 0, index, buffer);
+                upgradeCode, 0, index, buffer);
             if (status == ErrorNoMoreItems)
                 return matches.AsReadOnly();
             if (status != 0)

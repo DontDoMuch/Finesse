@@ -16,7 +16,8 @@ internal static class M195AmdSettingsMsiPreparation
     internal sealed record Prepared(
         string MsiPath, string MsiSha256, string CccSourcePath,
         string ExtractionEvidence, string DriverVersionManifest,
-        M195WindowsAmdSettingsMsiIdentity.PackageIdentity Identity);
+        M195WindowsAmdSettingsMsiIdentity.PackageIdentity Identity,
+        string DvrMsiPath);
 
     internal static async Task<Prepared> PrepareAsync(
         OfficialAmdInstallerVerifier.VerifiedSource originalAmd,
@@ -98,6 +99,7 @@ internal static class M195AmdSettingsMsiPreparation
                 ["x", "-tnsis", "-y", "-o" + output, ccc,
                     @"CN\cnext\cnext64\ccc-next64.msi",
                     @"CN\cnext\cnext64\ccc-next64.json",
+                    @"CN\amddvr\amddvr64\amddvr64.msi",
                     "cccmanifest_64.json"],
                 TimeSpan.FromMinutes(8), token);
             if (msiExit is not (0 or 1))
@@ -151,7 +153,8 @@ internal static class M195AmdSettingsMsiPreparation
                 }, new JsonSerializerOptions { WriteIndented = true }),
                 new UTF8Encoding(false), token);
             return new Prepared(msi, M195AmdSettings26111.MsiSha256,
-                ccc, evidence, component, identity);
+                ccc, evidence, component, identity,
+                Path.Combine(output, "CN", "amddvr", "amddvr64", "amddvr64.msi"));
         }
         catch
         {

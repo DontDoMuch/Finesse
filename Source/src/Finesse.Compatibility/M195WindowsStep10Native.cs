@@ -50,6 +50,9 @@ internal static class M195WindowsStep10Native
         M195WindowsAmdSettingsInstall.Outcome outcome =
             await M195WindowsAmdSettingsInstall.ExecuteAsync(
                 device, assigned, prepared, freshEvidenceDirectory, token);
+        if (outcome.InstalledAndVerified)
+            await M195WindowsDvr26111.RunAsync(device, assigned, prepared,
+                freshEvidenceDirectory, token);
         // MSI result 3010 is a deferred reboot request only; never reboot
         // directly here. The future Step 11 owns one planned Windows restart.
         return new Result(new M195LifecycleSequence.SoftwareResult(

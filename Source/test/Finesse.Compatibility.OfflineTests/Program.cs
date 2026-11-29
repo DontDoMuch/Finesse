@@ -49,6 +49,17 @@ void Reject(Action action, string name)
     throw new InvalidOperationException("FAIL (accepted invalid data): " + name);
 }
 
+var dvrIdentity = new M195WindowsAmdSettingsMsiIdentity.PackageIdentity(
+    M195WindowsDvr26111.ProductCode, "{00000000-0000-0000-0000-000000000001}",
+    "AMD DVR", "26.20.26313.2245", "Advanced Micro Devices, Inc.");
+M195WindowsDvr26111.RequireIdentity(dvrIdentity);
+Check(true, "DVR 26.11.1 exact package identity");
+Reject(() => M195WindowsDvr26111.RequireIdentity(dvrIdentity with { ProductVersion = "0.0.0.0" }), "reject wrong DVR version");
+Reject(() => M195WindowsDvr26111.RequireIdentity(dvrIdentity with { ProductCode = Guid.Empty.ToString("B") }), "reject wrong DVR product");
+Check(M195WindowsDvr26111.Arguments("a.msi", "a.log").SequenceEqual(
+    new[] { "/i", "a.msi", "/qn", "/norestart", "LAUNCHED_FROM_CIM=1", "/L*V", "a.log" }), "DVR silent no-restart command");
+Check(M195WindowsDvr26111.IsDisplayDriverKey(@"{4d36e968-e325-11ce-bfc1-08002be10318}\0001"), "DVR exact display registry key");
+Check(!M195WindowsDvr26111.IsDisplayDriverKey(@"Other\0001"), "reject non-display registry key");
 byte[] Fixture(params DatDeviceRecord[] rows)
 {
     byte[] data = new byte[12 + rows.Length * 3];
