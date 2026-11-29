@@ -8,7 +8,7 @@ using System.Text.Json;
 namespace Finesse.Compatibility;
 
 /// <summary>Remove only reproducible extraction data from a completed session.
-/// Keep the backup, downloaded inputs, reports and staged validation executable.</summary>
+/// Keep the backup, reports and staged validation executable; remove redundant pinned inputs only.</summary>
 internal static class FinesseRuntimeCleanup
 {
     private static readonly string[] DisposableDirectories =
@@ -95,7 +95,71 @@ internal static class FinesseRuntimeCleanup
                 warnings.Add(relative + ": " + error.Message);
             }
         }
+        // Delete only exact pinned input files, not entire download or tool
+        // directories. Retained cache bytes are never executed or modified here.
+        var amd = OfficialAmd26111SourceContract.VerifiedFrozenM194;
+        TryRemoveRedundantInput(
+            Path.Combine(root, "OfficialAmdDownload", amd.InstallerFileName),
+            () => Path.Combine(FinessePaths.AmdCacheRoot(), amd.InstallerFileName),
+            amd.ExactInstallerBytes, amd.InstallerSha256);
+        foreach (var pin in M195PinnedToolBootstrap.FrozenDownloadPins)
+        {
+            TryRemoveRedundantInput(
+                Path.Combine(root, "Tools", pin.RelativePath.Replace('/', Path.DirectorySeparatorChar)),
+                () => Path.Combine(FinessePaths.ToolCacheRoot(), pin.Sha256, pin.Name),
+                pin.Bytes, pin.Sha256);
+        }
         return new(removed.ToArray(), warnings.ToArray());
+
+        void TryRemoveRedundantInput(string source, Func<string> cachePath,
+            long? expectedBytes, string expectedHash)
+        {
+            string relative = Path.GetRelativePath(root, source);
+            try
+            {
+                if (!File.Exists(source)) return;
+                RequireOrdinaryAncestors(source);
+                string? current = Path.GetDirectoryName(source);
+                while (current is not null && !string.Equals(current, root, StringComparison.OrdinalIgnoreCase))
+                {
+                    RequireProtectedAcl(new DirectoryInfo(current), true);
+                    current = Path.GetDirectoryName(current);
+                }
+                if (current is null)
+                    throw new InvalidDataException("FINESSE_CLEANUP_INPUT_OUTSIDE_SESSION");
+                RequireProtectedAcl(new FileInfo(source), true);
+                string retained = cachePath();
+                if (!File.Exists(retained))
+                {
+                    warnings.Add(relative + ": persistent cache missing; retained original");
+                    return;
+                }
+                RequireOrdinaryAncestors(retained);
+                // Hold a read handle denying writes and deletion of the retained
+                // copy throughout source verification and removal.
+                using var cache = new FileStream(retained, FileMode.Open, FileAccess.Read, FileShare.Read);
+                long maximum = expectedBytes ?? 100_000_000L;
+                if (cache.Length > maximum ||
+                    (expectedBytes is long exact && cache.Length != exact) ||
+                    !Convert.ToHexString(SHA256.HashData(cache)).Equals(expectedHash, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("FINESSE_CLEANUP_RETAINED_INPUT_NOT_PINNED");
+                using (var original = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    if (original.Length != cache.Length ||
+                        !Convert.ToHexString(SHA256.HashData(original)).Equals(expectedHash, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("FINESSE_CLEANUP_ORIGINAL_INPUT_NOT_PINNED");
+                }
+                File.Delete(source);
+                if (File.Exists(source))
+                    throw new IOException("FINESSE_CLEANUP_INPUT_REMAINS");
+                removed.Add(relative);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException
+                or InvalidDataException or CryptographicException or System.Runtime.InteropServices.COMException)
+            {
+                warnings.Add(relative + ": " + error.Message);
+            }
+        }
     }
 
     private static readonly HashSet<string> TrustedOwners = new(StringComparer.Ordinal)
