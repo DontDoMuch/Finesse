@@ -24,7 +24,7 @@ public static class M195WindowsGpuInventory
 
     /// <summary>
     /// Pure, independently testable device selection. Reject multiple matches,
-    /// wrong revisions, wrong subsystems, non-display devices and ambiguous GPUs.
+    /// wrong subsystems, non-display devices and ambiguous GPUs.
     /// </summary>
     public static ExactGpu RequireUniqueExactGpu(
         IReadOnlyList<ObservedDisplay> displays)
@@ -35,21 +35,10 @@ public static class M195WindowsGpuInventory
         {
             if (device.ClassGuid != DisplayClass)
                 continue;
-            // Frozen M194 Go1 permitted the revisionless HardwareIds form.
-            // Go S and Go 2 must retain exact REV/subsystem matching. Reject
-            // any contradictory explicit Go1 revision instead of masking it
-            // with the fallback ID on the same devnode.
-            string go1Base = HandheldProfiles.Go1.HardwareId[
-                ..HandheldProfiles.Go1.HardwareId.IndexOf("&REV_", StringComparison.Ordinal)];
-            if (device.HardwareIds.Any(id =>
-                id.StartsWith(go1Base + "&REV_", StringComparison.OrdinalIgnoreCase) &&
-                !id.Equals(HandheldProfiles.Go1.HardwareId, StringComparison.OrdinalIgnoreCase)))
-                throw new InvalidDataException("M195_GO1_CONFLICTING_EXPLICIT_REVISION");
-
+            // Routing is revision-independent; release-specific INF and DAT
+            // compatibility checks remain separate and exact.
             HandheldProfile[] profileHits = device.HardwareIds
-                .Select(id => HandheldProfiles.Resolve(id) ??
-                    (string.Equals(id, go1Base, StringComparison.OrdinalIgnoreCase)
-                        ? HandheldProfiles.Go1 : null))
+                .Select(HandheldProfiles.ResolveDeviceIdentity)
                 .Where(x => x is not null).Cast<HandheldProfile>()
                 .Distinct().ToArray();
             if (profileHits.Length > 1)

@@ -41,6 +41,23 @@ public static class HandheldProfiles
 
     private static readonly HandheldProfile[] All = [Go1, GoS, Go2];
 
+    /// <summary>Physical device routing only. Keep Resolve exact for release recipes.</summary>
+    public static HandheldProfile? ResolveDeviceIdentity(string? hardwareId)
+    {
+        if (string.IsNullOrWhiteSpace(hardwareId)) return null;
+        string id = hardwareId.Trim();
+        foreach (HandheldProfile profile in All)
+        {
+            string prefix = profile.HardwareId[..profile.HardwareId.IndexOf("&REV_", StringComparison.Ordinal)];
+            if (id.Equals(prefix, StringComparison.OrdinalIgnoreCase)) return profile;
+            if (id.Length == prefix.Length + 7 &&
+                id.StartsWith(prefix + "&REV_", StringComparison.OrdinalIgnoreCase) &&
+                Uri.IsHexDigit(id[^2]) && Uri.IsHexDigit(id[^1]))
+                return profile;
+        }
+        return null;
+    }
+
     /// <summary>
     /// Full hardware-ID match only. An unsupported revision or subsystem
     /// is not silently routed to another Lenovo handheld profile.

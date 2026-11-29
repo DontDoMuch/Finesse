@@ -737,32 +737,22 @@ var revisionlessGo1 = DisplayFor(HandheldProfiles.Go1) with {
 Check(M195WindowsGpuInventory.RequireUniqueExactGpu([revisionlessGo1]).Profile ==
       HandheldProfiles.Go1,
       "frozen M194 Go1 revisionless PCI HardwareIds fallback preserved");
-Reject(() => M195WindowsGpuInventory.RequireUniqueExactGpu(
-        [revisionlessGo1 with {
-            HardwareIds = [frozenGo1Revisionless,
-                frozenGo1Revisionless + "&REV_05"]
-        }]),
-    "Go1 revisionless fallback rejects conflicting explicit wrong revision");
-Reject(() => M195WindowsGpuInventory.RequireUniqueExactGpu(
-        [DisplayFor(HandheldProfiles.Go2) with {
-            HardwareIds = [HandheldProfiles.Go2.HardwareId[
-                ..HandheldProfiles.Go2.HardwareId.IndexOf("&REV_", StringComparison.Ordinal)]]
-        }]),
-    "Go2 does not inherit Go1 revisionless hardware fallback");
-Reject(() => M195WindowsGpuInventory.RequireUniqueExactGpu(
-        [DisplayFor(HandheldProfiles.GoS) with {
-            HardwareIds = [HandheldProfiles.GoS.HardwareId[
-                ..HandheldProfiles.GoS.HardwareId.IndexOf("&REV_", StringComparison.Ordinal)]]
-        }]),
-    "Go S does not inherit Go1 revisionless hardware fallback");
-
+foreach (var profile in new[] { HandheldProfiles.Go1, HandheldProfiles.GoS, HandheldProfiles.Go2 })
+{
+    string baseId = profile.HardwareId.Split("&REV_")[0];
+    Check(M195WindowsGpuInventory.RequireUniqueExactGpu(
+        [DisplayFor(profile) with { HardwareIds = [baseId] }]).Profile == profile,
+        "revisionless device routing " + profile.Id);
+    Check(M195WindowsGpuInventory.RequireUniqueExactGpu(
+        [DisplayFor(profile) with { HardwareIds = [baseId + "&REV_FF", baseId] }]).Profile == profile,
+        "revision-independent device routing " + profile.Id);
+    Check(HandheldProfiles.ResolveDeviceIdentity(baseId + "&REV_ZZ") is null &&
+          HandheldProfiles.ResolveDeviceIdentity(baseId + "&OTHER") is null &&
+          HandheldProfiles.ResolveDeviceIdentity(baseId.Replace("SUBSYS_", "SUBSYS_F")) is null,
+        "reject malformed or wrong subsystem identity " + profile.Id);
+}
 Reject(() => M195WindowsGpuInventory.RequireUniqueExactGpu([]),
     "reject no supported display adapters");
-Reject(() => M195WindowsGpuInventory.RequireUniqueExactGpu(
-    [DisplayFor(HandheldProfiles.Go1) with {
-        HardwareIds = [HandheldProfiles.Go1.HardwareId.Replace("REV_04", "REV_05",
-            StringComparison.Ordinal)] }]),
-    "reject near-match incorrect hardware revision");
 Reject(() => M195WindowsGpuInventory.RequireUniqueExactGpu(
     [DisplayFor(HandheldProfiles.Go2) with {
         ClassGuid = Guid.NewGuid() }]),
