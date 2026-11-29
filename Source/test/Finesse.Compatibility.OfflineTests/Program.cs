@@ -50,9 +50,13 @@ void Reject(Action action, string name)
 }
 
 var dvrIdentity = new M195WindowsAmdSettingsMsiIdentity.PackageIdentity(
-    M195WindowsDvr26111.ProductCode, "{00000000-0000-0000-0000-000000000001}",
+    M195WindowsDvr26111.ProductCode, M195WindowsDvr26111.UpgradeCode,
     "AMD DVR", "26.20.26313.2245", "Advanced Micro Devices, Inc.");
 M195WindowsDvr26111.RequireIdentity(dvrIdentity);
+Reject(() => M195WindowsDvr26111.RequireIdentity(dvrIdentity with { UpgradeCode = Guid.Empty.ToString("B") }), "reject wrong DVR upgrade family");
+Check(M195WindowsDvr26111.MatchesSourceHash("81EA1D60FDED46BF4F6D5695216131AA16821461674E406C999EDF23B9B64A7D") &&
+      !M195WindowsDvr26111.MatchesSourceHash(new string('0', 64)) &&
+      !M195WindowsDvr26111.MatchesSourceHash(null), "DVR exact source hash, wrong hash and missing hash");
 Check(true, "DVR 26.11.1 exact package identity");
 Reject(() => M195WindowsDvr26111.RequireIdentity(dvrIdentity with { ProductVersion = "0.0.0.0" }), "reject wrong DVR version");
 Reject(() => M195WindowsDvr26111.RequireIdentity(dvrIdentity with { ProductCode = Guid.Empty.ToString("B") }), "reject wrong DVR product");

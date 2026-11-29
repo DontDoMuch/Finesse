@@ -16,13 +16,18 @@ internal static class M195WindowsDvr26111
     internal const string ProductVersion = "26.20.26313.2245";
     internal const string ProductName = "AMD DVR";
     internal const long MsiBytes = 47_251_456;
+    internal const string MsiSha256 = "81EA1D60FDED46BF4F6D5695216131AA16821461674E406C999EDF23B9B64A7D";
+    internal const string UpgradeCode = "{C3B77F8F-F1FB-4CB6-8098-5AC21D8C5F36}";
+
+    internal static bool MatchesSourceHash(string? hash) =>
+        string.Equals(hash, MsiSha256, StringComparison.OrdinalIgnoreCase);
 
     internal static void RequireIdentity(M195WindowsAmdSettingsMsiIdentity.PackageIdentity p)
     {
         if (!p.ProductCode.Equals(ProductCode, StringComparison.OrdinalIgnoreCase) ||
             p.ProductName != ProductName || p.ProductVersion != ProductVersion ||
             !p.Manufacturer.Contains("Advanced Micro Devices", StringComparison.OrdinalIgnoreCase) ||
-            !Guid.TryParseExact(p.UpgradeCode, "B", out _))
+            !string.Equals(p.UpgradeCode, UpgradeCode, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("M195_DVR_MSI_IDENTITY_MISMATCH");
     }
 
@@ -60,6 +65,8 @@ internal static class M195WindowsDvr26111
                 throw new InvalidDataException("M195_DVR_SOURCE_MISSING_OR_WRONG_SIZE");
             using (var input = File.OpenRead(msi))
                 hash = Convert.ToHexString(SHA256.HashData(input));
+            if (!MatchesSourceHash(hash))
+                throw new InvalidDataException("FINESSE_DVR_MSI_SHA256_MISMATCH");
             var sig = OfficialAmdInstallerVerifier.InspectWindowsSignature(msi, token);
             if (!sig.Trusted || !sig.Subject.Contains("Advanced Micro Devices",
                     StringComparison.OrdinalIgnoreCase))
