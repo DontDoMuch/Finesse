@@ -15,7 +15,7 @@ internal static class Program
             throw new PlatformNotSupportedException("Finesse supports Windows only.");
         if (args.Length > 1 ||
             (args.Length == 1 &&
-             !M195PostbootDispatch.IsExactResumeCommand(args) && args[0] != "--postboot-consent" && args[0] != "--verify-now"))
+             !M195PostbootDispatch.IsExactResumeCommand(args) && args[0] != "--postboot-consent"))
             return 2;
 
         Application.EnableVisualStyles();
@@ -27,7 +27,7 @@ internal static class Program
 
         if (args.Length == 1)
         {
-            if (args[0] is "--postboot-consent" or "--verify-now")
+            if (args[0] == "--postboot-consent")
             {
                 try
                 {
@@ -37,14 +37,12 @@ internal static class Program
                     if (!M195PostbootTicketContract.IsNewBoot(state.Pending.RegisteredBootIdentity,
                             M195PostbootTicketContract.CurrentBootUtc()))
                         return 21;
-                    bool manual = args[0] == "--verify-now";
                     string transactionFolder = Path.GetDirectoryName(exe)!;
                     if (File.Exists(Path.Combine(transactionFolder, "Reports", "M195-Postboot-Outcome.json")))
                     {
-                        if (manual) MessageBox.Show("This transaction has already completed. Review its diagnostic report.", "Finesse", MessageBoxButtons.OK, MessageBoxIcon.Information);
                         return 22;
                     }
-                    if (!elevated && !manual)
+                    if (!elevated)
                     {
                         try
                         {
@@ -58,44 +56,47 @@ internal static class Program
                     }
                     string report = Path.Combine(FinessePaths.ReportsRoot(),
                         "Finesse-ValidationDeclined-" + state.Pending.TransactionId + ".json");
-                    if (!manual && File.Exists(report)) return 22;
+                    if (File.Exists(report)) return 22;
                     bool accepted = MessageBox.Show(
                         "Finesse requires administrator permission to perform one final validation check and confirm your installation was successful. Would you like to proceed?",
                         "Finesse — Final installation verification", MessageBoxButtons.YesNo,
                         MessageBoxIcon.Question) == DialogResult.Yes;
-                    while (true)
+                    if (accepted && RequestElevation(M195PostbootTicketContract.ResumeArgument))
+                        return 0;
+                    bool taskRemoved = false;
+                    string? cleanupWarning = null;
+                    try
                     {
-                        if (accepted && RequestElevation(M195PostbootTicketContract.ResumeArgument))
-                            return 0;
-                        try
-                        {
-                            Directory.CreateDirectory(FinessePaths.ReportsRoot());
-                            using var receipt = new FileStream(report, FileMode.CreateNew, FileAccess.Write);
-                            System.Text.Json.JsonSerializer.Serialize(receipt, new {
-                                state.Pending.TransactionId,
-                                Status = "ValidationNotPerformed",
-                                Reason = accepted ? "ElevationDeclined" : "UserDeclined",
-                                RecordedUtc = DateTimeOffset.UtcNow,
-                                DriverVerified = false,
-                                RecoveryAttempted = false,
-                                UserSid = identity.User?.Value
-                            });
-                        }
-                        catch (IOException) { /* existing or unavailable receipt; do not claim success */ }
-                        catch (UnauthorizedAccessException) { }
-                        accepted = MessageBox.Show(
-                            "No check performed. Installation validation cannot be verified automatically. Your installation has not been modified.\n\nRetry verification now?",
-                            "Finesse — Installation not verified", MessageBoxButtons.YesNo,
-                            MessageBoxIcon.Information) == DialogResult.Yes;
-                        if (!accepted)
-                        {
-                            MessageBox.Show(
-                                "Installation has completed, but final verification was declined. Finesse cannot automatically confirm the installation was successful. To verify later, run the following command from Windows Run (Win+R):\n\n" +
-                                "\"" + exe + "\" --verify-now",
-                                "Finesse — Installation not verified", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                            return 22;
-                        }
+                        M195WindowsPostbootRegistration.UnregisterVerifiedTaskAsync(
+                            state, CancellationToken.None).GetAwaiter().GetResult();
+                        taskRemoved = true;
                     }
+                    catch (Exception error)
+                    {
+                        cleanupWarning = error.GetType().Name + ": " + error.Message;
+                    }
+                    try
+                    {
+                        Directory.CreateDirectory(FinessePaths.ReportsRoot());
+                        using var receipt = new FileStream(report, FileMode.CreateNew, FileAccess.Write);
+                        System.Text.Json.JsonSerializer.Serialize(receipt, new {
+                            state.Pending.TransactionId,
+                            Status = "ValidationNotPerformed",
+                            Reason = accepted ? "ElevationDeclined" : "UserDeclined",
+                            RecordedUtc = DateTimeOffset.UtcNow,
+                            DriverVerified = false,
+                            RecoveryAttempted = false,
+                            StartupRegistrationRemoved = taskRemoved,
+                            StartupCleanupWarning = cleanupWarning,
+                            UserSid = identity.User?.Value
+                        });
+                    }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                    MessageBox.Show(
+                        "Installation has completed, but final verification was declined. Finesse cannot automatically confirm the installation was successful.",
+                        "Finesse — Installation not verified", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return 22;
                 }
                 catch (Exception)
                 {
