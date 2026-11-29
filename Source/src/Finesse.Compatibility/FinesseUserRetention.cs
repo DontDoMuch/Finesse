@@ -53,26 +53,30 @@ internal static class FinesseUserRetention
                 string manifest = Path.Combine(backup, "SHA256SUMS.txt");
                 string dest = Path.Combine(FinessePaths.BackupsRoot(), transactionId);
                 string stage = dest + ".partial-" + Guid.NewGuid().ToString("N");
+                var lines = await File.ReadAllLinesAsync(manifest, token);
+                if (lines.Length is < 1 or > 2000)
+                    throw new InvalidDataException("FINESSE_BACKUP_MANIFEST_COUNT");
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (string line in lines)
+                {
+                    if (line.Length < 67 || line.Substring(64, 2) != "  ")
+                        throw new InvalidDataException("FINESSE_BACKUP_MANIFEST_FORMAT");
+                    string relative = line[66..];
+                    Amd26111SourceInventory.ValidateRelative(relative);
+                    if (!seen.Add(relative) || !line[..64].All(Uri.IsHexDigit))
+                        throw new InvalidDataException("FINESSE_BACKUP_MANIFEST_ENTRY");
+                }
                 if (!Directory.Exists(dest))
                 {
                     try
                     {
                         Directory.CreateDirectory(stage);
-                        var lines = await File.ReadAllLinesAsync(manifest, token);
-                        if (lines.Length is < 1 or > 2000)
-                            throw new InvalidDataException("FINESSE_BACKUP_MANIFEST_COUNT");
-                        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                         foreach (string line in lines)
                         {
-                            if (line.Length < 67 || line.Substring(64, 2) != "  ")
-                                throw new InvalidDataException("FINESSE_BACKUP_MANIFEST_FORMAT");
-                            string relative = line[66..];
-                            Amd26111SourceInventory.ValidateRelative(relative);
-                            if (!seen.Add(relative) || !line[..64].All(Uri.IsHexDigit))
-                                throw new InvalidDataException("FINESSE_BACKUP_MANIFEST_ENTRY");
+                            string relative = line[66..].Replace('/', Path.DirectorySeparatorChar);
                             await CopyVerifiedAsync(
-                                Path.Combine(backup, "ExportedDriver", relative.Replace('/', Path.DirectorySeparatorChar)),
-                                Path.Combine(stage, "ExportedDriver", relative.Replace('/', Path.DirectorySeparatorChar)),
+                                Path.Combine(backup, "ExportedDriver", relative),
+                                Path.Combine(stage, "ExportedDriver", relative),
                                 line[..64], token);
                         }
                         await File.WriteAllLinesAsync(Path.Combine(stage, "SHA256SUMS.txt"), lines, token);
@@ -82,6 +86,23 @@ internal static class FinesseUserRetention
                     {
                         if (Directory.Exists(stage)) Directory.Delete(stage, true);
                     }
+                }
+                // Verify against the protected source manifest, never against
+                // an independently supplied manifest in the user's cache.
+                // Existing unrelated files are not enumerated or deleted.
+                string retainedManifest = Path.Combine(dest, "SHA256SUMS.txt");
+                RejectReparseAncestors(retainedManifest);
+                if (!(await File.ReadAllLinesAsync(retainedManifest, token)).SequenceEqual(lines))
+                    throw new InvalidDataException("FINESSE_RETAINED_BACKUP_MANIFEST_MISMATCH");
+                foreach (string line in lines)
+                {
+                    string file = Path.Combine(dest, "ExportedDriver",
+                        line[66..].Replace('/', Path.DirectorySeparatorChar));
+                    RejectReparseAncestors(file);
+                    using var retained = File.OpenRead(file);
+                    if (!Convert.ToHexString(await SHA256.HashDataAsync(retained, token))
+                        .Equals(line[..64], StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("FINESSE_RETAINED_BACKUP_HASH_MISMATCH");
                 }
             }
         }
@@ -101,7 +122,10 @@ internal static class FinesseUserRetention
     private static async Task CopyVerifiedAsync(string source, string destination,
         string expected, CancellationToken token)
     {
+        RejectReparseAncestors(source);
+        RejectReparseAncestors(destination);
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+        RejectReparseAncestors(destination);
         if (File.Exists(destination))
         {
             using var existing = File.OpenRead(destination);
@@ -121,4 +145,16 @@ internal static class FinesseUserRetention
         }
         finally { if (File.Exists(part)) File.Delete(part); }
     }
+    private static void RejectReparseAncestors(string path)
+    {
+        string? current = Path.GetFullPath(path);
+        while (!string.IsNullOrEmpty(current))
+        {
+            if ((File.Exists(current) || Directory.Exists(current)) &&
+                (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidDataException("FINESSE_RETENTION_REPARSE_PATH");
+            current = Path.GetDirectoryName(current);
+        }
+    }
+
 }
