@@ -27,4 +27,4 @@ Need help or having trouble with an installation? Our [**BYOF (Bring Your Own Fi
 
 Interested in the source or how releases will be verified? See [Building from source](BUILDING.md), [Release verification](VERIFYING.md), and [Contributing](CONTRIBUTING.md).
 
-The complete public source build and GitHub CI attestation pipeline are **in preparation**. Until they are available, we won't describe locally compiled builds as GitHub-verified releases.
+The development branch has automated offline tests and Windows single-file compilation. Official release signing and GitHub attestations are planned, not yet enabled. The existing license and public source remain unchanged. Independent compilation is a developer workflow, not a separate installer or supported distribution channel.

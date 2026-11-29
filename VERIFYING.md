@@ -1,39 +1,39 @@
 # Verifying Finesse builds and releases
 
-**Transparency requires actual evidence, not a badge alone.** A green GitHub build does not prove that Windows will initialize an AMD GPU or that a program is trusted by Microsoft.
+Transparency requires actual evidence, not a badge alone. Public source, automated tests, hashes, signatures and provenance are complementary; none proves absence of malicious behavior or physical driver compatibility.
 
 ## Current status
 
-The repository has not yet published a complete, independently buildable installer or an attested GitHub Actions release. Do not treat historical local build receipts as GitHub CI proof.
+The development branch has passed offline compatibility and Windows single-file executable build workflows. These are unsigned hardware-test artifacts, not attested official releases. See [offline CI](https://github.com/DontDoMuch/Finesse/actions/runs/46310700497) and [Windows host CI](https://github.com/DontDoMuch/Finesse/actions/runs/46310700499) for the tested commit 1e4b0d208190b106b11a1fa8b1b08454d06fde9b. No project release-signing certificate has yet been issued.
 
-The frozen engineering checkpoint is **M194 (AMD 26.11.1)**. Historical live test evidence supports:
-- **Legion Go 1 / Z1 Extreme:** M193 postboot Code 0 and AMD Software installed (M194 not independently tested on this model).
-- **Legion Go 2 / Z2 Extreme:** M194 postboot Code 0, target driver retained, no rollback.
-- **Legion Go S / Z1 Extreme:** profile and offline tests exist; **live success not established**.
+Physical evidence is version- and device-specific. Earlier M193 Go 1 and M194 Go 2 tests established postboot Code 0 on their respective checkpoints. The later integrated 26.11.1 Go 1 baseline also completed postboot validation. These results do not establish physical compatibility of the latest development changes, Go S live success, or feature rendering on every device.
 
-All claims are tied to an actual version, hardware profile, and evidence set; they are not blanket claims for future AMD drivers.
+## Official release policy (planned)
 
-## Future verification process
+- Keep the source and existing license public. Provide ordinary developer build instructions, not a separate source-build distribution.
+- Test and compile the tagged source in CI. Compare independent unsigned builds before signing; report the actual hashes and build environment.
+- Record physical acceptance evidence separately, including the exact tested artifact and device.
+- Sign the approved executable with a persistent, project-controlled BYOF Authenticode code-signing key, separate from all installer-generated driver catalog signing keys. Keep the private key outside the repository, release artifacts and executable. Restrict access to a manually approved signing operation; never expose it to pull-request workflows.
+- Publish the final signed executable's SHA-256, public certificate and SHA-256 certificate fingerprint, source commit, test/build references and final-signature verification result. Record the unsigned build hash separately.
+- Attest the exact signed artifact through the authorized GitHub release workflow. Do not claim an attestation exists until it can be verified.
+- Require maintainer approval before public release. Never silently replace a published binary.
 
-Once CI/CD is implemented and publishing is enabled, the GitHub Release should include:
-1. `Finesse.exe`, SHA-256 checksum, tagged source commit, and build/test logs.
-2. GitHub artifact attestation that associates the exact downloadable EXE with its build workflow and source commit.
-3. A clear distinction between automated CI checks and any physical hardware test reports.
-4. Version-specific compatibility recipe details, including exact INF changes and decoded/rebuilt DAT verification.
+Expected release assets: Finesse.exe, SHA256SUMS.txt, BYOF-Finesse.cer and Finesse-Verification.json. Names and verification status must reflect actual artifacts. No paid public CA certificate is required by this policy.
 
-For a published, attested release, install GitHub CLI and run (substitute the **actual** downloaded release path):
+## Self-signed identity is not Windows public trust
+
+A BYOF self-signature can establish continuity with a previously authenticated project certificate and detect changes to Authenticode-covered content. A certificate subject alone does not authenticate BYOF. Compare the SHA-256 fingerprint of the actual embedded signer certificate with the independently obtained project fingerprint. The separate whole-file SHA-256 covers the exact distributed file, including signature bytes. Windows may still report an untrusted chain, unknown publisher or security warning. Do not install the release signing certificate into Trusted Root or Trusted Publishers merely to remove warnings. Finesse must not automatically trust its release-signing certificate. The driver catalog trust operations are a separate installation mechanism.
+
+For a released artifact with actual published checksums and provenance:
 
 ```powershell
 Get-FileHash -Algorithm SHA256 -LiteralPath '.\Finesse.exe'
+Get-AuthenticodeSignature -LiteralPath '.\Finesse.exe' | Format-List Status,StatusMessage,SignerCertificate
 gh attestation verify '.\Finesse.exe' -R DontDoMuch/Finesse
 ```
 
-Only use the attestation command after the release actually has an attestation. A provenance attestation does **not** replace Microsoft Authenticode signing or validate the runtime behavior of GPU drivers.
-
-**Authenticity:** Download from the official GitHub repository. Verify publisher signatures of official AMD installers independently; Finesse's locally generated driver catalog does not make AMD officially support the device.
+The Authenticode status may report an untrusted chain for a self-signed certificate; inspection alone is not a complete signature-verification procedure. Use the attestation command only when an attestation actually exists. Complete certificate-pinning verification instructions will accompany the first signed release.
 
 ## Security warnings
 
-Windows Smart App Control, Microsoft Defender, and third-party antivirus software may flag unsigned or unfamiliar applications. **Do not assume every warning is a false positive.** Confirm the source, hashes, provenance and detection details; do not disable security protections merely to proceed.
-
-Finesse is independent and not affiliated with AMD or Lenovo.
+Download only from the official repository. Do not assume detections are false positives or disable security protections merely to proceed. Review the detection, release hash, provenance and source. The locally generated driver catalog does not constitute AMD or Microsoft endorsement. Finesse is independent and not affiliated with Lenovo or AMD.
