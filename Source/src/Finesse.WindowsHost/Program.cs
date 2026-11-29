@@ -37,6 +37,18 @@ internal static class Program
                     if (!M195PostbootTicketContract.IsNewBoot(state.Pending.RegisteredBootIdentity,
                             M195PostbootTicketContract.CurrentBootUtc()))
                         return 21;
+                    if (!elevated)
+                    {
+                        try
+                        {
+                            FinesseUserRetention.PublishAsync(state.SourceSessionWorkspace,
+                                state.Pending.TransactionId, CancellationToken.None).GetAwaiter().GetResult();
+                        }
+                        catch (Exception)
+                        {
+                            // Retention is optional; protected originals remain available.
+                        }
+                    }
                     string report = Path.Combine(FinessePaths.ReportsRoot(),
                         "Finesse-ValidationDeclined-" + state.Pending.TransactionId + ".json");
                     if (File.Exists(report)) return 22;

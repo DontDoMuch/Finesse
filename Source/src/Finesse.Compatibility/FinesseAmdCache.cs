@@ -47,7 +47,7 @@ internal static class FinesseAmdCache
                 return await OfficialAmdInstallerVerifier.Verify26111Async(
                     Path.Combine(root, contract.InstallerFileName), token);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException or InvalidDataException)
             {
                 if (Directory.Exists(root)) throw;
                 // Untrusted, missing or unreadable cache is not an install failure.
