@@ -166,6 +166,46 @@ internal static class FinesseRuntimeCleanup
         {
             warnings.Add("Extracted tools: " + error.Message);
         }
+        // Prune only the exact directories used for pinned downloads and
+        // extracted tools, deepest first. Never recursively delete a parent
+        // container or inspect other sessions to discover empty directories.
+        var emptyCandidates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        string toolsRoot = Path.Combine(root, "Tools");
+        foreach (var pin in M195PinnedToolBootstrap.FrozenDownloadPins)
+        {
+            string? parent = Path.GetDirectoryName(Path.Combine(toolsRoot,
+                pin.RelativePath.Replace('/', Path.DirectorySeparatorChar)));
+            while (parent is not null && !string.Equals(parent, root, StringComparison.OrdinalIgnoreCase))
+            {
+                emptyCandidates.Add(parent);
+                parent = Path.GetDirectoryName(parent);
+            }
+        }
+        emptyCandidates.Add(Path.Combine(root, "OfficialAmdDownload"));
+        foreach (string directory in emptyCandidates.OrderByDescending(p => p.Length))
+        {
+            try
+            {
+                if (!Directory.Exists(directory)) continue;
+                RequireOrdinaryAncestors(directory);
+                string? parent = directory;
+                while (parent is not null && !string.Equals(parent, root, StringComparison.OrdinalIgnoreCase))
+                {
+                    RequireProtectedAcl(new DirectoryInfo(parent), true);
+                    parent = Path.GetDirectoryName(parent);
+                }
+                if (parent is null)
+                    throw new InvalidDataException("FINESSE_CLEANUP_EMPTY_DIRECTORY_OUTSIDE_SESSION");
+                // Non-recursive deletion is itself the final emptiness check.
+                if (Directory.EnumerateFileSystemEntries(directory).Any()) continue;
+                Directory.Delete(directory, recursive: false);
+                removed.Add(Path.GetRelativePath(root, directory));
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                warnings.Add(Path.GetRelativePath(root, directory) + ": " + error.Message);
+            }
+        }
         return new(removed.ToArray(), warnings.ToArray());
 
         void TryRemoveRedundantInput(string source, Func<string> cachePath,
