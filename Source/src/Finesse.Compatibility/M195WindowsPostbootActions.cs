@@ -187,12 +187,14 @@ internal sealed class M195WindowsPostbootActions : M195LifecycleSequence.IPostbo
                 }, CancellationToken.None);
             try
             {
-                var inventory = FinesseRuntimeCleanup.InspectDisposableExtractions(
-                    state.SourceSessionWorkspace);
+                var inventory = outcome.TargetDriverConfirmed
+                    ? FinesseRuntimeCleanup.RemoveDisposableExtractions(
+                        state.SourceSessionWorkspace, exported)
+                    : new FinesseRuntimeCleanup.Result([], ["Target not confirmed; all extraction data retained"]);
                 await M195WindowsPostbootRegistration.WriteNewAsync(
                     Path.Combine(reports, "Finesse-CleanupInventory.json"), new {
-                        state.Pending.TransactionId, inventory.Candidates,
-                        inventory.Warnings, DeletionPerformed = false,
+                        state.Pending.TransactionId, inventory.Removed,
+                        inventory.Warnings, DeletionPerformed = inventory.Removed.Length > 0,
                         RecoveryBackupPreserved = true
                     }, CancellationToken.None);
             }
@@ -202,7 +204,7 @@ internal sealed class M195WindowsPostbootActions : M195LifecycleSequence.IPostbo
                 {
                     await M195WindowsPostbootRegistration.WriteNewAsync(
                         Path.Combine(reports, "Finesse-CleanupInventoryWarning.json"), new {
-                            Warning = cleanupError.Message, DeletionPerformed = false
+                            Warning = cleanupError.Message, DeletionCompleted = false
                         }, CancellationToken.None);
                 }
                 catch { /* diagnostic only */ }
