@@ -64,7 +64,8 @@ internal static class Program
 
     internal static async Task<M195WindowsFullLifecycleActions> CreateActionsAsync(
         string sessionRoot, IProgress<string>? toolProgress,
-        IProgress<string>? identifiedDevice, CancellationToken token)
+        IProgress<string>? identifiedDevice, CancellationToken token,
+        IProgress<(long Copied, long Total)>? downloadProgress = null)
     {
         // The exact physical display adapter is read-only inspected before
         // composing its corresponding frozen 26/30/28 policy; never use a
@@ -97,7 +98,8 @@ internal static class Program
             policy,
             LocalOfficialAmdInstaller: null,
             FreshPostbootEvidenceRoot:
-                Path.Combine(workspace, "PostbootRegistration"));
+                Path.Combine(workspace, "PostbootRegistration"),
+            DownloadProgress: downloadProgress);
 
         var settings = new M195WindowsFullLifecycleActions.Settings(
             preparer, tools.SignToolExe,

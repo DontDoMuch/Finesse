@@ -23,7 +23,8 @@ public sealed class M195WindowsPreparationActions :
         string Original194ManifestText,
         string AuthorizedProfilePolicyRows,
         string? LocalOfficialAmdInstaller = null,
-        string? FreshPostbootEvidenceRoot = null);
+        string? FreshPostbootEvidenceRoot = null,
+        IProgress<(long Copied, long Total)>? DownloadProgress = null);
 
     public sealed record PreparedUnsignedReceipt(
         M195LifecycleSequence.Device Device,
@@ -144,7 +145,7 @@ public sealed class M195WindowsPreparationActions :
                 _settings.LocalOfficialAmdInstaller, token);
         return OfficialAmd26111Downloader.DownloadFreshAsync(
             _settings.FreshOfficialDownloadRoot,
-            cancellationToken: token);
+            progress: _settings.DownloadProgress, cancellationToken: token);
     }
 
     public Task<Amd26111ArchiveExtraction.VerifiedExtraction> ExtractOriginalAmdAsync(

@@ -34,6 +34,8 @@ internal sealed class M195InstallForm : Form
         "Install AMD Software", "Prepare one restart", "Verify after restart"
     ];
     private bool _busy;
+    private readonly System.Diagnostics.Stopwatch _downloadClock = new();
+    private long _lastDownloadUpdate;
     private string? _sessionRoot;
     private M195LifecycleSequence.Step? _activeStep;
 
@@ -50,29 +52,34 @@ internal sealed class M195InstallForm : Form
         BackColor = Back;
         ForeColor = Bright;
 
-        var root = new Panel {
+        var root = new TableLayoutPanel {
+            ColumnCount = 1, RowCount = 4,
             Dock = DockStyle.Fill, Padding = new Padding(26, 22, 26, 19),
             BackColor = Back
         };
+        root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 63));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 35));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 75));
         Controls.Add(root);
         var heading = new Label {
             Text = "Finesse", Dock = DockStyle.Top, Height = 63,
             Font = new Font("Segoe UI Semibold", 29f, FontStyle.Bold),
             ForeColor = Bright
         };
-        root.Controls.Add(heading);
+        root.Controls.Add(heading, 0, 0);
         var sub = new Label {
             Text = "AMD Adrenalin 26.11.1  •  Legion Go 1, Go S and Go 2",
             Dock = DockStyle.Top, Height = 35,
             ForeColor = Secondary, Font = new Font("Segoe UI", 10f)
         };
-        root.Controls.Add(sub);
+        root.Controls.Add(sub, 0, 1);
         // Reverse docking order is not assumed: use explicit child indices.
-        root.Controls.SetChildIndex(heading, 0);
-        root.Controls.SetChildIndex(sub, 1);
+
 
         var footer = new Panel { Dock = DockStyle.Bottom, Height = 75 };
-        root.Controls.Add(footer);
+        root.Controls.Add(footer, 0, 3);
         _action.Text = "Install AMD Driver";
         _action.Size = new Size(235, 47);
         _action.Location = new Point(0, 10);
@@ -101,10 +108,10 @@ internal sealed class M195InstallForm : Form
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 46));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 54));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        root.Controls.Add(layout);
-        root.Controls.SetChildIndex(layout, 2);
+        root.Controls.Add(layout, 0, 2);
 
-        var left = new Panel {
+        var left = new TableLayoutPanel {
+            ColumnCount = 1, RowCount = 2,
             Dock = DockStyle.Fill, BackColor = Surface,
             Padding = new Padding(17, 15, 15, 15),
             Margin = new Padding(0, 0, 9, 0)
@@ -115,7 +122,10 @@ internal sealed class M195InstallForm : Form
             Height = 32, ForeColor = Accent,
             Font = new Font("Segoe UI Semibold", 9f)
         };
-        left.Controls.Add(leftHeader);
+        left.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        left.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
+        left.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        left.Controls.Add(leftHeader, 0, 0);
         var steps = new TableLayoutPanel {
             Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 12,
             AutoScroll = true, Margin = Padding.Empty
@@ -133,10 +143,10 @@ internal sealed class M195InstallForm : Form
             _rowLabels[i] = line;
             steps.Controls.Add(line, 0, i);
         }
-        left.Controls.Add(steps);
-        left.Controls.SetChildIndex(leftHeader, 0);
+        left.Controls.Add(steps, 0, 1);
 
-        var right = new Panel {
+        var right = new TableLayoutPanel {
+            ColumnCount = 1, RowCount = 6,
             Dock = DockStyle.Fill, BackColor = Surface,
             Padding = new Padding(22, 21, 22, 21),
             Margin = new Padding(9, 0, 0, 0)
@@ -147,46 +157,44 @@ internal sealed class M195InstallForm : Form
             Height = 31, ForeColor = Accent,
             Font = new Font("Segoe UI Semibold", 9f)
         };
-        right.Controls.Add(deviceHeading);
+        right.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        foreach (int h in new[] {31, 63, 54}) right.RowStyles.Add(new RowStyle(SizeType.Absolute, h));
+        right.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        right.RowStyles.Add(new RowStyle(SizeType.Absolute, 29));
+        right.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
+        right.Controls.Add(deviceHeading, 0, 0);
         _device.Text = "Checked when installation begins";
         _device.ForeColor = Bright;
         _device.Font = new Font("Segoe UI Semibold", 13f);
         _device.AutoEllipsis = true;
         _device.Dock = DockStyle.Top;
         _device.Height = 63;
-        right.Controls.Add(_device);
+        right.Controls.Add(_device, 0, 1);
         _headline.Text = "Ready to install";
         _headline.Dock = DockStyle.Top;
         _headline.Height = 54;
         _headline.ForeColor = Bright;
         _headline.Font = new Font("Segoe UI Semibold", 18f);
-        right.Controls.Add(_headline);
+        right.Controls.Add(_headline, 0, 2);
         _status.Text = "Finesse will verify the AMD files, preserve your current driver, and install AMD Software before restarting.";
         _status.ForeColor = Secondary;
         _status.AutoSize = false;
-        _status.Dock = DockStyle.Top;
-        _status.Height = 135;
-        right.Controls.Add(_status);
+        _status.Dock = DockStyle.Fill;
+        _status.AutoEllipsis = false;
+        right.Controls.Add(_status, 0, 3);
         _percent.Text = "0%";
         _percent.ForeColor = Accent;
         _percent.Dock = DockStyle.Top;
         _percent.Height = 29;
         _percent.TextAlign = ContentAlignment.MiddleRight;
-        right.Controls.Add(_percent);
+        right.Controls.Add(_percent, 0, 4);
         _progress.Minimum = 0;
         _progress.Maximum = 100;
         _progress.Value = 0;
         _progress.Style = ProgressBarStyle.Continuous;
         _progress.Dock = DockStyle.Top;
         _progress.Height = 20;
-        right.Controls.Add(_progress);
-        // Left-to-right docking stack order.
-        right.Controls.SetChildIndex(deviceHeading, 0);
-        right.Controls.SetChildIndex(_device, 1);
-        right.Controls.SetChildIndex(_headline, 2);
-        right.Controls.SetChildIndex(_status, 3);
-        right.Controls.SetChildIndex(_percent, 4);
-        right.Controls.SetChildIndex(_progress, 5);
+        right.Controls.Add(_progress, 0, 5);
     }
 
     private void UpdateStep(M195LifecycleSequence.Step step, string message)
@@ -199,6 +207,7 @@ internal sealed class M195InstallForm : Form
         }
         int selected = (int)step - 1;
         _activeStep = step;
+        if (step == M195LifecycleSequence.Step.AcquireAmdDriver) { _downloadClock.Restart(); _lastDownloadUpdate = -1000; }
         for (int i = 0; i < _rowLabels.Length; i++)
         {
             _rowLabels[i].Text = (i < selected ? "✓  " :
@@ -212,6 +221,20 @@ internal sealed class M195InstallForm : Form
         int value = Math.Min(91, selected * 8 + 2);
         _progress.Value = value;
         _percent.Text = value + "%";
+    }
+
+    private void UpdateDownload((long Copied, long Total) p)
+    {
+        if (IsDisposed || _activeStep != M195LifecycleSequence.Step.AcquireAmdDriver || p.Total <= 0) return;
+        long ms = _downloadClock.ElapsedMilliseconds;
+        if (p.Copied < p.Total && ms - _lastDownloadUpdate < 250) return;
+        _lastDownloadUpdate = ms;
+        double rate = p.Copied / Math.Max(0.001, _downloadClock.Elapsed.TotalSeconds);
+        int pct = (int)Math.Clamp(100.0 * p.Copied / p.Total, 0, 100);
+        _status.Text = $"Downloading official AMD package\n{p.Copied / 1048576.0:F1} / {p.Total / 1048576.0:F1} MiB ({pct}%)\n{rate / 1048576.0:F1} MiB/s" +
+            (rate > 0 ? $" — {Math.Max(0, (p.Total - p.Copied) / rate):F0} seconds remaining" : "");
+        _progress.Value = Math.Min(33, 26 + pct * 7 / 100);
+        _percent.Text = _progress.Value + "% overall";
     }
 
     private void UpdateTool(string text)
@@ -250,6 +273,7 @@ internal sealed class M195InstallForm : Form
         {
             var toolsProgress = new Progress<string>(UpdateTool);
             var deviceProgress = new Progress<string>(UpdateDevice);
+            var downloadProgress = new Progress<(long Copied, long Total)>(UpdateDownload);
             // Native Windows driver operations, MSI and task registration run
             // off the UI thread, using one already-elevated process.
             M195LifecycleSequence.PendingPostboot pending =
@@ -257,7 +281,7 @@ internal sealed class M195InstallForm : Form
                     M195WindowsFullLifecycleActions actions =
                         await Program.CreateActionsAsync(
                             _sessionRoot, toolsProgress, deviceProgress,
-                            CancellationToken.None);
+                            CancellationToken.None, downloadProgress);
                     return await M195LifecycleSequence.RunPrebootAsync(
                         actions, UpdateStep, CancellationToken.None);
                 });

@@ -105,6 +105,20 @@ public static class Amd26111UnsignedCatalogGenerator
         string stderr = Path.Combine(evidenceDir, "M195-Inf2Cat-stderr.txt");
         if (File.Exists(stdout) || File.Exists(stderr))
             throw new IOException("M195_INF2CAT_LOGS_ALREADY_EXIST");
+        string scratch = Path.Combine(evidenceDir, "CatalogWork-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(scratch);
+        try
+        {
+        foreach (var entry in beforeMap)
+        {
+            token.ThrowIfCancellationRequested();
+            string relative = entry.Key.Replace('/', Path.DirectorySeparatorChar);
+            string dest = Path.Combine(scratch, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+            File.Copy(Path.Combine(root, relative), dest);
+            if (ShaFile(dest) != entry.Value)
+                throw new InvalidDataException("FINESSE_CATALOG_WORK_COPY_HASH_MISMATCH: " + entry.Key);
+        }
         var start = new ProcessStartInfo(tool)
         {
             UseShellExecute = false,
@@ -113,7 +127,7 @@ public static class Amd26111UnsignedCatalogGenerator
             RedirectStandardOutput = true,
             RedirectStandardError = true
         };
-        start.ArgumentList.Add("/driver:" + root);
+        start.ArgumentList.Add("/driver:" + scratch);
         start.ArgumentList.Add("/os:10_GE_X64");
         start.ArgumentList.Add("/verbose");
 
@@ -143,12 +157,13 @@ public static class Amd26111UnsignedCatalogGenerator
         await File.WriteAllTextAsync(stderr, stderrText, token);
         if (process.ExitCode != 0)
             throw new InvalidDataException("M195_INF2CAT_FAILED_EXIT_" + process.ExitCode);
-        if (!File.Exists(target) || new FileInfo(target).Length < 128)
+        string generated = Path.Combine(scratch, "u0206030.cat");
+        if (!File.Exists(generated) || new FileInfo(generated).Length < 128)
             throw new InvalidDataException("M195_INF2CAT_CATALOG_MISSING");
 
         // A generated catalog is SignedData with ZERO SignerInfos. This is
         // NOT the live Finesse-signed catalog and is not installable.
-        int count = CountCmsSigners(target);
+        int count = CountCmsSigners(generated);
         if (count != 0)
             throw new InvalidDataException("M195_INF2CAT_UNEXPECTEDLY_SIGNED");
         foreach ((string relative, string expectedHash) in beforeMap)
@@ -159,6 +174,23 @@ public static class Amd26111UnsignedCatalogGenerator
             if (!File.Exists(file) || ShaFile(file) != expectedHash)
                 throw new InvalidDataException("M195_INF2CAT_MODIFIED_CANDIDATE_FILE: " + relative);
         }
+        // Component catalogs can be regenerated in scratch, but no generated
+        // component catalog is ever copied into the installable candidate.
+        // Confirm the isolated run did not change any non-catalog inputs.
+        foreach (var entry in beforeMap)
+        {
+            if (entry.Key.EndsWith(".cat", StringComparison.OrdinalIgnoreCase))
+                continue;
+            string input = Path.Combine(scratch, entry.Key.Replace('/', Path.DirectorySeparatorChar));
+            if (!File.Exists(input) || ShaFile(input) != entry.Value)
+                throw new InvalidDataException("FINESSE_CATALOG_WORK_INPUT_CHANGED: " + entry.Key);
+        }
+        if (Directory.GetFiles(root, "*", SearchOption.AllDirectories).Length != 194)
+            throw new InvalidDataException("FINESSE_CATALOG_CANDIDATE_FILESET_CHANGED");
+        string generatedHash = ShaFile(generated);
+        File.Copy(generated, target, overwrite: false);
+        if (ShaFile(target) != generatedHash)
+            throw new InvalidDataException("FINESSE_CATALOG_PUBLISH_HASH_MISMATCH");
         var afterFiles = Directory.GetFiles(root, "*", SearchOption.AllDirectories);
         if (afterFiles.Length != 195 ||
             afterFiles.Count(file => !beforeMap.ContainsKey(
@@ -169,6 +201,11 @@ public static class Amd26111UnsignedCatalogGenerator
 
         return new Result(target, ShaFile(target), 194, false,
             stdout, stderr, process.ExitCode);
+        }
+        finally
+        {
+            if (Directory.Exists(scratch)) Directory.Delete(scratch, recursive: true);
+        }
     }
 
     private static int CountCmsSigners(string path)
