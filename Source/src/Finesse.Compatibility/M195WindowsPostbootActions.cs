@@ -47,6 +47,12 @@ internal sealed class M195WindowsPostbootActions : M195LifecycleSequence.IPostbo
             throw new InvalidDataException("M195_STEP12_STAGED_DIRECTORY_MISSING");
         string reports = Path.Combine(folder, "Reports");
         Directory.CreateDirectory(reports);
+        // Do not allow simultaneous elevated resume processes to observe or
+        // recover the same transaction. Retain the lock file; the OS releases
+        // its exclusive handle even if the process terminates unexpectedly.
+        using var transactionLock = new FileStream(
+            Path.Combine(folder, "Finesse-Validation.lock"),
+            FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         if (File.Exists(Path.Combine(reports, "M195-Postboot-Outcome.json")))
         {
             // A previous run completed and persisted its outcome. If the
@@ -72,6 +78,15 @@ internal sealed class M195WindowsPostbootActions : M195LifecycleSequence.IPostbo
             }
             throw new InvalidOperationException("M195_STEP12_ALREADY_COMPLETED_NO_REPEAT_RECOVERY");
         }
+        // A same-boot invocation must not consume the first observation.
+        if (!M195PostbootTicketContract.IsNewBoot(state.Pending.RegisteredBootIdentity,
+                M195PostbootTicketContract.CurrentBootUtc()))
+            throw new InvalidOperationException("FINESSE_POSTBOOT_REBOOT_NOT_OBSERVED");
+        // An interrupted validation may already have called native recovery.
+        // Preserve all evidence and do not automatically replay that mutation.
+        if (Directory.EnumerateFiles(reports, "M195-FirstPostboot-*.json").Any() ||
+            File.Exists(Path.Combine(reports, "M195-Postboot-Recovery.json")))
+            throw new InvalidOperationException("FINESSE_POSTBOOT_INTERRUPTED_REVIEW_REQUIRED");
         var native = new M195WindowsPostbootActions(state, reports);
         M195LifecycleSequence.PostbootOutcome outcome;
         try
