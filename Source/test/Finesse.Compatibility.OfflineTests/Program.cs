@@ -1663,6 +1663,23 @@ try
           m195ZipRead.Entries.Any(e => e.FullName == "M195-Export-Manifest.json") &&
           !m195ZipRead.Entries.Any(e => e.FullName == "UserPrivateFile.txt"),
         "ZIP includes immutable first GPU snapshot and outcome but no unrelated files");
+    File.WriteAllBytes(Path.Combine(m195ZipSource, "M195-EmptyDiagnostic.log"), []);
+    string oversized = Path.Combine(m195ZipSource, "M195-OversizedDiagnostic.log");
+    using (var large = File.Create(oversized)) large.SetLength(30_000_001);
+    var boundedArchive = await M195PostbootEvidenceExporter.ExportAsync(
+        m195ZipSource, m195ZipTx, Path.Combine(m195ZipRoot, "BoundedReports"));
+    using (var boundedRead = System.IO.Compression.ZipFile.OpenRead(boundedArchive.ZipFile))
+    {
+        Check(boundedRead.GetEntry("M195-EmptyDiagnostic.log")?.Length == 0 &&
+              boundedRead.GetEntry("M195-OversizedDiagnostic.log") is null &&
+              boundedRead.GetEntry(m195FirstName) is not null,
+            "evidence exporter retains empty diagnostics and essential snapshot despite oversized log");
+        using var manifestReader = new StreamReader(boundedRead.GetEntry("M195-Export-Manifest.json")!.Open());
+        Check(manifestReader.ReadToEnd().Contains("M195-OversizedDiagnostic.log", StringComparison.Ordinal),
+            "evidence manifest explicitly identifies omitted oversized diagnostic");
+    }
+    File.Delete(oversized);
+    File.Delete(Path.Combine(m195ZipSource, "M195-EmptyDiagnostic.log"));
     // A complete run carries the preboot workspace root in the durable
     // postboot ticket. Collect source/signing/MSI receipts, NEVER any .inf,
     // .dat, .cat, .sys, .dll, EXE or private signing key.

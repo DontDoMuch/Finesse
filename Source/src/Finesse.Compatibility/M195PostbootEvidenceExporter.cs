@@ -98,18 +98,36 @@ internal static class M195PostbootEvidenceExporter
                 StringComparer.OrdinalIgnoreCase).Count() != included.Count)
             throw new InvalidDataException("M195_EXPORT_EVIDENCE_COUNT_OR_DUPLICATE");
         included.Sort((x, y) => StringComparer.OrdinalIgnoreCase.Compare(x.Entry, y.Entry));
+        // Empty diagnostic streams are valid evidence (e.g. Inf2Cat stderr).
+        // Preserve essential postboot receipts first, then bounded optional logs.
+        var omitted = new List<object>();
+        var selected = new List<(string Absolute, string Entry)>();
         long totalBytes = 0;
-        foreach (var item in included)
+        foreach (var item in included.OrderBy(x => x.Entry.StartsWith("Preboot/", StringComparison.Ordinal)))
         {
             token.ThrowIfCancellationRequested();
             RejectReparseAncestors(item.Absolute);
-            long bytes = new FileInfo(item.Absolute).Length;
-            if (bytes is < 1 or > 30_000_000)
-                throw new InvalidDataException("M195_EXPORT_EVIDENCE_SIZE_INVALID");
-            totalBytes = checked(totalBytes + bytes);
-            if (totalBytes > 120_000_000)
-                throw new InvalidDataException("M195_EXPORT_TOTAL_SIZE_TOO_LARGE");
+            long bytes;
+            try { bytes = new FileInfo(item.Absolute).Length; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                omitted.Add(new { File = item.Entry, Reason = "UNAVAILABLE", Bytes = (long?)null });
+                continue;
+            }
+            if (bytes > 30_000_000 || totalBytes + bytes > 120_000_000)
+            {
+                omitted.Add(new { File = item.Entry, Reason = "SIZE_LIMIT", Bytes = (long?)bytes });
+                continue;
+            }
+            selected.Add(item);
+            totalBytes += bytes;
         }
+        included = selected;
+        prebootIncluded = included.Count(x => x.Entry.StartsWith("Preboot/", StringComparison.Ordinal));
+        if (!included.Any(x => x.Entry.StartsWith("M195-FirstPostboot-", StringComparison.Ordinal) &&
+            x.Entry.EndsWith(".json", StringComparison.OrdinalIgnoreCase) &&
+            new FileInfo(x.Absolute).Length > 0))
+            throw new InvalidDataException("FINESSE_EXPORT_FIRST_SNAPSHOT_UNAVAILABLE");
         string reports = Path.GetFullPath(destinationRoot ??
             Path.Combine(Environment.GetFolderPath(
                 Environment.SpecialFolder.UserProfile),
@@ -169,6 +187,7 @@ internal static class M195PostbootEvidenceExporter
                     PostbootFilesIncluded = included.Count - prebootIncluded,
                     NoDriverOrSoftwareMutation = true,
                     VendorDriverBinariesIncluded = false,
+                    OmittedFiles = omitted,
                     Files = inventory
                 }, new JsonSerializerOptions { WriteIndented = true }));
                 await outStream.WriteAsync(json, token);
