@@ -134,7 +134,8 @@ internal static class M195WindowsPostbootRegistration
                 PrincipalSid = sid, TaskExitCode = exit,
                 TaskStdout = stdout[..Math.Min(stdout.Length, 20000)],
                 TaskStderr = stderr[..Math.Min(stderr.Length, 20000)],
-                RestartRequested = false, AmdSoftwareVerifiedBeforeRegistration = true,
+                RestartRequested = false, AmdSoftwareRequested = pending.InstallAdrenalin,
+                AmdSoftwareVerifiedBeforeRegistration = pending.InstallAdrenalin ? (bool?)true : null,
                 FirstPostbootObservationCaptured = false
             }, CancellationToken.None);
             return new Registration(new(pending.TransactionId, true),
@@ -210,7 +211,7 @@ internal static class M195WindowsPostbootRegistration
         using var process = Process.Start(new ProcessStartInfo(shutdown) {
             UseShellExecute = false, CreateNoWindow = true,
             ArgumentList = { "/r", "/t", "10",
-                "/c", "Finesse: restarting once to verify AMD Software and your GPU." }
+                "/c", "Finesse: restarting once for final graphics driver verification." }
         }) ?? throw new IOException("M195_STEP11_SHUTDOWN_DID_NOT_START");
         await process.WaitForExitAsync(token);
         if (process.ExitCode != 0)

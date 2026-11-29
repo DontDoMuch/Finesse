@@ -359,9 +359,7 @@ internal sealed class M195InstallForm : Form
                     // The previous build kept this inside ProgramData without
                     // showing the location. Create a user-accessible report
                     // with only diagnostic text, never original AMD binaries.
-                    string reportDir = Path.Combine(
-                        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                        "Downloads", "Finesse", "Reports");
+                    string reportDir = FinessePaths.ReportsRoot();
                     Directory.CreateDirectory(reportDir);
                     string output = Path.Combine(reportDir,
                         "Finesse-M195-Failed-" + Path.GetFileName(sessionFolder) + ".txt");

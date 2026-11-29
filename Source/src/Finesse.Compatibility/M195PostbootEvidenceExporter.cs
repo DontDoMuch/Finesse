@@ -129,9 +129,7 @@ internal static class M195PostbootEvidenceExporter
             new FileInfo(x.Absolute).Length > 0))
             throw new InvalidDataException("FINESSE_EXPORT_FIRST_SNAPSHOT_UNAVAILABLE");
         string reports = Path.GetFullPath(destinationRoot ??
-            Path.Combine(Environment.GetFolderPath(
-                Environment.SpecialFolder.UserProfile),
-                "Downloads", "Finesse", "Reports"));
+            FinessePaths.ReportsRoot());
         RejectReparseAncestors(reports);
         Directory.CreateDirectory(reports);
         string archiveBaseName = "Finesse-M195-Postboot-" + transactionId;
