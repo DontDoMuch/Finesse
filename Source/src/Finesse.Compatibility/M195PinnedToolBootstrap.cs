@@ -126,7 +126,10 @@ internal static class M195PinnedToolBootstrap
             string temp = file + ".partial-" + Guid.NewGuid().ToString("N");
             try
             {
-                await DownloadOneAsync(client, item, temp, progress, token);
+                if (!await TryCopyCachedPinAsync(item, temp, token))
+                    await DownloadOneAsync(client, item, temp, progress, token);
+                else
+                    progress?.Report("Reusing verified prerequisite: " + item.Name);
                 if (!await ExactAsync(temp, item.Bytes, item.Sha256, token))
                     throw new InvalidDataException("M195_PINNED_TOOL_HASH_FAILED_" + item.Name);
                 File.Move(temp, file, overwrite: false);
@@ -203,6 +206,46 @@ internal static class M195PinnedToolBootstrap
         await ProbeInf2CatAsync(Inf(), token);
         progress?.Report("Verified portable Windows driver tools and all Inf2Cat assemblies");
         return new Tools(SevenZr(), Inf(), Sign(), Zip26(), root);
+    }
+
+    // Never execute from Downloads. Copy bounded bytes into the fresh
+    // protected session, then verify the exact pinned hash there.
+    private static async Task<bool> TryCopyCachedPinAsync(
+        Pin pin, string destination, CancellationToken token)
+    {
+        try
+        {
+            string source = Path.Combine(FinessePaths.ToolCacheRoot(), pin.Sha256, pin.Name);
+            Guard(source);
+            if (!File.Exists(source)) return false;
+            long limit = pin.Bytes ?? 100_000_000L;
+            await using (var input = new FileStream(source, FileMode.Open,
+                FileAccess.Read, FileShare.Read, 1024 * 1024, FileOptions.Asynchronous))
+            {
+                if (input.Length > limit || (pin.Bytes is long size && input.Length != size))
+                    return false;
+                await using var output = new FileStream(destination, FileMode.CreateNew,
+                    FileAccess.Write, FileShare.None, 1024 * 1024, FileOptions.Asynchronous);
+                byte[] buffer = new byte[1024 * 1024];
+                long copied = 0;
+                int count;
+                while ((count = await input.ReadAsync(buffer.AsMemory(), token)) != 0)
+                {
+                    copied = checked(copied + count);
+                    if (copied > limit) throw new InvalidDataException("FINESSE_TOOL_CACHE_OVERSIZE");
+                    await output.WriteAsync(buffer.AsMemory(0, count), token);
+                }
+            }
+            if (await ExactAsync(destination, pin.Bytes, pin.Sha256, token))
+                return true;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException
+            or InvalidDataException or CryptographicException or System.Runtime.InteropServices.COMException)
+        {
+            // Missing, inaccessible or tampered cache is not an installation failure.
+        }
+        if (File.Exists(destination)) File.Delete(destination);
+        return false;
     }
 
     private static async Task ProbeInf2CatAsync(string path, CancellationToken token)

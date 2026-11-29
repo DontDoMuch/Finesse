@@ -32,6 +32,19 @@ internal static class FinesseUserRetention
         {
             errors.Add("AMD cache: " + ex.Message);
         }
+        foreach (var pin in M195PinnedToolBootstrap.FrozenDownloadPins)
+        {
+            try
+            {
+                string source = Path.Combine(root, "Tools", pin.RelativePath.Replace('/', Path.DirectorySeparatorChar));
+                string destination = Path.Combine(FinessePaths.ToolCacheRoot(), pin.Sha256, pin.Name);
+                await CopyVerifiedAsync(source, destination, pin.Sha256, token);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                errors.Add("Tool cache " + pin.Name + ": " + ex.Message);
+            }
+        }
         try
         {
             string backup = Path.Combine(root, "OriginalDriverBackup");
