@@ -29,7 +29,10 @@ public static class FinessePaths
         }
     }
 
-    public static string ReportsRoot() => Path.Combine(DownloadsRoot(), "Finesse", "Reports");
+    public static string UserRoot() => Path.Combine(DownloadsRoot(), "Finesse");
+    public static string ReportsRoot() => Path.Combine(UserRoot(), "Reports");
+    public static string AmdCacheRoot() => Path.Combine(UserRoot(), "Cache", "AMD", "26.11.1");
+    public static string BackupsRoot() => Path.Combine(UserRoot(), "Backups");
 
     // Temporary privileged transaction data is not a user-facing cache.
     // Program Files supplies the system-managed ACL boundary; do not run

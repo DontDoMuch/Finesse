@@ -163,7 +163,8 @@ internal static class Program
             LocalOfficialAmdInstaller: null,
             FreshPostbootEvidenceRoot:
                 Path.Combine(workspace, "PostbootRegistration"),
-            DownloadProgress: downloadProgress);
+            DownloadProgress: downloadProgress,
+            UsePersistentAmdCache: true);
 
         var settings = new M195WindowsFullLifecycleActions.Settings(
             preparer, tools.SignToolExe,

@@ -24,7 +24,8 @@ public sealed class M195WindowsPreparationActions :
         string AuthorizedProfilePolicyRows,
         string? LocalOfficialAmdInstaller = null,
         string? FreshPostbootEvidenceRoot = null,
-        IProgress<(long Copied, long Total)>? DownloadProgress = null);
+        IProgress<(long Copied, long Total)>? DownloadProgress = null,
+        bool UsePersistentAmdCache = false);
 
     public sealed record PreparedUnsignedReceipt(
         M195LifecycleSequence.Device Device,
@@ -140,6 +141,9 @@ public sealed class M195WindowsPreparationActions :
     public Task<OfficialAmdInstallerVerifier.VerifiedSource>
         AcquireVerifiedAmdInstallerAsync(CancellationToken token)
     {
+        if (_settings.UsePersistentAmdCache && string.IsNullOrWhiteSpace(_settings.LocalOfficialAmdInstaller))
+            return FinesseAmdCache.AcquireAsync(_settings.FreshOfficialDownloadRoot,
+                _settings.DownloadProgress, token);
         if (!string.IsNullOrWhiteSpace(_settings.LocalOfficialAmdInstaller))
             return OfficialAmdInstallerVerifier.Verify26111Async(
                 _settings.LocalOfficialAmdInstaller, token);
