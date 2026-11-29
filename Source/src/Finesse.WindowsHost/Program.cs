@@ -15,7 +15,7 @@ internal static class Program
             throw new PlatformNotSupportedException("Finesse supports Windows only.");
         if (args.Length > 1 ||
             (args.Length == 1 &&
-             !M195PostbootDispatch.IsExactResumeCommand(args)))
+             !M195PostbootDispatch.IsExactResumeCommand(args) && args[0] != "--postboot-consent"))
             return 2;
 
         Application.EnableVisualStyles();
@@ -27,10 +27,7 @@ internal static class Program
 
         if (args.Length == 1)
         {
-            // A limited logon task displays consent before requesting elevation.
-            // The protected staged host and SID-bound ticket are checked even
-            // before consent; the elevated child independently checks again.
-            if (!elevated)
+            if (args[0] == "--postboot-consent")
             {
                 try
                 {
@@ -40,18 +37,39 @@ internal static class Program
                     if (!M195PostbootTicketContract.IsNewBoot(state.Pending.RegisteredBootIdentity,
                             M195PostbootTicketContract.CurrentBootUtc()))
                         return 21;
-                    if (MessageBox.Show("Finesse requires administrator permission for one final validation check. Would you like to proceed?",
+                    string report = Path.Combine(FinessePaths.ReportsRoot(),
+                        "Finesse-ValidationDeclined-" + state.Pending.TransactionId + ".json");
+                    if (File.Exists(report)) return 22;
+                    bool accepted = MessageBox.Show(
+                        "Finesse requires administrator permission for one final validation check. Would you like to proceed?",
                         "Finesse — Final installation verification", MessageBoxButtons.YesNo,
-                        MessageBoxIcon.Question) == DialogResult.Yes)
+                        MessageBoxIcon.Question) == DialogResult.Yes;
+                    while (true)
                     {
-                        if (RequestElevation(M195PostbootTicketContract.ResumeArgument))
+                        if (accepted && RequestElevation(M195PostbootTicketContract.ResumeArgument))
                             return 0;
+                        try
+                        {
+                            Directory.CreateDirectory(FinessePaths.ReportsRoot());
+                            using var receipt = new FileStream(report, FileMode.CreateNew, FileAccess.Write);
+                            System.Text.Json.JsonSerializer.Serialize(receipt, new {
+                                state.Pending.TransactionId,
+                                Status = "ValidationNotPerformed",
+                                Reason = accepted ? "ElevationDeclined" : "UserDeclined",
+                                RecordedUtc = DateTimeOffset.UtcNow,
+                                DriverVerified = false,
+                                RecoveryAttempted = false,
+                                UserSid = identity.User?.Value
+                            });
+                        }
+                        catch (IOException) { /* existing or unavailable receipt; do not claim success */ }
+                        catch (UnauthorizedAccessException) { }
+                        accepted = MessageBox.Show(
+                            "No check performed. Installation validation cannot be verified automatically. Your installation has not been modified.\n\nRetry verification now?",
+                            "Finesse — Installation not verified", MessageBoxButtons.YesNo,
+                            MessageBoxIcon.Information) == DialogResult.Yes;
+                        if (!accepted) return 22;
                     }
-                    MessageBox.Show("No check performed. Installation validation cannot be verified automatically. Your installation has not been modified. You may verify later by running the pending Finesse validation again.",
-                        "Finesse — Installation not verified", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                    // Keep the limited task for a later retry. No elevated
-                    // cleanup or recovery is authorized by declining.
-                    return 22;
                 }
                 catch (Exception)
                 {
@@ -60,6 +78,7 @@ internal static class Program
                     return 21;
                 }
             }
+            if (!elevated) return 5;
             using var postboot = new M195PostbootStatusForm();
             Application.Run(postboot);
             return postboot.ResultCode ?? 21;

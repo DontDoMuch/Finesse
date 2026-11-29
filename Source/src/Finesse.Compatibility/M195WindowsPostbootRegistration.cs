@@ -111,7 +111,7 @@ internal static class M195WindowsPostbootRegistration
                 throw new InvalidDataException("M195_STEP11_TICKET_READBACK_CHANGED");
             status = "REGISTERING_TASK";
             var executed = await RunPowerShellAsync(BuildRegistrationScript(
-                stagedExe, M195PostbootTicketContract.ResumeArgument, task, sid),
+                stagedExe, "--postboot-consent", task, sid),
                 TimeSpan.FromMinutes(3), token);
             exit = executed.ExitCode;
             stdout = executed.Stdout;
@@ -412,7 +412,7 @@ internal static class M195WindowsPostbootRegistration
             """;
         script = script.Replace("@TASK@", Enc(state.TaskName), StringComparison.Ordinal)
             .Replace("@EXE@", Enc(state.StagedExecutablePath), StringComparison.Ordinal)
-            .Replace("@ARGS@", Enc(M195PostbootTicketContract.ResumeArgument), StringComparison.Ordinal)
+            .Replace("@ARGS@", Enc("--postboot-consent"), StringComparison.Ordinal)
             .Replace("@SID@", Enc(state.RegisteredPrincipalSid), StringComparison.Ordinal);
         var start = new ProcessStartInfo(ps) {
             UseShellExecute = false, CreateNoWindow = true,
