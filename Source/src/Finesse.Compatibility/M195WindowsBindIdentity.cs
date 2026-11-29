@@ -46,15 +46,13 @@ public static class M195WindowsBindIdentity
         // appear in the new INF, preferring the longest matching identity.
         // No fabricated revisionless binding name is permitted.
         var applicable = observed.Display.HardwareIds
-            .Where(id => !string.IsNullOrWhiteSpace(id) &&
-                (id.Equals(expected, StringComparison.OrdinalIgnoreCase) ||
-                 (observed.Profile == HandheldProfiles.Go1 &&
-                  id.Equals(expected[..expected.IndexOf("&REV_", StringComparison.Ordinal)],
-                      StringComparison.OrdinalIgnoreCase))))
-            .Where(id => Regex.IsMatch(candidateInf,
-                @"(?<![A-Za-z0-9_&])" + Regex.Escape(id) +
-                @"(?![A-Za-z0-9_&])", RegexOptions.IgnoreCase |
-                RegexOptions.CultureInvariant, TimeSpan.FromSeconds(2)))
+            .Where(id => HandheldProfiles.ResolveDeviceIdentity(id) == observed.Profile)
+            .Where(id => Regex.Matches(candidateInf,
+                @"(?m)^[ \t]*""[^""\r\n]+""[ \t]*=[ \t]*" +
+                Regex.Escape(installSection) + @"[ \t]*,[ \t]*" +
+                Regex.Escape(id) + @"[ \t]*(?:;[^\r\n]*)?\r?$",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+                TimeSpan.FromSeconds(2)).Count == 1)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderByDescending(id => id.Length)
             .ToArray();

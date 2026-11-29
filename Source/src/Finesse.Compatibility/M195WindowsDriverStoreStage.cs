@@ -35,13 +35,13 @@ internal static class M195WindowsDriverStoreStage
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("Native staging requires Windows.");
 
-        // Go S and Go 2 require an actual verified baseline export before any
-        // machine mutation. Never substitute the current OEM INF name for it.
-        if (expectedDevice.Profile != HandheldProfiles.Go1 &&
-            (!recovery.Verified ||
-             string.IsNullOrWhiteSpace(recovery.VerifiedExportDirectory) ||
-             !Directory.Exists(recovery.VerifiedExportDirectory)))
-            throw new InvalidDataException("M195_STAGE_TESTER_BASELINE_MISSING");
+        // A skipped ineligible backup is valid for every supported device.
+        // A claimed verified backup must still refer to an existing export.
+        if ((recovery.Verified &&
+             (string.IsNullOrWhiteSpace(recovery.VerifiedExportDirectory) ||
+              !Directory.Exists(recovery.VerifiedExportDirectory))) ||
+            (!recovery.Verified && recovery.VerifiedExportDirectory is not null))
+            throw new InvalidDataException("FINESSE_STAGE_BACKUP_RECEIPT_INVALID");
 
         if (!M195LiveSigningPreflight.IsOwnedSigner(
                 signed.SignerThumbprint, signed.SignerSubject) ||
@@ -65,6 +65,10 @@ internal static class M195WindowsDriverStoreStage
             !string.Equals(observed.Profile.HardwareId,
                 expectedDevice.ExactHardwareId, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("M195_STAGE_DEVICE_CHANGED");
+
+        if (M195WindowsGpuInventory.EligibleForRecoveryExport(observed.Display) &&
+            !recovery.Verified)
+            throw new InvalidDataException("FINESSE_STAGE_ELIGIBLE_BACKUP_NOT_VERIFIED");
 
         string infContents = await File.ReadAllTextAsync(preflight.PreparedInf, token);
         M195WindowsBindIdentity.ProposedBind proposed =
