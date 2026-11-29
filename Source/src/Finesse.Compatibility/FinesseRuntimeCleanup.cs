@@ -12,7 +12,7 @@ namespace Finesse.Compatibility;
 internal static class FinesseRuntimeCleanup
 {
     private static readonly string[] DisposableDirectories =
-        ["OriginalAmdExtraction", "SoftwareExtraction"];
+        ["OriginalAmdExtraction", "SoftwareExtraction", "UnsignedCandidate"];
 
     internal sealed record Result(string[] Removed, string[] Warnings);
 
@@ -108,6 +108,63 @@ internal static class FinesseRuntimeCleanup
                 Path.Combine(root, "Tools", pin.RelativePath.Replace('/', Path.DirectorySeparatorChar)),
                 () => Path.Combine(FinessePaths.ToolCacheRoot(), pin.Sha256, pin.Name),
                 pin.Bytes, pin.Sha256);
+        }
+        // The extracted SDK/WDK members are reproducible from the pinned
+        // packages. Leave the package directories alone, and never remove
+        // the extracted tools if their corresponding packages failed retention.
+        string extracted = Path.Combine(root, "Tools", "m8-toolchain", "extracted-tools");
+        try
+        {
+            if (Directory.Exists(extracted))
+            {
+                var packages = M195PinnedToolBootstrap.FrozenDownloadPins
+                    .Where(pin => pin.Name.EndsWith(".nupkg", StringComparison.OrdinalIgnoreCase)).ToArray();
+                if (packages.Length != 2)
+                    throw new InvalidDataException("FINESSE_CLEANUP_TOOL_PACKAGE_CONTRACT");
+                // The exact source package must have been removed by the
+                // authenticated duplicate-removal operation above, in this run.
+                if (packages.All(pin => removed.Contains(Path.GetRelativePath(root,
+                    Path.Combine(root, "Tools", pin.RelativePath.Replace('/', Path.DirectorySeparatorChar))),
+                    StringComparer.OrdinalIgnoreCase)))
+                {
+                    RequireOrdinaryAncestors(extracted);
+                    string? parent = Path.GetDirectoryName(extracted);
+                    while (parent is not null && !string.Equals(parent, root, StringComparison.OrdinalIgnoreCase))
+                    {
+                        RequireProtectedAcl(new DirectoryInfo(parent), true);
+                        parent = Path.GetDirectoryName(parent);
+                    }
+                    if (parent is null)
+                        throw new InvalidDataException("FINESSE_CLEANUP_EXTRACTED_TOOLS_OUTSIDE_SESSION");
+                    RequireProtectedAcl(new DirectoryInfo(extracted), true);
+                    var pending = new Stack<string>();
+                    pending.Push(extracted);
+                    while (pending.Count > 0)
+                    {
+                        foreach (string entry in Directory.EnumerateFileSystemEntries(pending.Pop()))
+                        {
+                            FileAttributes attributes = File.GetAttributes(entry);
+                            if ((attributes & FileAttributes.ReparsePoint) != 0)
+                                throw new InvalidDataException("FINESSE_CLEANUP_TOOL_REPARSE_ENTRY");
+                            if ((attributes & FileAttributes.Directory) != 0)
+                            {
+                                RequireProtectedAcl(new DirectoryInfo(entry), true);
+                                pending.Push(entry);
+                            }
+                            else RequireProtectedAcl(new FileInfo(entry), true);
+                        }
+                    }
+                    Directory.Delete(extracted, recursive: true);
+                    if (Directory.Exists(extracted))
+                        throw new IOException("FINESSE_CLEANUP_EXTRACTED_TOOLS_REMAIN");
+                    removed.Add(Path.GetRelativePath(root, extracted));
+                }
+                else warnings.Add("Extracted tools: retained because package cleanup was not confirmed");
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            warnings.Add("Extracted tools: " + error.Message);
         }
         return new(removed.ToArray(), warnings.ToArray());
 
