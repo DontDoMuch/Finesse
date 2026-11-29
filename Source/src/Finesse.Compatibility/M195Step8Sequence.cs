@@ -55,10 +55,8 @@ public static class M195Step8Sequence
             string.IsNullOrWhiteSpace(context.Device.InstanceId) ||
             string.IsNullOrWhiteSpace(context.Original.Version) ||
             string.IsNullOrWhiteSpace(context.Original.PublishedInf) ||
-            (context.Device.Profile != HandheldProfiles.Go1 &&
-             (!context.Original.BackupEligible ||
-              !context.Baseline.Verified ||
-              string.IsNullOrWhiteSpace(context.Baseline.VerifiedExportDirectory))) ||
+            (context.Original.BackupEligible && !context.Baseline.Verified) ||
+            (!context.Baseline.Verified && context.Baseline.VerifiedExportDirectory is not null) ||
             (context.Baseline.Verified &&
              (string.IsNullOrWhiteSpace(context.Baseline.VerifiedExportDirectory) ||
               !string.Equals(context.Baseline.RecoveryInf,

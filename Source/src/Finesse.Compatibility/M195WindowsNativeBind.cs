@@ -66,7 +66,7 @@ public static class M195WindowsNativeBind
             throw new InvalidDataException("M195_BIND_STAGED_HARDWARE_ID_DRIFT");
         return new BindPlan(device.InstanceId, proposal.HardwareId,
             M195WindowsBindIdentity.RequirePublishedOemInf(stagedPublishedInf),
-            M195WindowsBindIdentity.RequirePublishedOemInf(original.PublishedInf),
+            M195WindowsBindIdentity.RequireOriginalInf(original.PublishedInf),
             original.Version, device.Profile);
     }
 
@@ -110,9 +110,8 @@ public static class M195WindowsNativeBind
         if (File.Exists(evidence))
             throw new IOException("M195_BIND_ATTEMPT_ALREADY_RECORDED");
 
-        // A Go S / Go 2 test has no permission to bind without the healthy,
-        // hashed export. Go 1 retains frozen M194's optional-backup behavior.
-        if (device.Profile != HandheldProfiles.Go1 && !baseline.Verified)
+        // All supported devices use the same healthy-driver backup policy.
+        if (original.BackupEligible && !baseline.Verified)
             throw new InvalidDataException("M195_BIND_TESTER_REQUIRES_VERIFIED_BACKUP");
         string? backupInf = VerifyRecoveryExport(original, baseline);
 
@@ -357,7 +356,7 @@ public static class M195WindowsNativeBind
             throw new InvalidDataException("M195_PREBOOT_RECOVERY_EXACT_HARDWARE_ID_MISSING");
         var plan = new BindPlan(device.InstanceId, hardwareId,
             M195WindowsBindIdentity.RequirePublishedOemInf(bound.PublishedInf),
-            M195WindowsBindIdentity.RequirePublishedOemInf(original.PublishedInf),
+            M195WindowsBindIdentity.RequireOriginalInf(original.PublishedInf),
             original.Version, device.Profile);
         return await TryRestoreAsync(plan, savedInf);
     }

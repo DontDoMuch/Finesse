@@ -64,6 +64,10 @@ public static class M195WindowsBindIdentity
             applicable[0], installSection, observed.Profile);
     }
 
+    public static string RequireOriginalInf(string publishedInf) =>
+        string.Equals(publishedInf, "basicdisplay.inf", StringComparison.OrdinalIgnoreCase)
+            ? "basicdisplay.inf" : RequirePublishedOemInf(publishedInf);
+
     public static string RequirePublishedOemInf(string publishedInf)
     {
         if (string.IsNullOrWhiteSpace(publishedInf) ||

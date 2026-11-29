@@ -1338,11 +1338,22 @@ var go2WithoutBackup = new M195Step8Sequence.Context(
         false, "broken initial GPU"),
     new L.Baseline(null, false, null));
 var missingBackupFake = new FakeStep8Phases();
-Reject(() => M195Step8Sequence.ExecuteAsync(
-    go2WithoutBackup, missingBackupFake).GetAwaiter().GetResult(),
-    "Go2 tester must retain frozen verified recovery baseline requirement");
-Check(missingBackupFake.Calls.Count == 0,
-    "Go2 missing backup prevents signing, staging or any mutation");
+Check((await M195Step8Sequence.ExecuteAsync(go2WithoutBackup, missingBackupFake)).VerifiedPrebootAssignment,
+    "Go2 ineligible baseline skips export without blocking Step 8");
+foreach (var profile in new[] { HandheldProfiles.Go1, HandheldProfiles.GoS, HandheldProfiles.Go2 })
+{
+    var context = go2WithoutBackup with {
+        Device = new L.Device("PCI\\TEST", profile.HardwareId, profile),
+        Original = new L.AssignedDriver("basicdisplay.inf", "10.0.0.0", 0, false, "BasicDisplay")
+    };
+    Check((await M195Step8Sequence.ExecuteAsync(context, new FakeStep8Phases())).VerifiedPrebootAssignment,
+        "BasicDisplay skipped backup " + profile.Id);
+    Reject(() => M195Step8Sequence.ExecuteAsync(context with {
+        Original = new L.AssignedDriver("oem42.inf", "32.0.0.0", 0, true, "healthy")
+    }, new FakeStep8Phases()).GetAwaiter().GetResult(), "eligible backup must verify " + profile.Id);
+}
+Check(M195WindowsBindIdentity.RequireOriginalInf("BasicDisplay.inf") == "basicdisplay.inf", "allow inbox original INF");
+Reject(() => M195WindowsBindIdentity.RequirePublishedOemInf("basicdisplay.inf"), "target still requires OEM INF");
 
 
 // M169 exact MSI identity and M184 log-authorized fallback. These synthetic
@@ -1515,9 +1526,13 @@ Check(M195PostbootTicketContract.IsNewBoot(
 Reject(() => M195PostbootTicketContract.RequireValid(
     postbootTicketValid with { OriginalDriverVersion = "" }),
     "postboot recovery must preserve original driver version");
-Reject(() => M195PostbootTicketContract.RequireValid(
-    postbootTicketValid with { VerifiedBackupDirectory = null }),
-    "Go2 postboot transaction requires preserved recovery directory");
+M195PostbootTicketContract.RequireValid(postbootTicketValid with { VerifiedBackupDirectory = null });
+M195PostbootTicketContract.RequireValid(postbootTicketValid with {
+    VerifiedBackupDirectory = null, OriginalPublishedInf = "basicdisplay.inf"
+});
+Reject(() => M195PostbootTicketContract.RequireValid(postbootTicketValid with {
+    OriginalPublishedInf = "basicdisplay.inf"
+}), "BasicDisplay cannot claim verified OEM backup");
 Reject(() => M195PostbootTicketContract.RequireValid(
     postbootTicketValid with { ExpectedPublishedInf = "outside.inf" }),
     "postboot ticket rejects invalid signed OEM INF");

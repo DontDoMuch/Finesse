@@ -68,8 +68,8 @@ public sealed class M195WindowsPreparationActions :
         var active = await InspectAssignedDriverAsync(device, token);
         Update(M195LifecycleSequence.Step.BackupDriver, "Preserving the current graphics driver");
         var baseline = await ExportBaselineAsync(device, active, token);
-        if (device.Profile != HandheldProfiles.Go1 && !baseline.Verified)
-            throw new InvalidDataException("M195_REAL_TESTER_BASELINE_NOT_VERIFIED");
+        if (active.BackupEligible && !baseline.Verified)
+            throw new InvalidDataException("FINESSE_ELIGIBLE_BACKUP_NOT_VERIFIED");
 
         Update(M195LifecycleSequence.Step.AcquireAmdDriver, "Verifying the AMD installer");
         var installer = await AcquireVerifiedAmdInstallerAsync(token);
@@ -122,8 +122,6 @@ public sealed class M195WindowsPreparationActions :
             throw new InvalidDataException("M195_RECOVERY_ASSIGNED_INF_CHANGED");
         if (!assigned.BackupEligible)
         {
-            if (gpu.Profile != HandheldProfiles.Go1)
-                throw new InvalidDataException("M195_RECOVERY_TESTER_REQUIRES_ELIGIBLE_GPU");
             return new M195LifecycleSequence.Baseline(null, false, null);
         }
         M195WindowsRecoveryBaseline.VerifiedExport exported =

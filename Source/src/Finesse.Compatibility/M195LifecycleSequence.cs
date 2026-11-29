@@ -136,8 +136,9 @@ public static class M195LifecycleSequence
             Advance(Step.BackupDriver, "Preserving the current driver");
             baseline = await actions.ExportBaselineAsync(device, assigned, token);
             if (baseline is null ||
-                (device.Profile != HandheldProfiles.Go1 &&
-                    (!baseline.Verified || string.IsNullOrWhiteSpace(baseline.VerifiedExportDirectory))))
+                (assigned.BackupEligible && !baseline.Verified) ||
+                (baseline.Verified && string.IsNullOrWhiteSpace(baseline.VerifiedExportDirectory)) ||
+                (!baseline.Verified && baseline.VerifiedExportDirectory is not null))
                 throw new InvalidDataException("M195_LIFECYCLE_TESTER_RECOVERY_BACKUP_REQUIRED");
 
             Advance(Step.AcquireAmdDriver, "Verifying the official AMD installer");

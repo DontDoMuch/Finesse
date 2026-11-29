@@ -20,7 +20,7 @@ public static class M195PostbootTicketContract
             !string.Equals(id.ToString("N"), state.TransactionId,
                 StringComparison.Ordinal) ||
             string.IsNullOrWhiteSpace(state.InstanceId) ||
-            HandheldProfiles.Resolve(state.ExactHardwareId) is not { } profile ||
+            HandheldProfiles.Resolve(state.ExactHardwareId) is null ||
             !string.Equals(state.ExpectedDriverVersion,
                 OfficialAmd26111SourceContract.VerifiedFrozenM194.DriverVersion,
                 StringComparison.Ordinal) ||
@@ -33,10 +33,9 @@ public static class M195PostbootTicketContract
             !IsBootUtc(state.RegisteredBootIdentity))
             throw new InvalidDataException("M195_POSTBOOT_TICKET_IDENTITY_INVALID");
         _ = M195WindowsBindIdentity.RequirePublishedOemInf(state.ExpectedPublishedInf);
-        _ = M195WindowsBindIdentity.RequirePublishedOemInf(state.OriginalPublishedInf);
-        if (profile != HandheldProfiles.Go1 &&
-            string.IsNullOrWhiteSpace(state.VerifiedBackupDirectory))
-            throw new InvalidDataException("M195_POSTBOOT_TESTER_VERIFIED_BACKUP_REQUIRED");
+        _ = M195WindowsBindIdentity.RequireOriginalInf(state.OriginalPublishedInf);
+        if (state.VerifiedBackupDirectory is not null)
+            _ = M195WindowsBindIdentity.RequirePublishedOemInf(state.OriginalPublishedInf);
     }
 
     /// <summary>
