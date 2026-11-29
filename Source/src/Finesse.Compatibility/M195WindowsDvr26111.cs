@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
+using System.Runtime.Versioning;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
@@ -33,6 +34,7 @@ internal static class M195WindowsDvr26111
             @"^\{4d36e968-e325-11ce-bfc1-08002be10318\}\\[0-9]{4}$",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    [SupportedOSPlatform("windows")]
     internal static async Task RunAsync(
         M195LifecycleSequence.Device device,
         M195LifecycleSequence.BoundDriver assigned,
