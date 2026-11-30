@@ -347,15 +347,28 @@ internal static class FinesseRuntimeCleanup
     };
 
     [SupportedOSPlatform("windows")]
-    internal static void RequireProtectedAcl(FileSystemInfo info, bool entireObject)
+    internal static void RequireProtectedAcl(FileSystemInfo info, bool entireObject,
+        bool allowRestrictedOwner = true)
     {
         FileSystemSecurity security = info is DirectoryInfo directory
             ? directory.GetAccessControl(AccessControlSections.Owner | AccessControlSections.Access)
             : ((FileInfo)info).GetAccessControl(AccessControlSections.Owner | AccessControlSections.Access);
         var descriptor = new RawSecurityDescriptor(security.GetSecurityDescriptorBinaryForm(), 0);
-        if (descriptor.Owner is null || !TrustedOwners.Contains(descriptor.Owner.Value) ||
-            descriptor.DiscretionaryAcl is null)
+        if (descriptor.Owner is null || descriptor.DiscretionaryAcl is null)
             throw new UnauthorizedAccessException("FINESSE_CLEANUP_UNTRUSTED_OWNER_OR_DACL");
+        if (!TrustedOwners.Contains(descriptor.Owner.Value))
+        {
+            // Only descendants of a verified protected root can use this
+            // exception. OWNER RIGHTS overrides the implicit owner WRITE_DAC.
+            bool restricted = allowRestrictedOwner && descriptor.DiscretionaryAcl.Cast<GenericAce>().Any(
+                entry => entry is CommonAce ace &&
+                (ace.AceFlags & AceFlags.InheritOnly) == 0 &&
+                ace.AceQualifier == AceQualifier.AccessAllowed &&
+                ace.SecurityIdentifier.Value == "S-1-3-4" &&
+                (ace.AccessMask & 0x00020000) != 0);
+            if (!restricted)
+                throw new UnauthorizedAccessException("FINESSE_CLEANUP_UNTRUSTED_OWNER_OR_DACL");
+        }
         // Generic write/all, DELETE, WRITE_DAC, WRITE_OWNER, DELETE_CHILD.
         // Ancestors may allow creating unrelated siblings; not replacing ours.
         const int replacementRights = unchecked((int)0x500D0040);

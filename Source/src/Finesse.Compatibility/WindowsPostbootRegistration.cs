@@ -108,8 +108,8 @@ internal static class WindowsPostbootRegistration
                 throw new InvalidDataException("FINESSE_STEP11_TICKET_READBACK_CHANGED");
             status = "REGISTERING_TASK";
             var executed = await RunPowerShellAsync(BuildRegistrationScript(
-                SystemPowerShellPath(), BuildPostbootLauncherArguments(state), task, sid),
-                TimeSpan.FromMinutes(3), token);
+                SystemPowerShellPath(), task, sid),
+                TimeSpan.FromMinutes(3), token, BuildPostbootLauncherArguments(state));
             exit = executed.ExitCode;
             stdout = executed.Stdout;
             stderr = executed.Stderr;
@@ -289,7 +289,7 @@ internal static class WindowsPostbootRegistration
     }
 
     private static async Task<(int ExitCode, string Stdout, string Stderr)> RunPowerShellAsync(
-        string script, TimeSpan timeout, CancellationToken token)
+        string script, TimeSpan timeout, CancellationToken token, string? taskArguments = null)
     {
         string ps = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.Windows),
@@ -298,6 +298,7 @@ internal static class WindowsPostbootRegistration
             UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardOutput = true, RedirectStandardError = true
         };
+        if (taskArguments is not null) info.Environment["FINESSE_TASK_ACTION_ARGUMENTS"] = taskArguments;
         foreach (string argument in new[] {
             "-NoProfile", "-NonInteractive", "-EncodedCommand",
             Convert.ToBase64String(Encoding.Unicode.GetBytes(script)) })
@@ -329,12 +330,12 @@ internal static class WindowsPostbootRegistration
         Environment.GetFolderPath(Environment.SpecialFolder.Windows),
         "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
 
-    private static string ConfirmedStateSha256(DurableState state) =>
+    internal static string ConfirmedStateSha256(DurableState state) =>
         Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
             state with { TaskReadbackVerified = true },
             new JsonSerializerOptions { WriteIndented = true })));
 
-    private static string BuildPostbootLauncherArguments(DurableState state)
+    internal static string BuildPostbootLauncherArguments(DurableState state)
     {
         static string Enc(string value) => Convert.ToBase64String(Encoding.UTF8.GetBytes(value));
         // The existing limited task contains the independent hash pins.
@@ -379,7 +380,7 @@ internal static class WindowsPostbootRegistration
             function Decode([string]$v) {[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($v))}
             $taskName=Decode('@TASK@')
             $exe=Decode('@EXE@')
-            $arguments=Decode('@ARGS@')
+            $arguments=$env:FINESSE_TASK_ACTION_ARGUMENTS
             $sid=Decode('@SID@')
             $scheduler=New-Object -ComObject 'Schedule.Service'
             $scheduler.Connect()
@@ -410,15 +411,15 @@ internal static class WindowsPostbootRegistration
             """;
         string expanded = script.Replace("@TASK@", Enc(state.TaskName), StringComparison.Ordinal)
             .Replace("@EXE@", Enc(SystemPowerShellPath()), StringComparison.Ordinal)
-            .Replace("@ARGS@", Enc(BuildPostbootLauncherArguments(state)), StringComparison.Ordinal)
             .Replace("@SID@", Enc(state.RegisteredPrincipalSid), StringComparison.Ordinal);
-        var result = await RunPowerShellAsync(expanded, TimeSpan.FromMinutes(1), token);
+        var result = await RunPowerShellAsync(expanded, TimeSpan.FromMinutes(1), token,
+            BuildPostbootLauncherArguments(state));
         if (result.ExitCode != 0 || !result.Stdout.Contains("FINESSE_TASK_LAUNCH_ANCHOR_VERIFIED", StringComparison.Ordinal))
             throw new InvalidDataException("FINESSE_POSTBOOT_SCHEDULER_ANCHOR_NOT_VERIFIED");
     }
 
     private static string BuildRegistrationScript(
-        string exe, string args, string task, string sid)
+        string exe, string task, string sid)
     {
         static string Enc(string value) =>
             Convert.ToBase64String(Encoding.UTF8.GetBytes(value));
@@ -428,7 +429,7 @@ internal static class WindowsPostbootRegistration
               [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($value))
             }
             $exe=Decode('@EXE@')
-            $arguments=Decode('@ARGS@')
+            $arguments=$env:FINESSE_TASK_ACTION_ARGUMENTS
             $taskName=Decode('@TASK@')
             $expectedSid=Decode('@SID@')
             $sessionId=(Get-Process -Id $PID).SessionId
@@ -502,7 +503,6 @@ internal static class WindowsPostbootRegistration
             Write-Output ('FINESSE_POSTBOOT_TASK_VERIFIED='+$taskName)
             """;
         return script.Replace("@EXE@", Enc(exe), StringComparison.Ordinal)
-            .Replace("@ARGS@", Enc(args), StringComparison.Ordinal)
             .Replace("@TASK@", Enc(task), StringComparison.Ordinal)
             .Replace("@SID@", Enc(sid), StringComparison.Ordinal);
     }
@@ -524,7 +524,7 @@ internal static class WindowsPostbootRegistration
             }
             $taskName=Decode('@TASK@')
             $exe=Decode('@EXE@')
-            $args=Decode('@ARGS@')
+            $expectedArguments=$env:FINESSE_TASK_ACTION_ARGUMENTS
             $sid=Decode('@SID@')
             $task=Get-ScheduledTask -TaskName $taskName -TaskPath '\' -ErrorAction SilentlyContinue
             if(-not $task) {
@@ -538,7 +538,7 @@ internal static class WindowsPostbootRegistration
             }
             if(@($task.Actions).Count -ne 1 -or
                [string]$task.Actions[0].Execute -ine $exe -or
-               [string]$task.Actions[0].Arguments -cne $args -or
+               [string]$task.Actions[0].Arguments -cne $expectedArguments -or
                [string]$task.Principal.RunLevel -notin @('Limited','0')) {
               throw 'FINESSE_STEP12_TASK_CLEANUP_IDENTITY_MISMATCH'
             }
@@ -555,7 +555,6 @@ internal static class WindowsPostbootRegistration
             """;
         script = script.Replace("@TASK@", Enc(state.TaskName), StringComparison.Ordinal)
             .Replace("@EXE@", Enc(SystemPowerShellPath()), StringComparison.Ordinal)
-            .Replace("@ARGS@", Enc(BuildPostbootLauncherArguments(state)), StringComparison.Ordinal)
             .Replace("@SID@", Enc(state.RegisteredPrincipalSid), StringComparison.Ordinal);
         var start = new ProcessStartInfo(ps) {
             UseShellExecute = false, CreateNoWindow = true,
@@ -565,6 +564,7 @@ internal static class WindowsPostbootRegistration
             "-NoProfile", "-NonInteractive", "-EncodedCommand",
             Convert.ToBase64String(Encoding.Unicode.GetBytes(script)) })
             start.ArgumentList.Add(arg);
+        start.Environment["FINESSE_TASK_ACTION_ARGUMENTS"] = BuildPostbootLauncherArguments(state);
         using Process child = Process.Start(start) ??
             throw new IOException("FINESSE_STEP12_TASK_CLEANUP_DID_NOT_START");
         var output = child.StandardOutput.ReadToEndAsync(token);

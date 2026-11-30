@@ -98,9 +98,9 @@ internal static class FinesseRuntimeWorkspace
 
     private static SafeFileHandle OpenDirectory(string path)
     {
-        // Read attributes, share read/write (not DELETE), OPEN_EXISTING,
+        // FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES, share read/write (not DELETE), OPEN_EXISTING.
         // FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT.
-        var handle = CreateFileW(path, 0x80, 3, IntPtr.Zero, 3, 0x02200000, IntPtr.Zero);
+        var handle = CreateFileW(path, 0x81, 3, IntPtr.Zero, 3, 0x02200000, IntPtr.Zero);
         if (handle.IsInvalid)
         {
             int error = Marshal.GetLastWin32Error();
@@ -181,20 +181,27 @@ internal static class FinesseRuntimeWorkspace
         var info = new DirectoryInfo(path);
         if (!info.Exists || (info.Attributes & FileAttributes.ReparsePoint) != 0)
             throw new IOException("FINESSE_RUNTIME_DIRECTORY_INVALID: " + path);
-        FinesseRuntimeCleanup.RequireProtectedAcl(info, entireObject);
+        FinesseRuntimeCleanup.RequireProtectedAcl(info, entireObject, allowRestrictedOwner: false);
         // Reject unsafe inheritable grants as well as active write grants.
         var acl = new RawSecurityDescriptor(info.GetAccessControl(
             AccessControlSections.Access).GetSecurityDescriptorBinaryForm(), 0);
         const int unsafeWrite = unchecked((int)0x500D0156);
+        bool inheritedOwnerRights = false;
         foreach (GenericAce entry in acl.DiscretionaryAcl!)
         {
             if (entry is not QualifiedAce ace || ace.AceQualifier != AceQualifier.AccessAllowed) continue;
+            if (ace.SecurityIdentifier.Value == "S-1-3-4" &&
+                (ace.AccessMask & 0x00020000) != 0 &&
+                (ace.AceFlags & (AceFlags.ContainerInherit | AceFlags.ObjectInherit | AceFlags.InheritOnly)) ==
+                    (AceFlags.ContainerInherit | AceFlags.ObjectInherit)) inheritedOwnerRights = true;
             if ((ace.AccessMask & unsafeWrite) == 0) continue;
             string sid = ace.SecurityIdentifier.Value;
             if (sid != "S-1-5-18" && sid != "S-1-5-32-544" &&
                 sid != "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464")
                 throw new UnauthorizedAccessException("FINESSE_RUNTIME_INHERITABLE_WRITE_ACCESS");
         }
+        if (!inheritedOwnerRights)
+            throw new UnauthorizedAccessException("FINESSE_RUNTIME_OWNER_RIGHTS_INHERITANCE_MISSING");
     }
 
     private static void CreateProtected(string path, bool fresh)
@@ -209,16 +216,22 @@ internal static class FinesseRuntimeWorkspace
         acl.SetAccessRuleProtection(true, false);
         var administrators = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
         acl.SetOwner(administrators);
-        foreach (var sid in new[] { administrators,
-            new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
-            new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null) })
-        {
-            FileSystemRights rights = sid.IsWellKnown(WellKnownSidType.BuiltinUsersSid)
-                ? FileSystemRights.ReadAndExecute : FileSystemRights.FullControl;
-            acl.AddAccessRule(new FileSystemAccessRule(sid, rights,
+        var system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
+        using var identity = WindowsIdentity.GetCurrent();
+        var user = identity.User ?? throw new UnauthorizedAccessException("FINESSE_RUNTIME_USER_SID_UNAVAILABLE");
+        foreach (var sid in new[] { administrators, system })
+            acl.AddAccessRule(new FileSystemAccessRule(sid, FileSystemRights.FullControl,
                 InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
                 PropagationFlags.None, AccessControlType.Allow));
-        }
+        acl.AddAccessRule(new FileSystemAccessRule(user, FileSystemRights.ReadAndExecute,
+            InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
+            PropagationFlags.None, AccessControlType.Allow));
+        // An inherited OWNER RIGHTS ACE removes the implicit WRITE_DAC
+        // privilege of an owner that may be the unelevated user's SID.
+        acl.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier("S-1-3-4"),
+            FileSystemRights.ReadPermissions,
+            InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
+            PropagationFlags.None, AccessControlType.Allow));
         new DirectoryInfo(path).Create(acl);
         VerifyDirectory(path, true);
     }

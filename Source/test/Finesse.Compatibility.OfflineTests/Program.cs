@@ -641,6 +641,9 @@ if (OperatingSystem.IsWindows())
 {
     // Inbox Windows binaries can be catalog-signed. Probe several Microsoft
     // PE applications, and require a real embedded Authenticode signer.
+    Check(FinessePaths.RuntimeRoot() == Path.Combine(FinessePaths.DownloadsRoot(), "Finesse", "Runtime") &&
+          FinessePaths.SessionsRoot() == Path.Combine(FinessePaths.RuntimeRoot(), "Sessions"),
+        "runtime and session paths remain within the dedicated Downloads/Finesse directory");
     string system = Environment.GetFolderPath(Environment.SpecialFolder.System);
     string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
     var candidates = new[]
@@ -1511,6 +1514,24 @@ var postbootTicketValid = new L.PendingPostboot(
     "FAKE_BUT_VERIFIED_EXPORT", true,
     "2026-11-23T00:00:00.0000000+00:00");
 PostbootTicketContract.RequireValid(postbootTicketValid);
+var anchoredTicket = new WindowsPostbootRegistration.DurableState(postbootTicketValid,
+    new string('C', 64), Path.Combine(Path.GetTempPath(), "Finesse.exe"),
+    PostbootTicketContract.TaskName(postbootTicketValid.TransactionId), "S-1-5-21-100-200-300-1001",
+    "2026-11-23T00:00:00.0000000+00:00", false);
+string launcherArguments = WindowsPostbootRegistration.BuildPostbootLauncherArguments(anchoredTicket);
+string launcherText = System.Text.Encoding.Unicode.GetString(Convert.FromBase64String(
+    launcherArguments.Split(' ')[^1]));
+string confirmedTicketHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+    System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(anchoredTicket with { TaskReadbackVerified = true },
+        new System.Text.Json.JsonSerializerOptions { WriteIndented = true })));
+Check(WindowsPostbootRegistration.ConfirmedStateSha256(anchoredTicket) == confirmedTicketHash &&
+      launcherText.Contains(confirmedTicketHash, StringComparison.Ordinal) &&
+      launcherText.Contains(anchoredTicket.ExecutableSha256, StringComparison.Ordinal) &&
+      launcherText.Contains("--postboot-consent", StringComparison.Ordinal),
+    "limited scheduler action independently pins the exact executable and confirmed ticket");
+Check(launcherArguments != WindowsPostbootRegistration.BuildPostbootLauncherArguments(
+          anchoredTicket with { Pending = postbootTicketValid with { InstallAdrenalin = false } }),
+    "changing validation ticket options changes the scheduler launch anchor");
 Check(PostbootTicketContract.TaskName(postbootTicketValid.TransactionId) ==
         "Finesse-26.11.1-Postboot-79b8509e5b1d408ab5a36dd0ba833912",
     "Step11 ticket keeps exact transaction-id task name");

@@ -98,9 +98,8 @@ internal static class PinnedToolBootstrap
     {
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("Windows pinned tool bootstrap requires Windows.");
-        string root = Path.GetFullPath(cacheRoot ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Finesse", "portable-cache"));
+        ArgumentException.ThrowIfNullOrWhiteSpace(cacheRoot);
+        string root = Path.GetFullPath(cacheRoot);
         Guard(root);
         Directory.CreateDirectory(root);
         using var handler = new HttpClientHandler {
