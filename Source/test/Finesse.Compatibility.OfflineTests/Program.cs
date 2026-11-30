@@ -6,11 +6,13 @@ using L = Finesse.Compatibility.LifecycleSequence;
 // the default 374 source-only tests. No driver, certificate, GPU, MSI or
 // reboot action. This actually downloads/verifies the frozen Microsoft tools
 // and starts the self-contained portable Inf2Cat.exe with all dependencies.
-if (args.Length == 1 && args[0] == "--pinned-tool-runtime-probe")
+if (args.Length > 0 && args[0] == "--pinned-tool-runtime-probe")
 {
+    if (args.Length != 2 || !Path.IsPathFullyQualified(args[1]))
+        throw new ArgumentException("Runtime probe requires an explicit absolute cache root.");
     PinnedToolBootstrap.Tools tools =
         await PinnedToolBootstrap.EnsureAsync(
-            cacheRoot: null, new Progress<string>(Console.WriteLine));
+            cacheRoot: args[1], new Progress<string>(Console.WriteLine));
     if (PinnedToolBootstrap.RequiredPortableInf2CatFiles != 6 ||
         !File.Exists(tools.Inf2CatExe) ||
         !File.Exists(Path.Combine(Path.GetDirectoryName(tools.Inf2CatExe)!,
