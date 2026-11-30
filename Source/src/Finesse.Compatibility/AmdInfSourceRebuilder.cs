@@ -42,14 +42,14 @@ public static class AmdInfSourceRebuilder
             "LegionGo1" => "A8C953394300180E33AC5D96611CCC0EBFBCC16C6D18618598ACBC237C1CDE65",
             "LegionGoS-Z1Extreme" => "FBF807952823DF6F87529841E3804C5AA5EA9B6C10E3E1EB303E9EA52E0539D8",
             "LegionGo2-Z2Extreme" => "5DF3130B11CB52F87783CCA7B0895DEBA8871DFCDE9550A2F246B6EA14D266E4",
-            _ => throw new InvalidDataException("AMD_INF_UNSUPPORTED_M194_PROFILE")
+            _ => throw new InvalidDataException("FINESSE_AMD_INF_UNSUPPORTED_PROFILE")
         };
         string cleanedHash = profile.Id switch
         {
             "LegionGo1" => "5F49F240CBDA41F7BD6E30867751507ACF38386B7AA3E0848639BCD002FE691A",
             "LegionGoS-Z1Extreme" => "E2B0809F3E3D135BFD03F1E0D97D1140BD6A05557024CE1D3EB604DFDAA90071",
             "LegionGo2-Z2Extreme" => "A355187F07FEEE5A0E0EDCC772A95C68E4F54B04323DE3D45634FFBE447CCBA3",
-            _ => throw new InvalidDataException("AMD_INF_UNSUPPORTED_M194_PROFILE")
+            _ => throw new InvalidDataException("FINESSE_AMD_INF_UNSUPPORTED_PROFILE")
         };
 
         byte[] prepared = BuildProfileInf(officialInf, profile, registryPolicy);

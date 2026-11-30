@@ -57,7 +57,7 @@ public static class Amd26111CandidateRecipe
                 "7986B5DC0CB3C2207ECE857D0060475A603B5342649D146874850C0D4A2509CA",
             "LegionGo2-Z2Extreme" =>
                 "B63E4F58C164950B41C07071B3CF6797B35ACC597B9476836FCA66E8A658E3FD",
-            _ => throw new InvalidDataException("AMD26111_UNSUPPORTED_M194_PROFILE")
+            _ => throw new InvalidDataException("FINESSE_AMD26111_UNSUPPORTED_PROFILE")
         };
         if (datSha != expectedDatSha)
             throw new InvalidDataException("AMD26111_FROZEN_DAT_SHA256_MISMATCH");
