@@ -1900,6 +1900,44 @@ try
           !m195CombinedRead.Entries.Any(e =>
             e.FullName.Contains("personal", StringComparison.OrdinalIgnoreCase)),
         "final ZIP contains scoped diagnostics but no driver binaries or unrelated user files");
+    Check(File.ReadAllText(m195Archive.Sha256Sidecar).Trim() ==
+          m195Archive.ZipSha256 + "  " + Path.GetFileName(m195Archive.ZipFile),
+        "published checksum names and authenticates the exact archive");
+    string collisionRoot = Path.Combine(m195ZipRoot, "PairCollision");
+    Directory.CreateDirectory(collisionRoot);
+    string preparedZip = Path.Combine(collisionRoot, "prepared.zip");
+    string preparedSha = Path.Combine(collisionRoot, "prepared.sha");
+    string finalZip = Path.Combine(collisionRoot, "report.zip");
+    string finalSha = Path.Combine(collisionRoot, "report.zip.sha256");
+    File.WriteAllText(preparedZip, "new archive");
+    File.WriteAllText(preparedSha, "new checksum");
+    File.WriteAllText(finalSha, "existing checksum");
+    bool sidecarCollision = false;
+    try { PostbootEvidenceExporter.PublishPreparedPair(preparedZip, preparedSha, finalZip, finalSha); }
+    catch (IOException) { sidecarCollision = true; }
+    Check(sidecarCollision && !File.Exists(finalZip) &&
+          File.ReadAllText(finalSha) == "existing checksum" && File.Exists(preparedZip),
+        "sidecar collision preserves existing file and publishes no archive");
+    File.Delete(finalSha);
+    File.WriteAllText(finalZip, "existing archive");
+    bool zipCollision = false;
+    try { PostbootEvidenceExporter.PublishPreparedPair(preparedZip, preparedSha, finalZip, finalSha); }
+    catch (IOException) { zipCollision = true; }
+    Check(zipCollision && File.ReadAllText(finalZip) == "existing archive" &&
+          !File.Exists(finalSha) && File.Exists(preparedZip),
+        "second rename collision removes only newly published checksum");
+    string cancelledReports = Path.Combine(m195ZipRoot, "CancelledReports");
+    using (var cancelled = new CancellationTokenSource())
+    {
+        cancelled.Cancel();
+        bool cancelledExport = false;
+        try { await PostbootEvidenceExporter.ExportAsync(m195ZipSource, m195ZipTx,
+            cancelledReports, cancelled.Token); }
+        catch (OperationCanceledException) { cancelledExport = true; }
+        Check(cancelledExport && (!Directory.Exists(cancelledReports) ||
+              !Directory.EnumerateFileSystemEntries(cancelledReports).Any()),
+            "cancelled evidence export leaves no published files or partials");
+    }
     bool m195ZipRefusesOverwrite = false;
     try { _ = await PostbootEvidenceExporter.ExportAsync(
         m195ZipSource, m195ZipTx, m195ZipDest); }

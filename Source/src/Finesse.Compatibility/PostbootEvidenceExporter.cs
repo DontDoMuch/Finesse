@@ -121,7 +121,9 @@ internal static class PostbootEvidenceExporter
         string shaFile = Path.Combine(reports, archiveBaseName + ".zip.sha256");
         string temporary = Path.Combine(reports, "." + archiveBaseName +
             "-" + Guid.NewGuid().ToString("N") + ".tmp");
-        if (File.Exists(finalZip) || File.Exists(shaFile))
+        string temporarySidecar = temporary + ".sha256";
+        if (File.Exists(finalZip) || Directory.Exists(finalZip) ||
+            File.Exists(shaFile) || Directory.Exists(shaFile))
             throw new IOException("FINESSE_EXPORT_TRANSACTION_ALREADY_PUBLISHED");
         try
         {
@@ -202,12 +204,18 @@ internal static class PostbootEvidenceExporter
             string zipSha;
             using (FileStream zipBytes = File.OpenRead(temporary))
                 zipSha = Convert.ToHexString(SHA256.HashData(zipBytes));
-            // The SHA reader MUST be closed before rename on Windows, which
-            // denies a File.Move while our own FileShare.Read handle is open.
-            File.Move(temporary, finalZip, overwrite: false);
-            await File.WriteAllTextAsync(shaFile,
-                zipSha + "  " + Path.GetFileName(finalZip) + "\n",
-                new UTF8Encoding(false), token);
+            // Prepare both files before publishing either. The two final
+            // renames cannot be one atomic filesystem transaction.
+            byte[] sidecar = Encoding.UTF8.GetBytes(
+                zipSha + "  " + Path.GetFileName(finalZip) + "\n");
+            await using (var output = new FileStream(temporarySidecar,
+                FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                await output.WriteAsync(sidecar, token);
+                await output.FlushAsync(token);
+            }
+            token.ThrowIfCancellationRequested();
+            PublishPreparedPair(temporary, temporarySidecar, finalZip, shaFile);
             return new ExportResult(finalZip, zipSha,
                 shaFile, actualIncluded, transactionId, prebootIncluded,
                 omitted.Count, prebootAvailable,
@@ -217,6 +225,47 @@ internal static class PostbootEvidenceExporter
         {
             if (File.Exists(temporary))
                 File.Delete(temporary);
+            if (File.Exists(temporarySidecar))
+                File.Delete(temporarySidecar);
+        }
+    }
+
+    // No overwrite of either destination. If the second rename fails,
+    // remove only the sidecar created by this invocation, and only if its
+    // bytes are still identical. A crash between moves may leave an orphan.
+    internal static void PublishPreparedPair(string preparedZip,
+        string preparedSidecar, string finalZip, string finalSidecar)
+    {
+        byte[] expected = File.ReadAllBytes(preparedSidecar);
+        if (expected.Length > 4096)
+            throw new InvalidDataException("FINESSE_EXPORT_SIDECAR_SIZE");
+        File.Move(preparedSidecar, finalSidecar, overwrite: false);
+        try
+        {
+            File.Move(preparedZip, finalZip, overwrite: false);
+        }
+        catch
+        {
+            try
+            {
+                // Publication directories are user-accessible. Never follow a
+                // reparse point or remove a changed file during compensation.
+                RejectReparseAncestors(finalSidecar);
+                using (var current = new FileStream(finalSidecar, FileMode.Open,
+                    FileAccess.Read, FileShare.Read))
+                {
+                    if (current.Length != expected.Length) throw new IOException();
+                    byte[] actual = new byte[expected.Length];
+                    current.ReadExactly(actual);
+                    if (!actual.AsSpan().SequenceEqual(expected)) throw new IOException();
+                }
+                File.Delete(finalSidecar);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                // Preserve the original publication error and source evidence.
+            }
+            throw;
         }
     }
 
