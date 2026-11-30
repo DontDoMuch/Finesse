@@ -1755,6 +1755,27 @@ try
     Reject(() => PostbootEvidenceExporter.ExportAsync(legacySource, m195ZipTx,
         Path.Combine(m195ZipRoot, "EmptyLegacyReports")).GetAwaiter().GetResult(),
         "legacy empty first snapshot cannot satisfy evidence export");
+    if (OperatingSystem.IsWindows())
+    {
+        string lockedPath = Path.Combine(m195ZipSource, "Finesse-LockedDiagnostic.log");
+        File.WriteAllText(lockedPath, "locked diagnostic");
+        using (var held = new FileStream(lockedPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var lockedArchive = await PostbootEvidenceExporter.ExportAsync(
+                m195ZipSource, m195ZipTx, Path.Combine(m195ZipRoot, "LockedReports"));
+            using var lockedRead = System.IO.Compression.ZipFile.OpenRead(lockedArchive.ZipFile);
+            Check(lockedArchive.IsPartial && lockedArchive.OmittedFiles == 2 &&
+                  lockedRead.GetEntry("Finesse-LockedDiagnostic.log") is null &&
+                  lockedRead.GetEntry(m195FirstName) is not null,
+                "locked optional diagnostic is omitted without a truncated entry");
+        }
+        File.Delete(lockedPath);
+        using (var held = new FileStream(Path.Combine(m195ZipSource, m195FirstName),
+            FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            Reject(() => PostbootEvidenceExporter.ExportAsync(m195ZipSource, m195ZipTx,
+                Path.Combine(m195ZipRoot, "LockedSnapshotReports")).GetAwaiter().GetResult(),
+                "locked essential first snapshot prevents archive publication");
+    }
     File.Delete(oversized);
     File.Delete(Path.Combine(m195ZipSource, "Finesse-EmptyDiagnostic.log"));
     // A complete run carries the preboot workspace root in the durable

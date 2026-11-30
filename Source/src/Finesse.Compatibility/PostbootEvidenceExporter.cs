@@ -106,33 +106,12 @@ internal static class PostbootEvidenceExporter
         // Empty diagnostic streams are valid evidence (e.g. Inf2Cat stderr).
         // Preserve essential postboot receipts first, then bounded optional logs.
         var omitted = new List<object>();
-        var selected = new List<(string Absolute, string Entry)>();
+        // Only create ZIP entries after a bounded source read succeeds.
+        // Destination write failures remain fatal; never publish truncated entries.
         long totalBytes = 0;
-        foreach (var item in included.OrderBy(x => x.Entry.StartsWith("Preboot/", StringComparison.Ordinal)))
-        {
-            token.ThrowIfCancellationRequested();
-            RejectReparseAncestors(item.Absolute);
-            long bytes;
-            try { bytes = new FileInfo(item.Absolute).Length; }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                omitted.Add(new { File = item.Entry, Reason = "UNAVAILABLE", Bytes = (long?)null });
-                continue;
-            }
-            if (bytes > 30_000_000 || totalBytes + bytes > 120_000_000)
-            {
-                omitted.Add(new { File = item.Entry, Reason = "SIZE_LIMIT", Bytes = (long?)bytes });
-                continue;
-            }
-            selected.Add(item);
-            totalBytes += bytes;
-        }
-        included = selected;
-        prebootIncluded = included.Count(x => x.Entry.StartsWith("Preboot/", StringComparison.Ordinal));
-        if (!included.Any(x => IsFirstSnapshot(x.Entry) &&
-            x.Entry.EndsWith(".json", StringComparison.OrdinalIgnoreCase) &&
-            new FileInfo(x.Absolute).Length > 0))
-            throw new InvalidDataException("FINESSE_EXPORT_FIRST_SNAPSHOT_UNAVAILABLE");
+        int actualIncluded = 0;
+        bool snapshotIncluded = false;
+        prebootIncluded = 0;
         string reports = Path.GetFullPath(destinationRoot ??
             FinessePaths.ReportsRoot());
         RejectReparseAncestors(reports);
@@ -152,31 +131,55 @@ internal static class PostbootEvidenceExporter
             using (var archive = new ZipArchive(stream, ZipArchiveMode.Create,
                 leaveOpen: false))
             {
-                foreach (var item in included)
+                foreach (var item in included.OrderBy(x =>
+                    !IsFirstSnapshot(x.Entry)).ThenBy(x =>
+                    x.Entry.StartsWith("Preboot/", StringComparison.Ordinal)))
                 {
                     token.ThrowIfCancellationRequested();
-                    ZipArchiveEntry entry = archive.CreateEntry(item.Entry,
-                        CompressionLevel.Optimal);
-                    using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-                    long count = 0;
-                    await using (Stream output = entry.Open())
-                    await using (FileStream input = new FileStream(item.Absolute,
-                        FileMode.Open, FileAccess.Read, FileShare.Read))
+                    RejectReparseAncestors(item.Absolute);
+                    bool essential = IsFirstSnapshot(item.Entry) &&
+                        item.Entry.EndsWith(".json", StringComparison.OrdinalIgnoreCase);
+                    byte[] bytes;
+                    try
                     {
-                        byte[] buffer = new byte[64 * 1024];
-                        int read;
-                        while ((read = await input.ReadAsync(buffer, token)) > 0)
+                        using var input = new FileStream(item.Absolute, FileMode.Open,
+                            FileAccess.Read, FileShare.Read);
+                        long length = input.Length;
+                        if (length > 30_000_000 || totalBytes + length > 120_000_000)
                         {
-                            count = checked(count + read);
-                            if (count > 30_000_000)
-                                throw new InvalidDataException("FINESSE_EXPORT_FILE_CHANGED_OR_TOO_LARGE");
-                            hasher.AppendData(buffer, 0, read);
-                            await output.WriteAsync(buffer.AsMemory(0, read), token);
+                            omitted.Add(new { File = item.Entry, Reason = "SIZE_LIMIT", Bytes = (long?)length });
+                            continue;
+                        }
+                        bytes = new byte[checked((int)length)];
+                        await input.ReadExactlyAsync(bytes, token);
+                        if (input.ReadByte() != -1)
+                        {
+                            omitted.Add(new { File = item.Entry, Reason = "SOURCE_CHANGED", Bytes = (long?)length });
+                            continue;
                         }
                     }
-                    string hash = Convert.ToHexString(hasher.GetHashAndReset());
-                    inventory.Add(new { File = item.Entry, Bytes = count, Sha256 = hash });
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        omitted.Add(new { File = item.Entry, Reason = "UNAVAILABLE", Bytes = (long?)null });
+                        continue;
+                    }
+                    if (essential && bytes.Length == 0)
+                    {
+                        omitted.Add(new { File = item.Entry, Reason = "EMPTY_FIRST_SNAPSHOT", Bytes = (long?)0 });
+                        continue;
+                    }
+                    ZipArchiveEntry entry = archive.CreateEntry(item.Entry, CompressionLevel.Optimal);
+                    await using (Stream output = entry.Open())
+                        await output.WriteAsync(bytes, token);
+                    inventory.Add(new { File = item.Entry, Bytes = bytes.LongLength,
+                        Sha256 = Convert.ToHexString(SHA256.HashData(bytes)) });
+                    totalBytes += bytes.LongLength;
+                    actualIncluded++;
+                    if (item.Entry.StartsWith("Preboot/", StringComparison.Ordinal)) prebootIncluded++;
+                    if (essential) snapshotIncluded = true;
                 }
+                if (!snapshotIncluded)
+                    throw new InvalidDataException("FINESSE_EXPORT_FIRST_SNAPSHOT_UNAVAILABLE");
                 ZipArchiveEntry manifest = archive.CreateEntry(
                     "Finesse-Export-Manifest.json", CompressionLevel.Optimal);
                 await using Stream outStream = manifest.Open();
@@ -188,7 +191,7 @@ internal static class PostbootEvidenceExporter
                     PrebootSourceAvailable = prebootAvailable,
                     PrebootSourceRequested = !string.IsNullOrWhiteSpace(prebootSessionDirectory),
                     PrebootFilesIncluded = prebootIncluded,
-                    PostbootFilesIncluded = included.Count - prebootIncluded,
+                    PostbootFilesIncluded = actualIncluded - prebootIncluded,
                     NoDriverOrSoftwareMutation = true,
                     VendorDriverBinariesIncluded = false,
                     OmittedFiles = omitted,
@@ -206,7 +209,7 @@ internal static class PostbootEvidenceExporter
                 zipSha + "  " + Path.GetFileName(finalZip) + "\n",
                 new UTF8Encoding(false), token);
             return new ExportResult(finalZip, zipSha,
-                shaFile, included.Count, transactionId, prebootIncluded,
+                shaFile, actualIncluded, transactionId, prebootIncluded,
                 omitted.Count, prebootAvailable,
                 !string.IsNullOrWhiteSpace(prebootSessionDirectory));
         }
