@@ -25,7 +25,8 @@ public sealed class WindowsPreparationActions :
         string? LocalOfficialAmdInstaller = null,
         string? FreshPostbootEvidenceRoot = null,
         IProgress<(long Copied, long Total)>? DownloadProgress = null,
-        bool UsePersistentAmdCache = false);
+        bool UsePersistentAmdCache = false,
+        IProgress<(string Phase, int Done, int Total)>? PreparationProgress = null);
 
     public sealed record PreparedUnsignedReceipt(
         LifecycleSequence.Device Device,
@@ -160,7 +161,7 @@ public sealed class WindowsPreparationActions :
         return Amd26111ArchiveExtraction.ExtractAsync(
             source.FullPath, _settings.Pinned7zrExePath,
             _settings.FreshOriginalExtractionRoot,
-            _settings.Original194ManifestText, token);
+            _settings.Original194ManifestText, token, _settings.PreparationProgress);
     }
 
     public Task<Amd26111TwoPhasePreparation.PreparationReceipt> BuildUnsignedCandidateAsync(
@@ -180,7 +181,7 @@ public sealed class WindowsPreparationActions :
         return Amd26111TwoPhasePreparation.VerifyAndStageAsync(
             source.FullPath, extracted.DisplayRoot,
             _settings.Original194ManifestText, _settings.AuthorizedProfilePolicyRows,
-            gpu.Profile, _settings.FreshUnsignedCandidateRoot, token);
+            gpu.Profile, _settings.FreshUnsignedCandidateRoot, token, _settings.PreparationProgress);
     }
 
     public async Task<LifecycleSequence.GeneratedCatalog> GenerateUnsignedCatalogAsync(
@@ -189,7 +190,7 @@ public sealed class WindowsPreparationActions :
         ArgumentNullException.ThrowIfNull(prepared);
         var result = await Amd26111UnsignedCatalogGenerator.GenerateAsync(
             prepared.UnsignedStage, prepared.Candidate,
-            _settings.Original194ManifestText, _settings.PinnedInf2CatExePath, token);
+            _settings.Original194ManifestText, _settings.PinnedInf2CatExePath, token, _settings.PreparationProgress);
         return new LifecycleSequence.GeneratedCatalog(
             result.UnsignedCatalogPath, result.Sha256,
             result.VerifiedDriverFiles, result.CatalogContainsSigners);

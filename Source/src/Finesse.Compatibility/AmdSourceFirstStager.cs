@@ -31,14 +31,15 @@ public static class AmdSourceFirstStager
         string freshOutputDirectory,
         string original194ManifestText,
         Amd26111CandidateRecipe.VerifiedCandidate candidate,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IProgress<(string Phase, int Done, int Total)>? progress = null)
     {
         AmdVerifiedSourceInventory original =
             Amd26111SourceInventory.ParsePinned26111(original194ManifestText);
         string exactCandidateManifest = Amd26111SourceInventory.PinnedCandidateManifestHash(
             candidate.Profile);
         return StageAsync(extractedOfficialAmdDisplayRoot, freshOutputDirectory,
-            original, candidate, exactCandidateManifest, cancellationToken);
+            original, candidate, exactCandidateManifest, cancellationToken, progress);
     }
 
     /// <summary>
@@ -51,7 +52,8 @@ public static class AmdSourceFirstStager
         AmdVerifiedSourceInventory original,
         Amd26111CandidateRecipe.VerifiedCandidate candidate,
         string expectedCandidateManifestSha256,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IProgress<(string Phase, int Done, int Total)>? progress = null)
     {
         ArgumentNullException.ThrowIfNull(original);
         ArgumentNullException.ThrowIfNull(candidate);
@@ -84,12 +86,15 @@ public static class AmdSourceFirstStager
 
         // Validation first. Nothing is written until every original source file
         // has an exact expected hash (including unchanged kernel/user binaries).
+        int verifiedCount = 0;
+        progress?.Report(("Rechecking original file hashes", 0, original.Entries.Count));
         foreach (AmdSourceFileProof entry in original.Entries)
         {
             cancellationToken.ThrowIfCancellationRequested();
             string path = ResolveFile(source, entry.Relative);
             if (!File.Exists(path) || ShaFile(path) != entry.Sha256)
                 throw new InvalidDataException("AMD_STAGE_ORIGINAL_FILE_SHA_MISMATCH: " + entry.Relative);
+            progress?.Report(("Rechecking original file hashes", ++verifiedCount, original.Entries.Count));
         }
         const string originalCatName = "u0206030.cat";
         string originalCat = ResolveFile(source, originalCatName);
@@ -106,6 +111,8 @@ public static class AmdSourceFirstStager
             Directory.CreateDirectory(temp);
             string package = Path.Combine(temp, "PreparedDriver");
             Directory.CreateDirectory(package);
+            int stagedCount = 0;
+            progress?.Report(("Preparing and verifying candidate files", 0, original.Entries.Count));
             foreach (AmdSourceFileProof entry in original.Entries)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -134,7 +141,9 @@ public static class AmdSourceFirstStager
                 }
                 if (ShaFile(destination) != expected)
                     throw new InvalidDataException("AMD_STAGE_OUTPUT_SHA_MISMATCH: " + entry.Relative);
+                progress?.Report(("Preparing and verifying candidate files", ++stagedCount, original.Entries.Count));
             }
+            progress?.Report(("Checking candidate closure and preserved catalog", 0, 0));
             int files = Directory.EnumerateFiles(package, "*",
                 SearchOption.AllDirectories).Count();
             if (files != 194 || File.Exists(Path.Combine(package, originalCatName)))

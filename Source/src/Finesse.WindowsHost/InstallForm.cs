@@ -252,6 +252,17 @@ internal sealed class InstallForm : Form
         _operationLabel.Text = $"Current operation • {pct}%";
     }
 
+    private void UpdatePreparation((string Phase, int Done, int Total) p)
+    {
+        if (IsDisposed || _activeStep is not (LifecycleSequence.Step.ExtractAmdDriver or
+            LifecycleSequence.Step.PrepareDeviceDriver or LifecycleSequence.Step.GenerateCatalog)) return;
+        _operation.Indeterminate = p.Total <= 0;
+        _operation.Value = p.Total > 0 ? (int)(100L * p.Done / p.Total) : 0;
+        _operationLabel.Text = p.Total > 0
+            ? $"Current operation • {p.Done} / {p.Total} files" : "Current operation • Working…";
+        _status.Text = p.Phase;
+    }
+
     private void UpdateTool(string text)
     {
         if (IsDisposed) return;
@@ -353,6 +364,7 @@ internal sealed class InstallForm : Form
             var toolsProgress = new Progress<string>(UpdateTool);
             var deviceProgress = new Progress<string>(UpdateDevice);
             var downloadProgress = new Progress<(long Copied, long Total)>(UpdateDownload);
+            var preparationProgress = new Progress<(string Phase, int Done, int Total)>(UpdatePreparation);
             // Native Windows driver operations, MSI and task registration run
             // off the UI thread, using one already-elevated process.
             LifecycleSequence.PendingPostboot pending =
@@ -361,7 +373,7 @@ internal sealed class InstallForm : Form
                         await Program.CreateActionsAsync(
                             _sessionRoot, toolsProgress, deviceProgress,
                             CancellationToken.None, downloadProgress, _installAdrenalin,
-                            detected.Display.InstanceId, detected.Profile.Id);
+                            detected.Display.InstanceId, detected.Profile.Id, preparationProgress);
                     return await LifecycleSequence.RunPrebootAsync(
                         actions, UpdateStep, CancellationToken.None);
                 });

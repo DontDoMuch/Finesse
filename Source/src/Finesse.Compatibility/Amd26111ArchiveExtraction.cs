@@ -32,11 +32,13 @@ public static class Amd26111ArchiveExtraction
         string original7zrExecutable,
         string newWorkspace,
         string publicOriginal194Manifest,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IProgress<(string Phase, int Done, int Total)>? progress = null)
     {
         ArgumentNullException.ThrowIfNull(publicOriginal194Manifest);
         AmdVerifiedSourceInventory inventory =
             Amd26111SourceInventory.ParsePinned26111(publicOriginal194Manifest);
+        progress?.Report(("Authenticating AMD installer", 0, 0));
         OfficialAmdInstallerVerifier.VerifiedSource verified =
             await OfficialAmdInstallerVerifier.Verify26111Async(
                 exactOfficialAmdInstaller, cancellationToken);
@@ -96,6 +98,7 @@ public static class Amd26111ArchiveExtraction
             start.ArgumentList.Add("-o" + output);
             start.ArgumentList.Add("-i@" + listFile);
             start.ArgumentList.Add(verified.FullPath);
+            progress?.Report(("Extracting original AMD files", 0, 0));
             using var process = Process.Start(start) ??
                 throw new InvalidOperationException("FINESSE_7ZR_PROCESS_NOT_STARTED");
             try
@@ -129,6 +132,8 @@ public static class Amd26111ArchiveExtraction
                 throw new InvalidDataException("FINESSE_OFFICIAL_DISPLAY_ROOT_MISSING");
             RequireNoReparseAncestors(display);
 
+            int verifiedCount = 0;
+            progress?.Report(("Verifying original AMD file hashes", 0, inventory.Entries.Count));
             foreach (AmdSourceFileProof item in inventory.Entries)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -139,7 +144,9 @@ public static class Amd26111ArchiveExtraction
                     await HashFileAsync(path, cancellationToken) != item.Sha256)
                     throw new InvalidDataException(
                         "FINESSE_EXTRACTED_ORIGINAL_SHA_FAILED: " + item.Relative);
+                progress?.Report(("Verifying original AMD file hashes", ++verifiedCount, inventory.Entries.Count));
             }
+            progress?.Report(("Checking original catalog and file closure", 0, 0));
             string catalogPath = Path.Combine(display,
                 OfficialAmd26111SourceContract.VerifiedFrozenM194.OriginalMainCatalogRelative);
             RequireNoReparseAncestors(catalogPath);

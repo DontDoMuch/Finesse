@@ -27,7 +27,8 @@ public static class Amd26111TwoPhasePreparation
         string authorizedLenovoRegistryPolicy,
         HandheldProfile exactProfile,
         string freshOutputDirectory,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IProgress<(string Phase, int Done, int Total)>? progress = null)
     {
         ArgumentNullException.ThrowIfNull(original194Manifest);
         ArgumentNullException.ThrowIfNull(authorizedLenovoRegistryPolicy);
@@ -37,6 +38,7 @@ public static class Amd26111TwoPhasePreparation
 
         // The existing public installer cannot proceed on unsigned or merely
         // name-matching AMD files. This is a REAL WinVerifyTrust check.
+        progress?.Report(("Authenticating AMD installer", 0, 0));
         OfficialAmdInstallerVerifier.VerifiedSource source =
             await OfficialAmdInstallerVerifier.Verify26111Async(
                 officialAmdInstallerPath, cancellationToken);
@@ -55,6 +57,7 @@ public static class Amd26111TwoPhasePreparation
         if (!File.Exists(infPath) || !File.Exists(datPath))
             throw new FileNotFoundException("FINESSE_ORIGINAL_AMD_INF_OR_DAT_MISSING");
 
+        progress?.Report(("Rebuilding device-specific INF and DAT", 0, 0));
         byte[] originalInf = await File.ReadAllBytesAsync(infPath, cancellationToken);
         byte[] originalDat = await File.ReadAllBytesAsync(datPath, cancellationToken);
         Amd26111CandidateRecipe.VerifiedCandidate candidate =
@@ -63,7 +66,7 @@ public static class Amd26111TwoPhasePreparation
 
         AmdSourceFirstStager.UnsignedStageResult staged =
             await AmdSourceFirstStager.StagePinned26111Async(
-                root, freshOutputDirectory, original194Manifest, candidate, cancellationToken);
+                root, freshOutputDirectory, original194Manifest, candidate, cancellationToken, progress);
         if (staged.VerifiedFiles != contract.SelectedFileCount || staged.SignedOrInstallable)
             throw new InvalidDataException("FINESSE_UNEXPECTED_SIGNED_OR_INCOMPLETE_STAGE");
 

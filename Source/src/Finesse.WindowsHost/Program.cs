@@ -157,7 +157,8 @@ internal static class Program
         string sessionRoot, IProgress<string>? toolProgress,
         IProgress<string>? identifiedDevice, CancellationToken token,
         IProgress<(long Copied, long Total)>? downloadProgress = null,
-        bool installAdrenalin = true, string? expectedDeviceInstance = null, string? expectedProfile = null)
+        bool installAdrenalin = true, string? expectedDeviceInstance = null, string? expectedProfile = null,
+        IProgress<(string Phase, int Done, int Total)>? preparationProgress = null)
     {
         // The exact physical display adapter is read-only inspected before
         // composing its corresponding frozen 26/30/28 policy; never use a
@@ -189,7 +190,7 @@ internal static class Program
             FreshPostbootEvidenceRoot:
                 Path.Combine(workspace, "PostbootRegistration"),
             DownloadProgress: downloadProgress,
-            UsePersistentAmdCache: true);
+            UsePersistentAmdCache: true, PreparationProgress: preparationProgress);
 
         var settings = new WindowsFullLifecycleActions.Settings(
             preparer, tools.SignToolExe,
