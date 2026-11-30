@@ -1537,8 +1537,16 @@ try
     await FinesseUserRetention.CopyVerifiedAsync(source, cache, hash, CancellationToken.None,
         replaceInvalidCache: true, maximumBytes: size, exactBytes: size);
     Check(File.GetLastWriteTimeUtc(cache) == stamp, "valid cache is not rewritten");
-    Reject(() => FinesseUserRetention.CopyVerifiedAsync(source, backup, hash,
-        CancellationToken.None).GetAwaiter().GetResult(), "existing backup never overwritten");
+    bool backupRejected = false;
+    try
+    {
+        await FinesseUserRetention.CopyVerifiedAsync(source, backup, hash, CancellationToken.None);
+    }
+    catch (IOException ex) when (ex.Message == "FINESSE_RETENTION_EXISTING_BACKUP_MISMATCH")
+    {
+        backupRejected = true;
+    }
+    Check(backupRejected, "existing backup never overwritten");
     Check(File.ReadAllText(backup) == "original backup", "original backup content preserved");
     File.WriteAllText(cache, "invalid cache");
     Reject(() => FinesseUserRetention.CopyVerifiedAsync(source, cache, new string('0', 64),
