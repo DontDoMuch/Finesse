@@ -195,7 +195,9 @@ internal sealed class M195WindowsPostbootActions : M195LifecycleSequence.IPostbo
                     Path.Combine(reports, "Finesse-CleanupInventory.json"), new {
                         state.Pending.TransactionId, inventory.Removed,
                         inventory.Warnings, DeletionPerformed = inventory.Removed.Length > 0,
-                        RecoveryBackupPreserved = true
+                        RecoveryBackupMetadataPreserved = true,
+                        RedundantBackupFilesRemovedOnlyAfterFullHashVerification = true,
+                        StagedExecutableRetained = true
                     }, CancellationToken.None);
             }
             catch (Exception cleanupError)

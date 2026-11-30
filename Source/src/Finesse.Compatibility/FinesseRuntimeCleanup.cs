@@ -8,7 +8,7 @@ using System.Text.Json;
 namespace Finesse.Compatibility;
 
 /// <summary>Remove only reproducible extraction data from a completed session.
-/// Keep the backup, reports and staged validation executable; remove redundant pinned inputs only.</summary>
+/// Keep backup metadata, reports and staged executable; remove authenticated redundant copies.</summary>
 internal static class FinesseRuntimeCleanup
 {
     private static readonly string[] DisposableDirectories =
@@ -204,6 +204,91 @@ internal static class FinesseRuntimeCleanup
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
             {
                 warnings.Add(Path.GetRelativePath(root, directory) + ": " + error.Message);
+            }
+        }
+        // The original export is irreplaceable. Only remove individual
+        // redundant package files after the complete persistent backup has
+        // been verified against the protected manifest. Keep all metadata.
+        string backup = Path.Combine(root, "OriginalDriverBackup");
+        string packageRoot = Path.Combine(backup, "ExportedDriver");
+        if (Directory.Exists(packageRoot))
+        {
+            var held = new List<FileStream>();
+            try
+            {
+                RequireOrdinaryAncestors(packageRoot);
+                RequireProtectedAcl(new DirectoryInfo(backup), true);
+                RequireProtectedAcl(new DirectoryInfo(packageRoot), true);
+                string manifestPath = Path.Combine(backup, "SHA256SUMS.txt");
+                RequireOrdinaryAncestors(manifestPath);
+                RequireProtectedAcl(new FileInfo(manifestPath), true);
+                string[] lines = File.ReadAllLines(manifestPath);
+                if (lines.Length is < 1 or > 2000)
+                    throw new InvalidDataException("FINESSE_CLEANUP_BACKUP_MANIFEST_COUNT");
+                string retainedRoot = Path.Combine(FinessePaths.BackupsRoot(), exported.TransactionId);
+                string retainedManifest = Path.Combine(retainedRoot, "SHA256SUMS.txt");
+                RequireOrdinaryAncestors(retainedManifest);
+                var manifestHandle = new FileStream(retainedManifest, FileMode.Open, FileAccess.Read, FileShare.Read);
+                held.Add(manifestHandle);
+                using (var reader = new StreamReader(manifestHandle, leaveOpen: true))
+                {
+                    var actual = new List<string>();
+                    while (reader.ReadLine() is string line)
+                    {
+                        actual.Add(line);
+                        if (actual.Count > lines.Length)
+                            throw new InvalidDataException("FINESSE_CLEANUP_BACKUP_MANIFEST_CHANGED");
+                    }
+                    if (!actual.SequenceEqual(lines))
+                        throw new InvalidDataException("FINESSE_CLEANUP_BACKUP_MANIFEST_CHANGED");
+                }
+                var originals = new List<string>();
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (string line in lines)
+                {
+                    if (line.Length < 67 || line.Substring(64, 2) != "  " || !line[..64].All(Uri.IsHexDigit))
+                        throw new InvalidDataException("FINESSE_CLEANUP_BACKUP_MANIFEST_FORMAT");
+                    string relative = line[66..];
+                    Amd26111SourceInventory.ValidateRelative(relative);
+                    if (!seen.Add(relative))
+                        throw new InvalidDataException("FINESSE_CLEANUP_BACKUP_DUPLICATE");
+                    string source = Path.Combine(packageRoot, relative.Replace('/', Path.DirectorySeparatorChar));
+                    string retained = Path.Combine(retainedRoot, "ExportedDriver", relative.Replace('/', Path.DirectorySeparatorChar));
+                    RequireOrdinaryAncestors(source);
+                    RequireOrdinaryAncestors(retained);
+                    string? parent = Path.GetDirectoryName(source);
+                    while (parent is not null && !string.Equals(parent, root, StringComparison.OrdinalIgnoreCase))
+                    {
+                        RequireProtectedAcl(new DirectoryInfo(parent), true);
+                        parent = Path.GetDirectoryName(parent);
+                    }
+                    if (parent is null) throw new InvalidDataException("FINESSE_CLEANUP_BACKUP_PATH_ESCAPE");
+                    RequireProtectedAcl(new FileInfo(source), true);
+                    var copy = new FileStream(retained, FileMode.Open, FileAccess.Read, FileShare.Read);
+                    held.Add(copy);
+                    using var original = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read);
+                    if (copy.Length != original.Length ||
+                        !Convert.ToHexString(SHA256.HashData(copy)).Equals(line[..64], StringComparison.OrdinalIgnoreCase) ||
+                        !Convert.ToHexString(SHA256.HashData(original)).Equals(line[..64], StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("FINESSE_CLEANUP_BACKUP_HASH_MISMATCH");
+                    originals.Add(source);
+                }
+                // All retained files are held open until removal finishes.
+                // Never recursively remove the backup or its evidence.
+                foreach (string original in originals)
+                {
+                    File.Delete(original);
+                    removed.Add(Path.GetRelativePath(root, original));
+                }
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException
+                or InvalidDataException or CryptographicException or System.Runtime.InteropServices.COMException)
+            {
+                warnings.Add("Protected backup duplicate cleanup: " + error.Message);
+            }
+            finally
+            {
+                foreach (var handle in held) handle.Dispose();
             }
         }
         return new(removed.ToArray(), warnings.ToArray());
