@@ -70,6 +70,8 @@ jobs:
           $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:BUILD_RUN" | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or $run.conclusion -ne 'success' -or
               $run.head_sha -ine $env:SOURCE_COMMIT -or
+              $run.event -notin @('push','workflow_dispatch') -or
+              $run.head_repository.full_name -ine $env:GITHUB_REPOSITORY -or
               $run.path -ne '.github/workflows/windows-host-build.yml') { throw 'Wrong or unsuccessful source build run.' }
           $dest = Join-Path $env:RUNNER_TEMP 'Finesse-Attest-Candidate'
           $build = Join-Path $env:RUNNER_TEMP 'Finesse-Attest-Build'
@@ -78,7 +80,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Unsigned CI artifact unavailable.' }
           $proof = Get-Content -LiteralPath (Join-Path $build 'Finesse-IndependentBuild.json') -Raw | ConvertFrom-Json
           $unsigned = (Get-FileHash -LiteralPath (Join-Path $build 'Finesse.exe') -Algorithm SHA256).Hash
-          if ($proof.Match -ne $true -or $proof.SourceCommit -ine $env:SOURCE_COMMIT -or
+          if ($proof.Schema -ne 'Finesse.IndependentUnsignedBuild.v1' -or
+              $proof.Event -ne $run.event -or $proof.ReleaseEligibleSource -ne $true -or
+              $proof.Signed -ne $false -or $proof.SeparateSourceTrees -ne $true -or
+              $proof.Match -ne $true -or $proof.SourceCommit -ine $env:SOURCE_COMMIT -or
               $proof.FirstSha256 -ine $unsigned -or $proof.SecondSha256 -ine $unsigned) { throw 'Independent unsigned build evidence mismatch.' }
           gh release download $env:DRAFT_TAG -R $env:GITHUB_REPOSITORY -D $dest -p Finesse.exe -p BYOF-Finesse.cer -p Finesse-Verification.json -p SHA256SUMS.txt
           if ($LASTEXITCODE -ne 0) { throw 'Draft candidate assets unavailable.' }

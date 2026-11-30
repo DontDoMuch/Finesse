@@ -37,3 +37,7 @@ The Authenticode status may report an untrusted chain for a self-signed certific
 ## Security warnings
 
 Download only from the official repository. Do not assume detections are false positives or disable security protections merely to proceed. Review the detection, release hash, provenance and source. The locally generated driver catalog does not constitute AMD or Microsoft endorsement. Finesse is independent and not affiliated with Lenovo or AMD.
+
+## Exact source provenance
+
+Pull request CI validates GitHub's synthetic merge commit, not necessarily the branch head. Those builds are not hardware-test or release candidates. Release approval requires a successful push or manually dispatched Windows host build from this repository, with independent build evidence identifying the exact compiled commit and event. Matching unsigned hashes from separate source trees on one runner do not establish reproducibility across separate runners.

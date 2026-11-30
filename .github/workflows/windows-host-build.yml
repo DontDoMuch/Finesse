@@ -105,6 +105,8 @@ jobs:
           [ordered]@{
             Schema = 'Finesse.IndependentUnsignedBuild.v1'
             SourceCommit = $actual
+            Event = $env:GITHUB_EVENT_NAME
+            ReleaseEligibleSource = ($env:GITHUB_EVENT_NAME -in @('push','workflow_dispatch'))
             SdkVersion = $sdk
             Runner = $env:ImageOS
             RunnerImageVersion = $env:ImageVersion
@@ -121,6 +123,7 @@ jobs:
           Write-Host "FINESSE_INDEPENDENT_UNSIGNED_BUILD_MATCH=$match FIRST=$hashA SECOND=$hashB SDK=$sdk"
           if (-not $match) { throw 'Independent unsigned builds differ; inspect evidence before signing.' }
       - name: Attach unsigned Finesse hardware-test EXE (never a GitHub Release)
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Finesse-26.11.1-Hardware-Test-UNSIGNED-${{ github.sha }}
