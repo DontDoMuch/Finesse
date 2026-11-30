@@ -37,7 +37,7 @@ internal static class WindowsAmdSettingsInstall
         using (var identity = WindowsIdentity.GetCurrent())
         {
             if (!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
-                throw new UnauthorizedAccessException("M195 requires the existing single elevated installer.");
+                throw new UnauthorizedAccessException("Finesse requires the existing single elevated installer.");
         }
 
         // Recheck byte identity immediately before native Windows Installer
@@ -167,7 +167,7 @@ internal static class WindowsAmdSettingsInstall
                     // completion state is unknown, regardless of timeout/cancel.
                     state = operation + "_RESULT_UNKNOWN_MSI_STILL_MAY_BE_RUNNING";
                     await PersistAsync(state, "MSI_PID=" + process.Id);
-                    throw new TimeoutException("M195 MSI still running or cancelled; do not retry or reboot.");
+                    throw new TimeoutException("Finesse AMD Settings MSI still running or cancelled; do not retry or reboot.");
                 }
                 string? logSha = File.Exists(log) ? Hash(log) : null;
                 var attempt = new Attempt(ordinal, operation, target, log,

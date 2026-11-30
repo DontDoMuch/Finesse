@@ -96,7 +96,7 @@ public static class WindowsNativeBind
         ArgumentNullException.ThrowIfNull(baseline);
         if (!new WindowsPrincipal(WindowsIdentity.GetCurrent())
                 .IsInRole(WindowsBuiltInRole.Administrator))
-            throw new UnauthorizedAccessException("M195 binding needs the existing elevated installer process.");
+            throw new UnauthorizedAccessException("Finesse binding needs the existing elevated installer process.");
         if (stage.DriverBindAttempted ||
             !string.Equals(stage.SignedCatalogSha256, signed.SignedCatalogSha256,
                 StringComparison.OrdinalIgnoreCase) ||
@@ -191,7 +191,7 @@ public static class WindowsNativeBind
                 TargetPostbootCode0Verified = false
             });
             if (!nativeAccepted)
-                throw new Win32Exception(win32, "Windows rejected the M195 native GPU bind; recovery recorded.");
+                throw new Win32Exception(win32, "Windows rejected the Finesse native GPU bind; recovery recorded.");
             throw new InvalidDataException("FINESSE_BIND_ASSIGNED_GPU_NOT_EXPECTED_RECOVERY_RECORDED");
         }
 

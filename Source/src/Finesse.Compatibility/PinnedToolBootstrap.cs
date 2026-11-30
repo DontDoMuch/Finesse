@@ -110,7 +110,7 @@ internal static class PinnedToolBootstrap
         using var client = new HttpClient(handler) {
             Timeout = Timeout.InfiniteTimeSpan
         };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("Finesse-M195/1.0");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("Finesse/26.11.1");
         foreach (Pin item in Downloads)
         {
             token.ThrowIfCancellationRequested();
@@ -312,7 +312,7 @@ internal static class PinnedToolBootstrap
             }
             if (response.StatusCode != HttpStatusCode.OK)
                 throw new HttpRequestException(
-                    "M195 pinned tool request failed: " + (int)response.StatusCode);
+                    "Finesse pinned tool request failed: " + (int)response.StatusCode);
             if (pin.Bytes is long exact &&
                 response.Content.Headers.ContentLength is long advertised &&
                 advertised != exact)

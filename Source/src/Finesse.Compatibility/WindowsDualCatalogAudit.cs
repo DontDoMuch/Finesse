@@ -104,7 +104,7 @@ public static class WindowsDualCatalogAudit
         var assessment = DualCatalogCoverage.Evaluate(snapshot);
         string? parent = Path.GetDirectoryName(evidence);
         if (string.IsNullOrWhiteSpace(parent) || !Directory.Exists(parent))
-            throw new DirectoryNotFoundException("M195 audit evidence parent missing.");
+            throw new DirectoryNotFoundException("Finesse audit evidence parent missing.");
         string json = JsonSerializer.Serialize(new {
             Schema = "Finesse.ReadOnly14x4DualTrust.v1",
             CreatedUtc = DateTimeOffset.UtcNow,
@@ -161,7 +161,7 @@ public static class WindowsDualCatalogAudit
             "WindowsPowerShell", "v1.0", "powershell.exe");
         string command =
             "$ErrorActionPreference='Stop';" +
-            "$signature=Get-AuthenticodeSignature -LiteralPath $env:FINESSE_M195_AMD_ORIGINAL_CAT;" +
+            "$signature=Get-AuthenticodeSignature -LiteralPath $env:FINESSE_AMD_ORIGINAL_CAT;" +
             "if($null -eq $signature -or $null -eq $signature.SignerCertificate){exit 4};" +
             "if([string]$signature.Status -cne 'Valid'){exit 5};" +
             "if($signature.SignerCertificate.Subject -notlike '*Microsoft Windows Hardware Compatibility Publisher*'){exit 6};" +
@@ -170,7 +170,7 @@ public static class WindowsDualCatalogAudit
             UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardOutput = true, RedirectStandardError = true
         };
-        start.Environment["FINESSE_M195_AMD_ORIGINAL_CAT"] = originalCat;
+        start.Environment["FINESSE_AMD_ORIGINAL_CAT"] = originalCat;
         foreach (string arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive",
             "-EncodedCommand", Convert.ToBase64String(Encoding.Unicode.GetBytes(command)) })
             start.ArgumentList.Add(arg);

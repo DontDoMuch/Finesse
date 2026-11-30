@@ -28,7 +28,7 @@ internal static class LiveCatalogSigner
     {
         ArgumentNullException.ThrowIfNull(verified);
         if (!OperatingSystem.IsWindows())
-            throw new PlatformNotSupportedException("M195 signer requires Windows.");
+            throw new PlatformNotSupportedException("Finesse catalog signer requires Windows.");
         using (var identity = WindowsIdentity.GetCurrent())
         {
             if (!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))

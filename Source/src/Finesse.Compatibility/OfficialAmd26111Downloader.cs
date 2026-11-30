@@ -75,7 +75,7 @@ public static class OfficialAmd26111Downloader
             Timeout = Timeout.InfiniteTimeSpan
         };
         client.DefaultRequestHeaders.UserAgent.ParseAdd(
-            "Finesse-M195/1.0 (Windows 11; verified official AMD installer)");
+            "Finesse/26.11.1 (Windows 11; verified official AMD installer)");
         var initial = new Uri("https://drivers.amd.com/drivers/" + contract.InstallerFileName);
         try
         {
