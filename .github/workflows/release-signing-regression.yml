@@ -1,0 +1,36 @@
+name: Finesse disposable signing regression (not a release)
+on:
+  workflow_dispatch:
+  push:
+    branches: [m195-public-build-ci-foundation]
+    paths: ['Release/**', '.github/workflows/release-signing-regression.yml']
+  pull_request:
+    paths: ['Release/**', '.github/workflows/release-signing-regression.yml']
+permissions:
+  contents: read
+jobs:
+  signing-regression:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@d4c94342e560b34958eacfc5d055d21461ed1c5d
+        with:
+          global-json-file: global.json
+      - name: Build disposable unsigned test host (never run)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dest = Join-Path $env:RUNNER_TEMP 'Finesse-Signing-Unsigned'
+          dotnet publish Source/src/Finesse.WindowsHost/Finesse.WindowsHost.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishReadyToRun=false -p:PublishTrimmed=false -p:DebugType=None --output $dest
+          if ($LASTEXITCODE -ne 0) { throw 'Unsigned publish failed.' }
+      - name: Exercise disposable signing identity and reject tampering
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $kits = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
+          $tools = @(Get-ChildItem -LiteralPath $kits -Filter signtool.exe -File -Recurse | Where-Object { $_.Directory.Name -eq 'x64' } | Sort-Object FullName -Descending)
+          if ($tools.Count -eq 0) { throw 'Windows SDK x64 SignTool not available.' }
+          .\Release\Test-SigningRegression.ps1 -UnsignedExecutable (Join-Path $env:RUNNER_TEMP 'Finesse-Signing-Unsigned\Finesse.exe') -SignTool $tools[0].FullName -SourceCommit $env:GITHUB_SHA
