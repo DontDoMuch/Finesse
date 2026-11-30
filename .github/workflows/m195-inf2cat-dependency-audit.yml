@@ -31,7 +31,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           Add-Type -AssemblyName System.IO.Compression
           Add-Type -AssemblyName System.IO.Compression.FileSystem
-          $p = Join-Path $env:RUNNER_TEMP 'M195-WDK-Pinned.nupkg'
+          $p = Join-Path $env:RUNNER_TEMP 'Finesse-WDK-Pinned.nupkg'
           $url='https://www.nuget.org/api/v2/package/Microsoft.Windows.WDK.x64/10.0.28000.2526'
           $client = [System.Net.Http.HttpClient]::new()
           try {
@@ -42,7 +42,7 @@ jobs:
           $expected='63C939FB5A79295BF40E941DB592681272219B04EDFF095FE2F3D123E5579A90'
           $actual=(Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash
           if ($actual -ne $expected) { throw "WDK NuGet checksum mismatch: $actual" }
-          $folder=Join-Path $env:RUNNER_TEMP 'M195-Inf2Cat-Portable'
+          $folder=Join-Path $env:RUNNER_TEMP 'Finesse-Inf2Cat-Portable'
           New-Item -ItemType Directory -Path $folder -Force | Out-Null
           $archive=[System.IO.Compression.ZipFile]::OpenRead($p)
           try {
@@ -80,8 +80,8 @@ jobs:
           $ErrorActionPreference = 'Stop'
           # Reuse exactly the checksum-verified Microsoft WDK package downloaded
           # above; let Finesse fetch the remaining pinned prerequisites itself.
-          $src=Join-Path $env:RUNNER_TEMP 'M195-WDK-Pinned.nupkg'
-          $dst=Join-Path $env:LOCALAPPDATA 'Finesse\portable-cache\m8-toolchain\packages\Microsoft.Windows.WDK.x64.10.0.28000.2526.nupkg'
+          $src=Join-Path $env:RUNNER_TEMP 'Finesse-WDK-Pinned.nupkg'
+          $dst=Join-Path $env:LOCALAPPDATA 'Finesse\portable-cache\toolchain\packages\Microsoft.Windows.WDK.x64.10.0.28000.2526.nupkg'
           New-Item -ItemType Directory -Path (Split-Path -Parent $dst) -Force | Out-Null
           Copy-Item -LiteralPath $src -Destination $dst
           dotnet run --project 'Source/test/Finesse.Compatibility.OfflineTests/Finesse.Compatibility.OfflineTests.csproj' --configuration Release -- --pinned-tool-runtime-probe
@@ -91,7 +91,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $path = Join-Path $env:RUNNER_TEMP 'M195-Inf2Cat-Fixture'
+          $path = Join-Path $env:RUNNER_TEMP 'Finesse-Inf2Cat-Fixture'
           New-Item -ItemType Directory -Path $path -Force | Out-Null
           $inf = @'
           [Version]
@@ -122,7 +122,7 @@ jobs:
           '@
           Set-Content -LiteralPath (Join-Path $path 'finesseprobe.inf') -Value $inf -Encoding ascii
           Set-Content -LiteralPath (Join-Path $path 'probe.txt') -Value 'synthetic only' -Encoding ascii
-          $inf2cat = Join-Path $env:LOCALAPPDATA 'Finesse\portable-cache\m8-toolchain\extracted-tools\WDK-28000\x86\Inf2Cat.exe'
+          $inf2cat = Join-Path $env:LOCALAPPDATA 'Finesse\portable-cache\toolchain\extracted-tools\WDK-28000\x86\Inf2Cat.exe'
           $output = & $inf2cat "/driver:$path" '/os:10_GE_X64' '/verbose' 2>&1 | Out-String
           $exit = $LASTEXITCODE
           Write-Host "FINESSE_INF2CAT_SYNTHETIC_EXIT=$exit"
@@ -135,7 +135,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $tool = Join-Path $env:LOCALAPPDATA 'Finesse\portable-cache\m8-toolchain\extracted-tools\SDK-28000\x64\signtool.exe'
+          $tool = Join-Path $env:LOCALAPPDATA 'Finesse\portable-cache\toolchain\extracted-tools\SDK-28000\x64\signtool.exe'
           $out = & $tool '/?' 2>&1 | Out-String
           $exit = $LASTEXITCODE
           Write-Host "FINESSE_PINNED_SIGNTOOL_HELP_EXIT=$exit"

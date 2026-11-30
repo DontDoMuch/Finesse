@@ -52,7 +52,7 @@ internal static class WindowsDvr26111
         string? hash = null, error = null, upgrade = null;
         int? exit = null;
         bool configured = false;
-        string log = Path.Combine(evidenceRoot, "M195-DVR-MSI.log");
+        string log = Path.Combine(evidenceRoot, "Finesse-DVR-MSI.log");
         try
         {
             token.ThrowIfCancellationRequested();
@@ -138,7 +138,7 @@ internal static class WindowsDvr26111
                     .ToDictionary(n => n, n => gpu.GetValue(n)),
                 Hotkeys = hotkeys.Keys.ToDictionary(n => n, n => dvr.GetValue(n))
             };
-            await File.WriteAllTextAsync(Path.Combine(evidenceRoot, "M195-DVR-RegistryBefore.json"),
+            await File.WriteAllTextAsync(Path.Combine(evidenceRoot, "Finesse-DVR-RegistryBefore.json"),
                 JsonSerializer.Serialize(before), token);
             foreach (var pair in values)
                 if (gpu.GetValue(pair.Key) is null)
@@ -160,7 +160,7 @@ internal static class WindowsDvr26111
         {
             try
             {
-                await File.WriteAllTextAsync(Path.Combine(evidenceRoot, "M195-DVR-FeatureRestoration.json"),
+                await File.WriteAllTextAsync(Path.Combine(evidenceRoot, "Finesse-DVR-FeatureRestoration.json"),
                     JsonSerializer.Serialize(new {
                         Status = status, Error = error, MsiSha256 = hash, UpgradeCode = upgrade,
                         ProductCode, ProductVersion, MsiExit = exit, RegistryConfigured = configured,

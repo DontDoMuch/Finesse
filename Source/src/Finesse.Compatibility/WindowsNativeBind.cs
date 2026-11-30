@@ -106,7 +106,7 @@ public static class WindowsNativeBind
             !File.Exists(preflight.PreparedInf))
             throw new InvalidDataException("FINESSE_BIND_STAGE_RECEIPT_INVALID");
         string evidence = Path.Combine(preflight.EvidenceDirectory,
-            "M195-Native-Bind-Receipt.json");
+            "Finesse-Native-Bind-Receipt.json");
         if (File.Exists(evidence))
             throw new IOException("FINESSE_BIND_ATTEMPT_ALREADY_RECORDED");
 
@@ -130,7 +130,7 @@ public static class WindowsNativeBind
             signed.SignedCatalogSha256);
 
         await WriteAsync(evidence, new {
-            Schema = "Finesse.M195.NativeBind.v1", Phase = "READY_TO_BIND",
+            Schema = "Finesse.NativeBind.v1", Phase = "READY_TO_BIND",
             Plan = plan, BackupVerified = backupInf is not null,
             NativeCallAttempted = false, RestartRequested = false
         });
@@ -179,7 +179,7 @@ public static class WindowsNativeBind
                     ex.GetType().Name + ":" + ex.Message);
             }
             await WriteAsync(evidence, new {
-                Schema = "Finesse.M195.NativeBind.v1",
+                Schema = "Finesse.NativeBind.v1",
                 Phase = nativeAccepted ? "BIND_ASSIGNMENT_REJECTED" : "BIND_NATIVE_API_FAILED",
                 Plan = plan, NativeCallAttempted = true, NativeAccepted = nativeAccepted,
                 WindowsError = win32, RebootRequired = rebootRequired,
@@ -199,7 +199,7 @@ public static class WindowsNativeBind
             ? "PREBOOT_CODE43_PENDING_REBOOT_NOT_HEALTHY"
             : "PREBOOT_CODE0_POSTBOOT_NOT_VERIFIED";
         await WriteAsync(evidence, new {
-            Schema = "Finesse.M195.NativeBind.v1", Phase = phase,
+            Schema = "Finesse.NativeBind.v1", Phase = phase,
             Plan = plan, NativeCallAttempted = true, NativeAccepted = true,
             WindowsError = 0, RebootRequired = rebootRequired,
             ObservedInf = after.Display.PublishedInf,

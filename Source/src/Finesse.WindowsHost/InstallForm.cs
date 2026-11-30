@@ -340,10 +340,10 @@ internal sealed class InstallForm : Form
                 {
                     Directory.CreateDirectory(sessionFolder);
                     string receipt = Path.Combine(sessionFolder,
-                        "M195-Host-InstallationFailure.json");
+                        "Finesse-Host-InstallationFailure.json");
                     await File.WriteAllTextAsync(receipt, JsonSerializer.Serialize(
                         new {
-                            Schema = "Finesse.M195.HostFailure.v1",
+                            Schema = "Finesse.HostFailure.v1",
                             TimestampUtc = DateTimeOffset.UtcNow,
                             FailedStep = stepName,
                             Error = summary,
@@ -378,8 +378,8 @@ internal sealed class InstallForm : Form
                     // started. Collect only the two exact output filenames;
                     // do not copy AMD source files, driver packages or keys.
                     foreach (string diagnostic in new[] {
-                        "M195-Inf2Cat-stdout.txt",
-                        "M195-Inf2Cat-stderr.txt"
+                        "Finesse-Inf2Cat-stdout.txt",
+                        "Finesse-Inf2Cat-stderr.txt"
                     })
                     {
                         foreach (string file in Directory.EnumerateFiles(

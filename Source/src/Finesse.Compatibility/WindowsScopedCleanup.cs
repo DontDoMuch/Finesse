@@ -78,7 +78,7 @@ internal static class WindowsScopedCleanup
         if (Directory.Exists(root) || File.Exists(root))
             throw new IOException("FINESSE_M192_FRESH_EVIDENCE_DIRECTORY_REQUIRED");
         Directory.CreateDirectory(root);
-        string receipt = Path.Combine(root, "M195-ScopedCleanup.json");
+        string receipt = Path.Combine(root, "Finesse-ScopedCleanup.json");
         string status = "STARTED";
         var candidates = new List<Candidate>();
         var packages = new List<PackageAction>();
@@ -195,7 +195,7 @@ internal static class WindowsScopedCleanup
         {
             await File.WriteAllTextAsync(receipt,
                 JsonSerializer.Serialize(new {
-                    Schema = "Finesse.M195.M192.ScopedCleanup.v1",
+                    Schema = "Finesse.ScopedCleanup.v1",
                     Status = status, DeviceInstance = device.InstanceId,
                     ProfileHardwareId = device.ExactHardwareId,
                     OriginalInf = original.PublishedInf,

@@ -285,7 +285,7 @@ Reject(() => Amd26111CandidateRecipe.Build(
 
 // Vendor-independent 194-file source-first staging test. No AMD files.
 string demoRoot = Path.Combine(Path.GetTempPath(),
-    "Finesse-M195-SourceFirst-" + Guid.NewGuid().ToString("N"));
+    "Finesse-SourceFirst-" + Guid.NewGuid().ToString("N"));
 try
 {
     string originals = Path.Combine(demoRoot, "OriginalAmdExtracted");
@@ -453,7 +453,7 @@ Reject(() => Amd26111SourceInventory.ParsePinned26111(
 // plausible Authenticode identity to substitute for pinned file content.
 // Tests create only tiny synthetic files, and never run the AMD installer.
 string trustTestRoot = Path.Combine(Path.GetTempPath(),
-    "Finesse-M195-OfficialTrust-" + Guid.NewGuid().ToString("N"));
+    "Finesse-OfficialTrust-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(trustTestRoot);
 try
 {
@@ -486,7 +486,7 @@ Check(Amd26111ArchiveExtraction.Pinned7zrBytes == 602_624 &&
       "verified original M194 7zr extractor length and sha256 contract");
 
 string extractionProbe = Path.Combine(Path.GetTempPath(),
-    "Finesse-M195-Extract-Probe-" + Guid.NewGuid().ToString("N"));
+    "Finesse-Extract-Probe-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(extractionProbe);
 try
 {
@@ -826,7 +826,7 @@ if (OperatingSystem.IsWindows())
 if (OperatingSystem.IsWindows())
 {
     string neverCreated = Path.Combine(Path.GetTempPath(),
-        "Finesse-M195-NeverCreated-" + Guid.NewGuid().ToString("N"));
+        "Finesse-NeverCreated-" + Guid.NewGuid().ToString("N"));
     var unhealthy = new WindowsGpuInventory.ExactGpu(
         DisplayFor(HandheldProfiles.Go2, problem:43), HandheldProfiles.Go2);
     Reject(() => WindowsRecoveryBaseline.ExportAsync(
@@ -975,7 +975,7 @@ if (OperatingSystem.IsWindows())
     string embeddedScript = scriptConstant?.GetRawConstantValue() as string ??
         throw new InvalidOperationException("Live signer PowerShell source missing.");
     string parseRoot = Path.Combine(Path.GetTempPath(),
-        "Finesse-M195-SignerParse-" + Guid.NewGuid().ToString("N"));
+        "Finesse-SignerParse-" + Guid.NewGuid().ToString("N"));
     Directory.CreateDirectory(parseRoot);
     try
     {
@@ -1019,7 +1019,7 @@ if (OperatingSystem.IsWindows())
         Check(embeddedScript.Contains("LocalMachine", StringComparison.Ordinal) &&
               embeddedScript.Contains("New-SelfSignedCertificate", StringComparison.Ordinal) &&
               embeddedScript.Contains("TrustedPublisher", StringComparison.Ordinal) &&
-              embeddedScript.Contains("M195-SignTool-VerifyINF.txt", StringComparison.Ordinal),
+              embeddedScript.Contains("Finesse-SignTool-VerifyINF.txt", StringComparison.Ordinal),
               "retained signer includes source-derived trust, SignTool and INF membership evidence");
     }
     finally
@@ -1636,7 +1636,7 @@ Check(PostbootDispatch.IsExactResumeCommand(
       !PostbootDispatch.IsExactResumeCommand([]) &&
       !PostbootDispatch.IsExactResumeCommand(
         [PostbootTicketContract.ResumeArgument, "--extra"]) &&
-      !PostbootDispatch.IsExactResumeCommand(["--M195-postboot"]) &&
+      !PostbootDispatch.IsExactResumeCommand(["--Finesse-postboot"]) &&
       !PostbootDispatch.IsExactResumeCommand(["--install"]),
     "postboot dispatch only accepts a single exact resume argument");
 int? m195NoCommand = await PostbootDispatch.TryHandleAsync(
@@ -1682,15 +1682,15 @@ Reject(() => m195Full.SignOnceStageBindAndVerifyDualTrustAsync(
     "full native sign/bind adapter refuses synthetic Stage7 receipts before mutation");
 
 string m195ZipRoot = Path.Combine(Path.GetTempPath(),
-    "M195-OfflineEvidenceZip-" + Guid.NewGuid().ToString("N"));
+    "Finesse-OfflineEvidenceZip-" + Guid.NewGuid().ToString("N"));
 string m195ZipSource = Path.Combine(m195ZipRoot, "SourceReceipts");
 string m195ZipDest = Path.Combine(m195ZipRoot, "Downloads", "Finesse", "Reports");
 Directory.CreateDirectory(m195ZipSource);
 string m195ZipTx = Guid.NewGuid().ToString("N");
-string m195FirstName = "M195-FirstPostboot-" + m195ZipTx + ".json";
+string m195FirstName = "Finesse-FirstPostboot-" + m195ZipTx + ".json";
 File.WriteAllText(Path.Combine(m195ZipSource, m195FirstName),
     "{\"FirstProblemCode\":43,\"RecoveryAttempted\":false}");
-File.WriteAllText(Path.Combine(m195ZipSource, "M195-Postboot-Outcome.json"),
+File.WriteAllText(Path.Combine(m195ZipSource, "Finesse-Postboot-Outcome.json"),
     "{\"TargetDriverConfirmed\":false}");
 File.WriteAllText(Path.Combine(m195ZipSource, "UserPrivateFile.txt"),
     "This unrelated file MUST NOT be archived.");
@@ -1708,27 +1708,27 @@ try
     using var m195ZipRead = System.IO.Compression.ZipFile.OpenRead(m195Archive.ZipFile);
     Check(m195ZipRead.Entries.Count == 3 &&
           m195ZipRead.Entries.Any(e => e.FullName == m195FirstName) &&
-          m195ZipRead.Entries.Any(e => e.FullName == "M195-Postboot-Outcome.json") &&
+          m195ZipRead.Entries.Any(e => e.FullName == "Finesse-Postboot-Outcome.json") &&
           m195ZipRead.Entries.Any(e => e.FullName == "Finesse-Export-Manifest.json") &&
           !m195ZipRead.Entries.Any(e => e.FullName == "UserPrivateFile.txt"),
         "ZIP includes immutable first GPU snapshot and outcome but no unrelated files");
-    File.WriteAllBytes(Path.Combine(m195ZipSource, "M195-EmptyDiagnostic.log"), []);
-    string oversized = Path.Combine(m195ZipSource, "M195-OversizedDiagnostic.log");
+    File.WriteAllBytes(Path.Combine(m195ZipSource, "Finesse-EmptyDiagnostic.log"), []);
+    string oversized = Path.Combine(m195ZipSource, "Finesse-OversizedDiagnostic.log");
     using (var large = File.Create(oversized)) large.SetLength(30_000_001);
     var boundedArchive = await PostbootEvidenceExporter.ExportAsync(
         m195ZipSource, m195ZipTx, Path.Combine(m195ZipRoot, "BoundedReports"));
     using (var boundedRead = System.IO.Compression.ZipFile.OpenRead(boundedArchive.ZipFile))
     {
-        Check(boundedRead.GetEntry("M195-EmptyDiagnostic.log")?.Length == 0 &&
-              boundedRead.GetEntry("M195-OversizedDiagnostic.log") is null &&
+        Check(boundedRead.GetEntry("Finesse-EmptyDiagnostic.log")?.Length == 0 &&
+              boundedRead.GetEntry("Finesse-OversizedDiagnostic.log") is null &&
               boundedRead.GetEntry(m195FirstName) is not null,
             "evidence exporter retains empty diagnostics and essential snapshot despite oversized log");
         using var manifestReader = new StreamReader(boundedRead.GetEntry("Finesse-Export-Manifest.json")!.Open());
-        Check(manifestReader.ReadToEnd().Contains("M195-OversizedDiagnostic.log", StringComparison.Ordinal),
+        Check(manifestReader.ReadToEnd().Contains("Finesse-OversizedDiagnostic.log", StringComparison.Ordinal),
             "evidence manifest explicitly identifies omitted oversized diagnostic");
     }
     File.Delete(oversized);
-    File.Delete(Path.Combine(m195ZipSource, "M195-EmptyDiagnostic.log"));
+    File.Delete(Path.Combine(m195ZipSource, "Finesse-EmptyDiagnostic.log"));
     // A complete run carries the preboot workspace root in the durable
     // postboot ticket. Collect source/signing/MSI receipts, NEVER any .inf,
     // .dat, .cat, .sys, .dll, EXE or private signing key.
@@ -1737,9 +1737,9 @@ try
     string prebootRecovery = Path.Combine(prebootRoot, "OriginalDriverBackup");
     Directory.CreateDirectory(prebootSign);
     Directory.CreateDirectory(prebootRecovery);
-    File.WriteAllText(Path.Combine(prebootSign, "M195-Step8-Transaction.json"),
+    File.WriteAllText(Path.Combine(prebootSign, "Finesse-Step8-Transaction.json"),
         "{\"SignedCatalogVerified\":true}");
-    File.WriteAllText(Path.Combine(prebootSign, "M195-Inf2Cat-stdout.txt"),
+    File.WriteAllText(Path.Combine(prebootSign, "Finesse-Inf2Cat-stdout.txt"),
         "Inf2Cat completed successfully");
     File.WriteAllText(Path.Combine(prebootRecovery, "SHA256SUMS.txt"),
         "FAKE-NO-VENDOR-BINARY-HASH-MANIFEST");
@@ -1747,7 +1747,7 @@ try
         "PRIVATE AMD INF BYTES MUST NEVER ENTER ARCHIVE");
     File.WriteAllText(Path.Combine(prebootSign, "amd-original.sys"),
         "PRIVATE AMD KERNEL BYTES MUST NEVER ENTER ARCHIVE");
-    File.WriteAllText(Path.Combine(prebootSign, "M195-private.dll"),
+    File.WriteAllText(Path.Combine(prebootSign, "Finesse-private.dll"),
         "PRIVATE AMD DLL MUST NEVER ENTER ARCHIVE");
     File.WriteAllText(Path.Combine(prebootSign, "unrelated-personal-note.txt"),
         "NO PERSONAL FILES");
@@ -1761,9 +1761,9 @@ try
     using var m195CombinedRead =
         System.IO.Compression.ZipFile.OpenRead(m195CombinedArchive.ZipFile);
     Check(m195CombinedRead.Entries.Any(e =>
-            e.FullName == "Preboot/UnsignedCandidate/Evidence/M195-Step8-Transaction.json") &&
+            e.FullName == "Preboot/UnsignedCandidate/Evidence/Finesse-Step8-Transaction.json") &&
           m195CombinedRead.Entries.Any(e =>
-            e.FullName == "Preboot/UnsignedCandidate/Evidence/M195-Inf2Cat-stdout.txt") &&
+            e.FullName == "Preboot/UnsignedCandidate/Evidence/Finesse-Inf2Cat-stdout.txt") &&
           m195CombinedRead.Entries.Any(e =>
             e.FullName == "Preboot/OriginalDriverBackup/SHA256SUMS.txt") &&
           m195CombinedRead.Entries.All(e =>

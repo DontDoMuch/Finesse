@@ -72,7 +72,7 @@ public static class Amd26111ArchiveExtraction
         string[] selected = BuildPinnedOriginalSelection(publicOriginal194Manifest);
 
         string temp = Path.Combine(parent,
-            ".finesse-m195-extract-" + Guid.NewGuid().ToString("N"));
+            ".finesse-extract-" + Guid.NewGuid().ToString("N"));
         try
         {
             Directory.CreateDirectory(temp);
@@ -152,10 +152,10 @@ public static class Amd26111ArchiveExtraction
             foreach (string file in files)
                 RequireNoReparseAncestors(file);
 
-            string receipt = Path.Combine(temp, "M195-VerifiedOriginalExtraction.json");
+            string receipt = Path.Combine(temp, "Finesse-VerifiedOriginalExtraction.json");
             await File.WriteAllTextAsync(receipt, JsonSerializer.Serialize(new
             {
-                Schema = "Finesse.M195.OriginalAmdSourceExtraction.v1",
+                Schema = "Finesse.OriginalAmdSourceExtraction.v1",
                 VerifiedInstallerSha256 = verified.Sha256,
                 VerifiedInstallerBytes = verified.Bytes,
                 VerifiedPublisher = verified.SignerSubject,
@@ -178,7 +178,7 @@ public static class Amd26111ArchiveExtraction
                     archiveRoot.Replace('/', Path.DirectorySeparatorChar)),
                 workspace, inventory.CanonicalSha256, catalogHash,
                 inventory.Entries.Count, code,
-                Path.Combine(workspace, "M195-VerifiedOriginalExtraction.json"));
+                Path.Combine(workspace, "Finesse-VerifiedOriginalExtraction.json"));
         }
         finally
         {

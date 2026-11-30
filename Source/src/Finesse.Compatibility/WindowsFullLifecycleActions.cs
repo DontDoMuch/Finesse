@@ -107,9 +107,9 @@ internal sealed class WindowsFullLifecycleActions :
                 string folder = Path.GetFullPath(_settings.FreshScopedCleanupEvidenceRoot);
                 Directory.CreateDirectory(folder);
                 await WindowsPostbootRegistration.WriteNewAsync(
-                    Path.Combine(folder, "M195-ScopedCleanup-Warning-" +
+                    Path.Combine(folder, "Finesse-ScopedCleanup-Warning-" +
                         Guid.NewGuid().ToString("N") + ".json"), new {
-                        Schema = "Finesse.M195.M192.CleanupWarning.v1",
+                        Schema = "Finesse.CleanupWarning.v1",
                         Status = "INCOMPLETE_OPTIONAL_CLEANUP",
                         OriginalDriverUnchangedAssumed = false,
                         Error = error.GetType().Name + ": " + error.Message
@@ -293,14 +293,14 @@ internal sealed class WindowsFullLifecycleActions :
             {
                 Directory.CreateDirectory(root);
                 await WindowsPostbootRegistration.WriteNewAsync(
-                    Path.Combine(root, "M195-Preboot-Recovery-" +
+                    Path.Combine(root, "Finesse-Preboot-Recovery-" +
                         recoveryId + "-" + phase + ".json"),
                     data, CancellationToken.None);
             }
             catch { /* a logging error must not suppress driver recovery */ }
         }
         await RecordAsync("Started", new {
-            Schema = "Finesse.M195.PrebootRecoveryStarted.v1",
+            Schema = "Finesse.PrebootRecoveryStarted.v1",
             OriginalInf = original.PublishedInf,
             OriginalVersion = original.Version,
             BoundInf = _bound.PublishedInf,
@@ -312,7 +312,7 @@ internal sealed class WindowsFullLifecycleActions :
             var recovery = await WindowsNativeBind.RestoreAfterPrebootFailureAsync(
                 device, _bound, original, baseline, token);
             await RecordAsync("Result", new {
-                Schema = "Finesse.M195.PrebootRecoveryResult.v1",
+                Schema = "Finesse.PrebootRecoveryResult.v1",
                 Native = recovery,
                 ActualBaselineCode0Confirmed = recovery.ConfirmedCode0,
                 ExtraRestartRequested = false
@@ -325,7 +325,7 @@ internal sealed class WindowsFullLifecycleActions :
         catch (Exception error)
         {
             await RecordAsync("Error", new {
-                Schema = "Finesse.M195.PrebootRecoveryError.v1",
+                Schema = "Finesse.PrebootRecoveryError.v1",
                 Failure = error.GetType().Name + ": " + error.Message,
                 RecoveryVerified = false, ExtraRestartRequested = false
             });

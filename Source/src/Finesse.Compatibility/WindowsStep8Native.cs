@@ -42,7 +42,7 @@ internal static class WindowsStep8Native
             throw new InvalidDataException("FINESSE_STEP8_PREPARED_RECEIPT_WRONG_PROFILE_OR_RELEASE");
 
         string receipt = Path.Combine(preflight.EvidenceDirectory,
-            "M195-Step8-Transaction.json");
+            "Finesse-Step8-Transaction.json");
         if (File.Exists(receipt))
             throw new IOException("FINESSE_STEP8_TRANSACTION_ALREADY_PRESENT");
         var adapter = new WindowsPhases(preflight, device, original, baseline);
@@ -52,7 +52,7 @@ internal static class WindowsStep8Native
                 new Step8Sequence.Context(device, original, baseline),
                 adapter, token);
             await WriteReceiptAsync(receipt, new {
-                Schema = "Finesse.M195.Step8.v1",
+                Schema = "Finesse.Step8.v1",
                 Status = "PREBOOT_BOUND_NOT_POSTBOOT_VERIFIED",
                 Device = device.ExactHardwareId,
                 DeviceInstance = device.InstanceId,
@@ -72,7 +72,7 @@ internal static class WindowsStep8Native
         catch (Exception error)
         {
             await WriteReceiptAsync(receipt, new {
-                Schema = "Finesse.M195.Step8.v1",
+                Schema = "Finesse.Step8.v1",
                 Status = "FAILED_NO_POSTBOOT_SUCCESS_REVIEW_RECOVERY_IF_BOUND",
                 Device = device.ExactHardwareId,
                 DeviceInstance = device.InstanceId,
@@ -103,11 +103,11 @@ internal static class WindowsStep8Native
         // after an attempted bind/rollback. Never omit a real failure receipt
         // merely because the successful return object was never assigned.
         internal string? SignerEvidence => _signer?.EvidencePath ??
-            Existing("M195-Live-Signer-Proof.json");
+            Existing("Finesse-Live-Signer-Proof.json");
         internal string? StageEvidence => _stage?.EvidenceFile ??
-            Existing("M195-Native-StageOnly-Receipt.json");
+            Existing("Finesse-Native-StageOnly-Receipt.json");
         internal string? BindEvidence => _bind?.EvidencePath ??
-            Existing("M195-Native-Bind-Receipt.json");
+            Existing("Finesse-Native-Bind-Receipt.json");
         private string? Existing(string name)
         {
             string path = Path.Combine(_verified.EvidenceDirectory, name);
@@ -175,7 +175,7 @@ internal static class WindowsStep8Native
                 throw new InvalidOperationException("FINESSE_STEP8_AUDIT_BEFORE_BIND");
             string folder = _verified.EvidenceDirectory;
             string beforePath = Path.Combine(folder,
-                "M195-Step8-DualCatalog-Initial.json");
+                "Finesse-Step8-DualCatalog-Initial.json");
             WindowsDualCatalogAudit.Audit initial;
             try
             {
@@ -198,7 +198,7 @@ internal static class WindowsStep8Native
                 try
                 {
                     string freshFolder = Path.Combine(folder,
-                        "M195-Step8-OriginalCatalogRegistration");
+                        "Finesse-Step8-OriginalCatalogRegistration");
                     var registration =
                         await OriginalAmdCatalogRegistration.EnsureOriginalRegisteredAsync(
                             _device, bound.PublishedInf, _verified.PackageRoot,
@@ -255,9 +255,9 @@ internal static class WindowsStep8Native
             WindowsDualCatalogAudit.Audit? initial)
         {
             string evidence = Path.Combine(folder,
-                "M195-Step8-DualCatalog-Warning.json");
+                "Finesse-Step8-DualCatalog-Warning.json");
             await WriteReceiptAsync(evidence, new {
-                Schema = "Finesse.M195.Step8.AuditWarning.v1",
+                Schema = "Finesse.Step8.AuditWarning.v1",
                 Error = error.GetType().Name + ":" + error.Message,
                 OriginalEvidence = initial?.EvidenceFile,
                 SourceBytesAlteredKnown = false,

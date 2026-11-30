@@ -106,7 +106,7 @@ public static class WindowsDualCatalogAudit
         if (string.IsNullOrWhiteSpace(parent) || !Directory.Exists(parent))
             throw new DirectoryNotFoundException("M195 audit evidence parent missing.");
         string json = JsonSerializer.Serialize(new {
-            Schema = "Finesse.M195.ReadOnly14x4DualTrust.v1",
+            Schema = "Finesse.ReadOnly14x4DualTrust.v1",
             CreatedUtc = DateTimeOffset.UtcNow,
             PublishedInf = located.PublishedInf,
             ActiveGpuInstanceId = detected.Display.InstanceId,

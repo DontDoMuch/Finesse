@@ -42,10 +42,10 @@ internal static class PostbootEvidenceExporter
         {
             string name = Path.GetFileName(path);
             if (!IsDiagnosticFile(name) ||
-                !name.StartsWith("M195-", StringComparison.Ordinal))
+                !(name.StartsWith("Finesse-", StringComparison.Ordinal) || name.StartsWith("M195-", StringComparison.Ordinal)))
                 continue;
             included.Add((path, name));
-            firstFound |= name.StartsWith("M195-FirstPostboot-",
+            firstFound |= name.StartsWith("Finesse-FirstPostboot-",
                 StringComparison.Ordinal) &&
                 name.EndsWith(".json", StringComparison.OrdinalIgnoreCase);
         }
@@ -124,7 +124,7 @@ internal static class PostbootEvidenceExporter
         }
         included = selected;
         prebootIncluded = included.Count(x => x.Entry.StartsWith("Preboot/", StringComparison.Ordinal));
-        if (!included.Any(x => x.Entry.StartsWith("M195-FirstPostboot-", StringComparison.Ordinal) &&
+        if (!included.Any(x => IsFirstSnapshot(x.Entry) &&
             x.Entry.EndsWith(".json", StringComparison.OrdinalIgnoreCase) &&
             new FileInfo(x.Absolute).Length > 0))
             throw new InvalidDataException("FINESSE_EXPORT_FIRST_SNAPSHOT_UNAVAILABLE");
@@ -215,6 +215,7 @@ internal static class PostbootEvidenceExporter
         name.EndsWith(".txt", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsPrebootReceiptName(string name) =>
+        name.StartsWith("Finesse-", StringComparison.Ordinal) ||
         name.StartsWith("M195-", StringComparison.Ordinal) ||
         name.Equals("SHA256SUMS.txt", StringComparison.OrdinalIgnoreCase) ||
         name.Equals("SelectedOriginalAMD.txt", StringComparison.OrdinalIgnoreCase) ||
@@ -235,4 +236,8 @@ internal static class PostbootEvidenceExporter
             cursor = parent;
         }
     }
+    private static bool IsFirstSnapshot(string name) =>
+        name.StartsWith("Finesse-FirstPostboot-", StringComparison.Ordinal) ||
+        name.StartsWith("M195-FirstPostboot-", StringComparison.Ordinal);
+
 }

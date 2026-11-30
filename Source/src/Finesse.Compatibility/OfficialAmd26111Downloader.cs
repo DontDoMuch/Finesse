@@ -63,7 +63,7 @@ public static class OfficialAmd26111Downloader
 
         var contract = OfficialAmd26111SourceContract.VerifiedFrozenM194;
         string temp = Path.Combine(parent,
-            ".finesse-m195-amd-download-" + Guid.NewGuid().ToString("N"));
+            ".finesse-amd-download-" + Guid.NewGuid().ToString("N"));
         using var handler = new HttpClientHandler
         {
             AllowAutoRedirect = false,

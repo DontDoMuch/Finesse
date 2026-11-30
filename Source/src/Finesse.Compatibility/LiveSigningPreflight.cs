@@ -111,9 +111,9 @@ public static class LiveSigningPreflight
             throw new InvalidDataException("FINESSE_LIVE_SIGN_EXPECTED_FILES_MISSING");
 
         string[] ownedProofs = [
-            "M195-Live-Signer-Proof.json",
-            "M195-Live-Signer-Console.txt",
-            "M195-Live-Signer-Script.ps1"
+            "Finesse-Live-Signer-Proof.json",
+            "Finesse-Live-Signer-Console.txt",
+            "Finesse-Live-Signer-Script.ps1"
         ];
         if (ownedProofs.Any(name => File.Exists(Path.Combine(evidence, name))))
             throw new InvalidDataException("FINESSE_LIVE_SIGN_TRANSACTION_ALREADY_USED");

@@ -112,7 +112,7 @@ internal static class FinesseRuntimeCleanup
         // The extracted SDK/WDK members are reproducible from the pinned
         // packages. Leave the package directories alone, and never remove
         // the extracted tools if their corresponding packages failed retention.
-        string extracted = Path.Combine(root, "Tools", "m8-toolchain", "extracted-tools");
+        string extracted = Path.Combine(root, "Tools", "toolchain", "extracted-tools");
         try
         {
             if (Directory.Exists(extracted))

@@ -45,9 +45,9 @@ internal static class LiveCatalogSigner
             throw new InvalidDataException("FINESSE_SIGN_FILE_CHANGED_AFTER_PREFLIGHT");
         VerifyAllMembers(verified);
         string dir = verified.EvidenceDirectory;
-        string scriptPath = Path.Combine(dir, "M195-Live-Signer-Script.ps1");
-        string proofPath = Path.Combine(dir, "M195-Live-Signer-Proof.json");
-        string consolePath = Path.Combine(dir, "M195-Live-Signer-Console.txt");
+        string scriptPath = Path.Combine(dir, "Finesse-Live-Signer-Script.ps1");
+        string proofPath = Path.Combine(dir, "Finesse-Live-Signer-Proof.json");
+        string consolePath = Path.Combine(dir, "Finesse-Live-Signer-Console.txt");
         if (File.Exists(scriptPath) || File.Exists(proofPath) || File.Exists(consolePath))
             throw new InvalidDataException("FINESSE_SIGN_ALREADY_ATTEMPTED");
 
@@ -104,7 +104,7 @@ internal static class LiveCatalogSigner
             new UTF8Encoding(false), CancellationToken.None);
         if (proc.ExitCode != 0 || !File.Exists(proofPath))
             throw new InvalidDataException(
-                "FINESSE_SIGN_FAILED: consult M195-Live-Signer-Proof and Console evidence");
+                "FINESSE_SIGN_FAILED: consult Finesse-Live-Signer-Proof and Console evidence");
         using var doc = JsonDocument.Parse(
             await File.ReadAllTextAsync(proofPath, CancellationToken.None));
         var p = doc.RootElement;
@@ -178,7 +178,7 @@ function Decode([string]$inputText){
     [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($inputText))
 }
 $cat=Decode '@CAT@'; $inf=Decode '@INF@'; $tool=Decode '@TOOL@'; $work=Decode '@WORK@'
-$proof=Join-Path $work 'M195-Live-Signer-Proof.json'
+$proof=Join-Path $work 'Finesse-Live-Signer-Proof.json'
 $thumb=$null; $signExit=1; $paExit=1; $infExit=1
 $rootAdded=$false; $publisherAdded=$false
 $failure=$null; $phase='Start'
@@ -218,13 +218,13 @@ try {
         Add-Cert $public 'TrustedPublisher'; $publisherAdded=$true
     } finally {$public.Dispose()}
     $phase='Sign catalog'
-    $signExit=Invoke-SignTool @('sign','/v','/fd','SHA256','/sha1',$thumb,'/sm','/s','My',$cat) 'M195-SignTool-Sign.txt'
+    $signExit=Invoke-SignTool @('sign','/v','/fd','SHA256','/sha1',$thumb,'/sm','/s','My',$cat) 'Finesse-SignTool-Sign.txt'
     if($signExit -ne 0){throw 'SignTool sign failed'}
     $phase='Verify /pa'
-    $paExit=Invoke-SignTool @('verify','/pa','/v',$cat) 'M195-SignTool-VerifyPA.txt'
+    $paExit=Invoke-SignTool @('verify','/pa','/v',$cat) 'Finesse-SignTool-VerifyPA.txt'
     if($paExit -ne 0){throw 'SignTool /pa failed'}
     $phase='Verify INF membership'
-    $infExit=Invoke-SignTool @('verify','/pa','/v','/c',$cat,$inf) 'M195-SignTool-VerifyINF.txt'
+    $infExit=Invoke-SignTool @('verify','/pa','/v','/c',$cat,$inf) 'Finesse-SignTool-VerifyINF.txt'
     if($infExit -ne 0){throw 'SignTool INF membership failed'}
 } catch {$failure='Phase '+$phase+': '+$_.Exception.ToString()}
 finally {
@@ -238,7 +238,7 @@ finally {
     }
     $passed=$null -eq $failure -and $signExit -eq 0 -and $paExit -eq 0 -and $infExit -eq 0
     [ordered]@{
-        Schema='Finesse.M195.LiveSigning.v1'
+        Schema='Finesse.LiveSigning.v1'
         Status=if($passed){'PASS_INSTALLATION_SIGNER_RETAINED'}else{'FAIL_LIVE_SIGNING'}
         Thumbprint=$thumb
         Subject=$subject

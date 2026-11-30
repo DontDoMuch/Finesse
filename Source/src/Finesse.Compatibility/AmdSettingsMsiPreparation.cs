@@ -131,10 +131,10 @@ internal static class AmdSettingsMsiPreparation
 
             var identity = WindowsAmdSettingsMsiIdentity.ReadExactMsiProperties(msi);
             WindowsAmdSettingsMsiIdentity.RequirePinned26111(identity);
-            string evidence = Path.Combine(workspace, "M195-MSI-SourceVerification.json");
+            string evidence = Path.Combine(workspace, "Finesse-MSI-SourceVerification.json");
             await File.WriteAllTextAsync(evidence,
                 JsonSerializer.Serialize(new {
-                    Schema = "Finesse.M195.M140.MSIIdentity.v1",
+                    Schema = "Finesse.MSIIdentity.v1",
                     SourceAmdSha256 = actualAmd.Sha256,
                     SourceCccSha256 = AmdSettings26111.CccSha256,
                     OriginalSourceManifestSha256 = extracted.SourceManifestSha256,

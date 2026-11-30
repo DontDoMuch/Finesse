@@ -57,7 +57,7 @@ try
     // Nothing is written until EVERY profile, checksum and release gate passes.
     Directory.CreateDirectory(parent.FullName);
     string temp = Path.Combine(parent.FullName,
-        ".finesse-m195-" + Guid.NewGuid().ToString("N"));
+        ".finesse-" + Guid.NewGuid().ToString("N"));
     try
     {
         Directory.CreateDirectory(temp);

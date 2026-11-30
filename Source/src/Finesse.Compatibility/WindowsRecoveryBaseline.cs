@@ -53,7 +53,7 @@ public static class WindowsRecoveryBaseline
         // Export package into its own NEW directory; do not mutate existing
         // recovery checkpoints if Windows/PnPUtil fails halfway through.
         string temp = Path.Combine(parent,
-            ".finesse-m195-backup-" + Guid.NewGuid().ToString("N"));
+            ".finesse-backup-" + Guid.NewGuid().ToString("N"));
         try
         {
             Directory.CreateDirectory(temp);
@@ -130,10 +130,10 @@ public static class WindowsRecoveryBaseline
                 if (FileHash(file) != item.Value)
                     throw new InvalidDataException("FINESSE_RECOVERY_POSTEXPORT_SHA_MISMATCH");
             }
-            string evidence = Path.Combine(temp, "M195-RecoveryBaseline.json");
+            string evidence = Path.Combine(temp, "Finesse-RecoveryBaseline.json");
             await File.WriteAllTextAsync(evidence, JsonSerializer.Serialize(new
             {
-                Schema = "Finesse.M195.WindowsRecoveryExport.v1",
+                Schema = "Finesse.WindowsRecoveryExport.v1",
                 ExactHardwareId = target.Profile.HardwareId,
                 DeviceInstance = target.Display.InstanceId,
                 PublishedInf = inf,
@@ -150,7 +150,7 @@ public static class WindowsRecoveryBaseline
             return new VerifiedExport(inf, target.Display.Version,
                 Path.Combine(outputRoot, "ExportedDriver"),
                 Path.Combine(outputRoot, "SHA256SUMS.txt"),
-                Path.Combine(outputRoot, "M195-RecoveryBaseline.json"),
+                Path.Combine(outputRoot, "Finesse-RecoveryBaseline.json"),
                 manifest.Count);
         }
         finally

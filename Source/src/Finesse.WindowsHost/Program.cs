@@ -38,7 +38,7 @@ internal static class Program
                             PostbootTicketContract.CurrentBootUtc()))
                         return 21;
                     string transactionFolder = Path.GetDirectoryName(exe)!;
-                    if (File.Exists(Path.Combine(transactionFolder, "Reports", "M195-Postboot-Outcome.json")))
+                    if (File.Exists(Path.Combine(transactionFolder, "Reports", "Finesse-Postboot-Outcome.json")))
                     {
                         return 22;
                     }
@@ -140,7 +140,7 @@ internal static class Program
 
     internal static string ReadOriginal194Manifest()
     {
-        const string resource = "Finesse.M195.Original194Manifest";
+        const string resource = "Finesse.Original194Manifest";
         using Stream stream = typeof(Program).Assembly.GetManifestResourceStream(
             resource) ?? throw new InvalidDataException(
                 "The original 194-file AMD manifest is missing from this Finesse build.");

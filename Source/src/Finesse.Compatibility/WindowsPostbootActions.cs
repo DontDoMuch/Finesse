@@ -53,7 +53,7 @@ internal sealed class WindowsPostbootActions : LifecycleSequence.IPostbootAction
         using var transactionLock = new FileStream(
             Path.Combine(folder, "Finesse-Validation.lock"),
             FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-        if (File.Exists(Path.Combine(reports, "M195-Postboot-Outcome.json")))
+        if (File.Exists(Path.Combine(reports, "Finesse-Postboot-Outcome.json")) || File.Exists(Path.Combine(reports, "M195-Postboot-Outcome.json")))
         {
             // A previous run completed and persisted its outcome. If the
             // scheduler did not remove the one-shot task, a later logon may
@@ -66,9 +66,9 @@ internal sealed class WindowsPostbootActions : LifecycleSequence.IPostbootAction
                 try
                 {
                     await WindowsPostbootRegistration.WriteNewAsync(
-                        Path.Combine(reports, "M195-Postboot-ReplayCleanup-" +
+                        Path.Combine(reports, "Finesse-Postboot-ReplayCleanup-" +
                             Guid.NewGuid().ToString("N") + ".json"), new {
-                            Schema = "Finesse.M195.PostbootReplayCleanup.v1",
+                            Schema = "Finesse.PostbootReplayCleanup.v1",
                             TaskName = state.TaskName,
                             Warning = cleanupError.ToString(),
                             AnyDriverRecoveryAttempted = false
@@ -84,8 +84,8 @@ internal sealed class WindowsPostbootActions : LifecycleSequence.IPostbootAction
             throw new InvalidOperationException("FINESSE_POSTBOOT_REBOOT_NOT_OBSERVED");
         // An interrupted validation may already have called native recovery.
         // Preserve all evidence and do not automatically replay that mutation.
-        if (Directory.EnumerateFiles(reports, "M195-FirstPostboot-*.json").Any() ||
-            File.Exists(Path.Combine(reports, "M195-Postboot-Recovery.json")))
+        if (Directory.EnumerateFiles(reports, "Finesse-FirstPostboot-*.json").Any() || Directory.EnumerateFiles(reports, "M195-FirstPostboot-*.json").Any() || File.Exists(Path.Combine(reports, "M195-Postboot-Recovery.json")) ||
+            File.Exists(Path.Combine(reports, "Finesse-Postboot-Recovery.json")))
             throw new InvalidOperationException("FINESSE_POSTBOOT_INTERRUPTED_REVIEW_REQUIRED");
         var native = new WindowsPostbootActions(state, reports);
         LifecycleSequence.PostbootOutcome outcome;
@@ -94,8 +94,8 @@ internal sealed class WindowsPostbootActions : LifecycleSequence.IPostbootAction
             outcome = await LifecycleSequence.RunPostbootAsync(
                 state.Pending, native, token: token);
             await WindowsPostbootRegistration.WriteNewAsync(
-                Path.Combine(reports, "M195-Postboot-Outcome.json"), new {
-                    Schema = "Finesse.M195.PostbootOutcome.v1",
+                Path.Combine(reports, "Finesse-Postboot-Outcome.json"), new {
+                    Schema = "Finesse.PostbootOutcome.v1",
                     RecordedUtc = DateTimeOffset.UtcNow, Outcome = outcome,
                     FirstEvidenceFile = native._firstFile,
                     RecoveryAttempted = outcome.Recovery is not null,
@@ -107,9 +107,9 @@ internal sealed class WindowsPostbootActions : LifecycleSequence.IPostbootAction
             try
             {
                 await WindowsPostbootRegistration.WriteNewAsync(
-                    Path.Combine(reports, "M195-Postboot-Failure-" +
+                    Path.Combine(reports, "Finesse-Postboot-Failure-" +
                         Guid.NewGuid().ToString("N") + ".json"), new {
-                        Schema = "Finesse.M195.PostbootError.v1",
+                        Schema = "Finesse.PostbootError.v1",
                         RecordedUtc = DateTimeOffset.UtcNow,
                         Failure = error.ToString(),
                         FirstEvidenceFile = native._firstFile,
@@ -132,8 +132,8 @@ internal sealed class WindowsPostbootActions : LifecycleSequence.IPostbootAction
                     try
                     {
                         await WindowsPostbootRegistration.WriteNewAsync(
-                            Path.Combine(reports, "M195-Postboot-FailedCleanupWarning.json"), new {
-                                Schema = "Finesse.M195.PostbootFailedCleanupWarning.v1",
+                            Path.Combine(reports, "Finesse-Postboot-FailedCleanupWarning.json"), new {
+                                Schema = "Finesse.PostbootFailedCleanupWarning.v1",
                                 TaskName = state.TaskName,
                                 Failure = cleanupError.ToString()
                             }, CancellationToken.None);
@@ -163,8 +163,8 @@ internal sealed class WindowsPostbootActions : LifecycleSequence.IPostbootAction
         catch (Exception error)
         {
             await WindowsPostbootRegistration.WriteNewAsync(
-                Path.Combine(reports, "M195-Postboot-CleanupWarning.json"), new {
-                    Schema = "Finesse.M195.PostbootCleanupWarning.v1",
+                Path.Combine(reports, "Finesse-Postboot-CleanupWarning.json"), new {
+                    Schema = "Finesse.PostbootCleanupWarning.v1",
                     Warning = error.ToString(), TaskName = state.TaskName
                 }, CancellationToken.None);
         }
@@ -179,8 +179,8 @@ internal sealed class WindowsPostbootActions : LifecycleSequence.IPostbootAction
                     token: CancellationToken.None,
                     prebootSessionDirectory: state.SourceSessionWorkspace);
             await WindowsPostbootRegistration.WriteNewAsync(
-                Path.Combine(reports, "M195-ReportExport.json"), new {
-                    Schema = "Finesse.M195.PostbootReportExport.v1",
+                Path.Combine(reports, "Finesse-ReportExport.json"), new {
+                    Schema = "Finesse.PostbootReportExport.v1",
                     exported.ZipFile, exported.ZipSha256,
                     exported.FilesIncluded, exported.PrebootFilesIncluded,
                     exported.Sha256Sidecar
@@ -217,8 +217,8 @@ internal sealed class WindowsPostbootActions : LifecycleSequence.IPostbootAction
             try
             {
                 await WindowsPostbootRegistration.WriteNewAsync(
-                    Path.Combine(reports, "M195-ReportExportWarning.json"), new {
-                        Schema = "Finesse.M195.PostbootReportExportWarning.v1",
+                    Path.Combine(reports, "Finesse-ReportExportWarning.json"), new {
+                        Schema = "Finesse.PostbootReportExportWarning.v1",
                         Failure = reportError.GetType().Name + ": " + reportError.Message,
                         GpuVerificationNotChanged = true
                     }, CancellationToken.None);
@@ -257,12 +257,12 @@ internal sealed class WindowsPostbootActions : LifecycleSequence.IPostbootAction
             _observed?.Display.Version ?? "",
             checked((int)(_observed?.Display.ProblemCode ?? 0xFFFFFFFFu)),
             software, boot);
-        string evidence = Path.Combine(_reports, "M195-FirstPostboot-" +
+        string evidence = Path.Combine(_reports, "Finesse-FirstPostboot-" +
             Guid.NewGuid().ToString("N") + ".json");
         // The first snapshot is immutable. Do not rewrite the same file after
         // rollback; keep separate recovery and outcome receipts.
         await WindowsPostbootRegistration.WriteNewAsync(evidence, new {
-            Schema = "Finesse.M195.M191.FirstPostbootSnapshot.v1",
+            Schema = "Finesse.FirstPostbootSnapshot.v1",
             TimestampUtc = DateTimeOffset.UtcNow,
             TransactionId = pending.TransactionId,
             OriginalBootUtc = pending.RegisteredBootIdentity,
@@ -350,8 +350,8 @@ internal sealed class WindowsPostbootActions : LifecycleSequence.IPostbootAction
                 error.GetType().Name + ": " + error.Message;
         }
         await WindowsPostbootRegistration.WriteNewAsync(
-            Path.Combine(_reports, "M195-Postboot-Recovery.json"), new {
-                Schema = "Finesse.M195.PostbootRecovery.v1",
+            Path.Combine(_reports, "Finesse-Postboot-Recovery.json"), new {
+                Schema = "Finesse.PostbootRecovery.v1",
                 Status = status, FirstEvidenceFile = _firstFile,
                 FirstGpu = first, RecoveryNativeResult = nativeReceipt,
                 OriginalInf = pending.OriginalPublishedInf,

@@ -20,7 +20,7 @@ internal static class WindowsStoreAmdSettingsCleanup
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("AppX inspection requires Windows.");
         string evidence = Path.Combine(evidenceFolder,
-            "M195-Store-AmdSoftware-Cleanup.json");
+            "Finesse-Store-AmdSoftware-Cleanup.json");
         if (File.Exists(evidence))
             throw new IOException("FINESSE_APPX_CLEANUP_ALREADY_RECORDED");
         const string script = """
@@ -113,7 +113,7 @@ internal static class WindowsStoreAmdSettingsCleanup
         }
         await File.WriteAllTextAsync(evidence,
             JsonSerializer.Serialize(new {
-                Schema = "Finesse.M195.StoreAmdSoftwareCleanup.v1",
+                Schema = "Finesse.StoreAmdSoftwareCleanup.v1",
                 Status = status, ExitCode = exit, Removed = removed,
                 Verified = verified,
                 Stdout = stdout[..Math.Min(stdout.Length, 40_000)],

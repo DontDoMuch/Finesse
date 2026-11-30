@@ -54,9 +54,9 @@ internal static class OriginalAmdCatalogRegistration
         if (!Directory.Exists(parent))
             throw new DirectoryNotFoundException("Catalog registration evidence parent is missing.");
         Directory.CreateDirectory(folder);
-        string before = Path.Combine(folder, "M195-DualTrust-Before.json");
-        string after = Path.Combine(folder, "M195-DualTrust-After.json");
-        string receipt = Path.Combine(folder, "M195-OfficialCatalogRegistration.json");
+        string before = Path.Combine(folder, "Finesse-DualTrust-Before.json");
+        string after = Path.Combine(folder, "Finesse-DualTrust-After.json");
+        string receipt = Path.Combine(folder, "Finesse-OfficialCatalogRegistration.json");
 
         var previous = await WindowsDualCatalogAudit.CaptureAsync(
             expectedDevice, publishedInf, preparedCandidateRoot, originalAmdCatalog,
@@ -103,7 +103,7 @@ internal static class OriginalAmdCatalogRegistration
             signedLocalCatalogSha256, verifiedSignToolExe, after, token);
         var done = following.Assessment;
         string summary = JsonSerializer.Serialize(new {
-            Schema = "Finesse.M195.OfficialAmdCatalogRegistration.v1",
+            Schema = "Finesse.OfficialAmdCatalogRegistration.v1",
             CreatedUtc = DateTimeOffset.UtcNow,
             Action = action,
             RegistrationMutated = mutated,

@@ -61,7 +61,7 @@ internal static class WindowsAmdSettingsInstall
         if (!Directory.Exists(parent))
             throw new DirectoryNotFoundException(parent);
         Directory.CreateDirectory(root);
-        string evidence = Path.Combine(root, "M195-AMDSettings-Installation.json");
+        string evidence = Path.Combine(root, "Finesse-AMDSettings-Installation.json");
         var attempts = new List<Attempt>();
         string storeStatus = "STORE_NOT_RUN";
         string originalInf = WindowsBindIdentity.RequirePublishedOemInf(assigned.PublishedInf);
@@ -74,7 +74,7 @@ internal static class WindowsAmdSettingsInstall
         {
             string scratch = evidence + ".tmp";
             var data = new {
-                Schema = "Finesse.M195.AMDSettingsInstallation.v1",
+                Schema = "Finesse.AMDSettingsInstallation.v1",
                 LastUpdatedUtc = DateTimeOffset.UtcNow,
                 Status = status, Error = error, TargetDriver = assigned.TargetDriverVersion,
                 DeviceHardwareId = device.ExactHardwareId,
@@ -140,7 +140,7 @@ internal static class WindowsAmdSettingsInstall
                 // Native Windows Installer's /qn prevents UI and /norestart
                 // defers any requested reboot until AFTER software verification.
                 string log = Path.Combine(root,
-                    "M195-MSI-" + ordinal.ToString("D2") + "-" +
+                    "Finesse-MSI-" + ordinal.ToString("D2") + "-" +
                     Guid.NewGuid().ToString("N") + ".log");
                 if (File.Exists(log))
                     throw new IOException("FINESSE_MSI_LOG_ALREADY_PRESENT");

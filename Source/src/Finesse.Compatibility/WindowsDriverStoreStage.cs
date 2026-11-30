@@ -78,7 +78,7 @@ internal static class WindowsDriverStoreStage
             throw new InvalidDataException("FINESSE_STAGE_BIND_PREFLIGHT_MISMATCH");
 
         string evidence = Path.Combine(preflight.EvidenceDirectory,
-            "M195-Native-StageOnly-Receipt.json");
+            "Finesse-Native-StageOnly-Receipt.json");
         if (File.Exists(evidence))
             throw new IOException("FINESSE_STAGE_ALREADY_ATTEMPTED");
         var buffer = new StringBuilder(1024);
@@ -102,7 +102,7 @@ internal static class WindowsDriverStoreStage
                 cleanup = "review required: " + ex.GetType().Name + " " + ex.Message;
             }
             await File.WriteAllTextAsync(evidence, JsonSerializer.Serialize(new {
-                Schema = "Finesse.M195.NativeDriverStoreStage.v1",
+                Schema = "Finesse.NativeDriverStoreStage.v1",
                 Phase = "STAGE_API_FAILED",
                 WindowsError = win32,
                 SignerCleanup = cleanup,
@@ -127,7 +127,7 @@ internal static class WindowsDriverStoreStage
             throw new InvalidDataException(
                 "FINESSE_STAGE_PUBLISHED_INF_HASH_NOT_EQUAL_AFTER_SUCCESS");
         await File.WriteAllTextAsync(evidence, JsonSerializer.Serialize(new {
-            Schema = "Finesse.M195.NativeDriverStoreStage.v1",
+            Schema = "Finesse.NativeDriverStoreStage.v1",
             Phase = "STAGED_NOT_BOUND",
             PublishedInf = published,
             StagingWin32 = win32,

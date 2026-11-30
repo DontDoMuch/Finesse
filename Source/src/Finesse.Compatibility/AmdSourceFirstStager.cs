@@ -100,7 +100,7 @@ public static class AmdSourceFirstStager
         string catalogSha = ShaFile(originalCat);
 
         Directory.CreateDirectory(parent.FullName);
-        string temp = Path.Combine(parent.FullName, ".finesse-m195-" + Guid.NewGuid().ToString("N"));
+        string temp = Path.Combine(parent.FullName, ".finesse-" + Guid.NewGuid().ToString("N"));
         try
         {
             Directory.CreateDirectory(temp);
@@ -147,10 +147,10 @@ public static class AmdSourceFirstStager
             if (ShaFile(catalogCopy) != catalogSha)
                 throw new InvalidDataException("AMD_STAGE_PRESERVED_CATALOG_MISMATCH");
 
-            string evidenceName = "M195-UnsignedSourceHandoff.json";
+            string evidenceName = "Finesse-UnsignedSourceHandoff.json";
             var evidence = new
             {
-                Schema = "Finesse.M195.OriginalSourceToUnsignedCandidate.v1",
+                Schema = "Finesse.OriginalSourceToUnsignedCandidate.v1",
                 Status = "OFFLINE_UNSIGNED_NOT_INSTALLABLE",
                 Profile = candidate.Profile.Id,
                 OriginalInventorySha256 = original.CanonicalSha256,

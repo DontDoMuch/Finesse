@@ -101,8 +101,8 @@ public static class Amd26111UnsignedCatalogGenerator
         string evidenceDir = Path.GetDirectoryName(staged.EvidencePath) ??
             throw new InvalidDataException("FINESSE_INF2CAT_NO_EVIDENCE_FOLDER");
         Directory.CreateDirectory(evidenceDir);
-        string stdout = Path.Combine(evidenceDir, "M195-Inf2Cat-stdout.txt");
-        string stderr = Path.Combine(evidenceDir, "M195-Inf2Cat-stderr.txt");
+        string stdout = Path.Combine(evidenceDir, "Finesse-Inf2Cat-stdout.txt");
+        string stderr = Path.Combine(evidenceDir, "Finesse-Inf2Cat-stderr.txt");
         if (File.Exists(stdout) || File.Exists(stderr))
             throw new IOException("FINESSE_INF2CAT_LOGS_ALREADY_EXIST");
         string scratch = Path.Combine(evidenceDir, "CatalogWork-" + Guid.NewGuid().ToString("N"));

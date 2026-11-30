@@ -83,7 +83,7 @@ internal static class WindowsPostbootRegistration
         Directory.CreateDirectory(root);
         string stagedExe = Path.Combine(root, PostbootTicketContract.ExecutableName);
         string stateFile = Path.Combine(root, PostbootTicketContract.StateFileName);
-        string receiptFile = Path.Combine(evidenceFolder, "M195-Step11-Registration.json");
+        string receiptFile = Path.Combine(evidenceFolder, "Finesse-Step11-Registration.json");
         string status = "STAGING";
         string stdout = "", stderr = "";
         int? exit = null;
@@ -124,7 +124,7 @@ internal static class WindowsPostbootRegistration
             File.Move(confirmed, stateFile, overwrite: true);
             status = "REGISTERED_PENDING_SINGLE_RESTART";
             await WriteNewAsync(receiptFile, new {
-                Schema = "Finesse.M195.Step11Registration.v1",
+                Schema = "Finesse.Step11Registration.v1",
                 Status = status, Pending = pending, TaskName = task,
                 StagedExecutable = stagedExe, ExecutableSha256 = sha,
                 StateFile = stateFile, SourceSessionWorkspace = sessionWorkspace,
@@ -162,8 +162,8 @@ internal static class WindowsPostbootRegistration
             try
             {
                 await WriteNewAsync(Path.Combine(evidenceFolder,
-                    "M195-Step11-Registration-Failure.json"), new {
-                    Schema = "Finesse.M195.Step11RegistrationFailure.v1",
+                    "Finesse-Step11-Registration-Failure.json"), new {
+                    Schema = "Finesse.Step11RegistrationFailure.v1",
                     Status = status, Failure = error.ToString(),
                     TaskName = task, StateFile = stateFile,
                     RegistrationExitCode = exit,
@@ -192,11 +192,11 @@ internal static class WindowsPostbootRegistration
             throw new InvalidDataException("FINESSE_STEP11_REGISTERED_BINARY_NOT_VERIFIED");
         string ledger = Path.Combine(
             Path.GetDirectoryName(registered.ReceiptFile)!,
-            "M195-Step11-SingleRestartRequest.json");
+            "Finesse-Step11-SingleRestartRequest.json");
         // CreateNew means a second request in the same transaction is forbidden,
         // including when Windows' response to the first request was uncertain.
         await WriteNewAsync(ledger, new {
-            Schema = "Finesse.M195.OneRestartRequest.v1",
+            Schema = "Finesse.OneRestartRequest.v1",
             RegisteredTransaction = registered.Result.TransactionId,
             CreatedUtc = DateTimeOffset.UtcNow,
             TaskName = registered.TaskName, RestartCommand = "shutdown /r /t 10",
@@ -215,7 +215,7 @@ internal static class WindowsPostbootRegistration
             throw new IOException("FINESSE_STEP11_SHUTDOWN_REJECTED_" + process.ExitCode);
         string accepted = ledger + ".accepted";
         await WriteNewAsync(accepted, new {
-            Schema = "Finesse.M195.RestartAccepted.v1",
+            Schema = "Finesse.RestartAccepted.v1",
             RegisteredTransaction = registered.Result.TransactionId,
             AcceptedUtc = DateTimeOffset.UtcNow,
             ShutdownExitCode = process.ExitCode
