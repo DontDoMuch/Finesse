@@ -8,10 +8,13 @@ namespace Finesse.Compatibility;
 /// </summary>
 public static class M195PostbootTicketContract
 {
-    public const string ResumeArgument = "--m195-postboot";
-    public const string StateFileName = "M195-Postboot-State.json";
+    public const string ResumeArgument = "--postboot";
+    internal const string LegacyResumeArgument = "--m195-postboot";
+    public const string StateFileName = "Finesse-Postboot-State.json";
+    internal const string LegacyStateFileName = "M195-Postboot-State.json";
     public const string ExecutableName = "Finesse.exe";
-    public const string TaskPrefix = "Finesse-M195-Postboot-";
+    public const string TaskPrefix = "Finesse-26.11.1-Postboot-";
+    internal const string LegacyTaskPrefix = "Finesse-M195-Postboot-";
 
     public static void RequireValid(M195LifecycleSequence.PendingPostboot state)
     {
@@ -69,6 +72,13 @@ public static class M195PostbootTicketContract
             !string.Equals(id.ToString("N"), transactionId, StringComparison.Ordinal))
             throw new InvalidDataException("M195_POSTBOOT_TASK_TRANSACTION_INVALID");
         return TaskPrefix + transactionId;
+    }
+
+    internal static bool MatchesTaskName(string name, string transactionId, bool legacy)
+    {
+        string current = TaskName(transactionId); // validates canonical transaction ID
+        return string.Equals(name, legacy ? LegacyTaskPrefix + transactionId : current,
+            StringComparison.Ordinal);
     }
 
     public static string CurrentBootUtc()

@@ -238,6 +238,12 @@ internal static class M195WindowsPostbootRegistration
             throw new InvalidDataException("M195_STEP12_NOT_STAGED_EXECUTABLE");
         string statePath = Path.Combine(directory,
             M195PostbootTicketContract.StateFileName);
+        string legacyPath = Path.Combine(directory, M195PostbootTicketContract.LegacyStateFileName);
+        bool currentExists = File.Exists(statePath);
+        bool legacyExists = File.Exists(legacyPath);
+        if (currentExists == legacyExists)
+            throw new InvalidDataException("FINESSE_POSTBOOT_STATE_MISSING_OR_AMBIGUOUS");
+        if (legacyExists) statePath = legacyPath;
         RequireNoReparse(statePath);
         var state = JsonSerializer.Deserialize<DurableState>(
             await File.ReadAllTextAsync(statePath, token)) ??
@@ -246,7 +252,7 @@ internal static class M195WindowsPostbootRegistration
         string sid = WindowsIdentity.GetCurrent().User?.Value ??
             throw new InvalidDataException("M195_STEP12_NO_USER_SID");
         if (!state.TaskReadbackVerified ||
-            state.TaskName != M195PostbootTicketContract.TaskName(state.Pending.TransactionId) ||
+            !M195PostbootTicketContract.MatchesTaskName(state.TaskName, state.Pending.TransactionId, legacyExists) ||
             !state.StagedExecutablePath.Equals(exe, StringComparison.OrdinalIgnoreCase) ||
             !state.RegisteredPrincipalSid.Equals(sid, StringComparison.Ordinal) ||
             !M195PostbootTicketContract.IsSha(state.ExecutableSha256) ||

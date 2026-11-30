@@ -1511,6 +1511,16 @@ M195PostbootTicketContract.RequireValid(postbootTicketValid);
 Check(M195PostbootTicketContract.TaskName(postbootTicketValid.TransactionId) ==
         "Finesse-26.11.1-Postboot-79b8509e5b1d408ab5a36dd0ba833912",
     "Step11 ticket keeps exact transaction-id task name");
+Check(M195PostbootTicketContract.MatchesTaskName(
+        "Finesse-M195-Postboot-" + postbootTicketValid.TransactionId,
+        postbootTicketValid.TransactionId, true) &&
+      !M195PostbootTicketContract.MatchesTaskName(
+        "Finesse-M195-Postboot-" + postbootTicketValid.TransactionId,
+        postbootTicketValid.TransactionId, false) &&
+      !M195PostbootTicketContract.MatchesTaskName(
+        M195PostbootTicketContract.TaskName(postbootTicketValid.TransactionId),
+        postbootTicketValid.TransactionId, true),
+    "Legacy and current task names match only their corresponding state format");
 Check(M195PostbootTicketContract.IsNewBoot(
         postbootTicketValid.RegisteredBootIdentity,
         "2026-11-23T01:00:00.0000000+00:00") &&
@@ -1621,6 +1631,8 @@ Check(!typeof(M195WindowsFullLifecycleActions).IsPublic,
     "M195 full Windows installer adapter remains INTERNAL, not a public entrypoint");
 Check(M195PostbootDispatch.IsExactResumeCommand(
         [M195PostbootTicketContract.ResumeArgument]) &&
+      M195PostbootDispatch.IsExactResumeCommand(["--m195-postboot"]) &&
+      !M195PostbootDispatch.IsExactResumeCommand(["--POSTBOOT"]) &&
       !M195PostbootDispatch.IsExactResumeCommand([]) &&
       !M195PostbootDispatch.IsExactResumeCommand(
         [M195PostbootTicketContract.ResumeArgument, "--extra"]) &&

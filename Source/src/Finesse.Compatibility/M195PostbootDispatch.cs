@@ -10,8 +10,10 @@ internal static class M195PostbootDispatch
 {
     internal static bool IsExactResumeCommand(IReadOnlyList<string>? args) =>
         args is { Count: 1 } &&
-        string.Equals(args[0], M195PostbootTicketContract.ResumeArgument,
-            StringComparison.Ordinal);
+        (string.Equals(args[0], M195PostbootTicketContract.ResumeArgument,
+            StringComparison.Ordinal) ||
+         string.Equals(args[0], M195PostbootTicketContract.LegacyResumeArgument,
+            StringComparison.Ordinal));
 
     /// <returns>
     /// Null for normal GUI startup, otherwise a concrete postboot process exit
