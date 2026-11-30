@@ -264,18 +264,14 @@ internal sealed class InstallForm : Form
     {
         while (true)
         {
-            var choice = MessageBox.Show(this,
-                "Install AMD Software: Adrenalin Edition?\n\nRecommended for users who do not use third-party graphics management solutions such as RadeonTuner.\n\nYes: Install Adrenalin\nNo: Driver only\nCancel: Return to Finesse",
-                "Finesse — Installation options", MessageBoxButtons.YesNoCancel,
-                MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
-            if (choice == DialogResult.Yes) return true;
-            if (choice != DialogResult.No) return null;
-            var confirm = MessageBox.Show(this,
-                "Continue with driver-only installation?\n\nAMD Adrenalin, AMD DVR and associated graphics feature, overlay and hotkey configurations will not be applied. Existing software will not be deliberately removed.\n\nOK: Proceed — Driver only\nCancel: Go back",
-                "Finesse — Confirm driver-only installation",
-                MessageBoxButtons.OKCancel, MessageBoxIcon.Information,
-                MessageBoxDefaultButton.Button2);
-            if (confirm == DialogResult.OK) return false;
+            using var choice = new InstallationModeDialog(_device.Text, confirmDriverOnly: false);
+            DialogResult selected = choice.ShowDialog(this);
+            if (selected == DialogResult.Yes) return true;
+            if (selected != DialogResult.No) return null;
+            using var confirm = new InstallationModeDialog(_device.Text, confirmDriverOnly: true);
+            DialogResult confirmed = confirm.ShowDialog(this);
+            if (confirmed == DialogResult.Yes) return false;
+            if (confirmed != DialogResult.No) return null;
         }
     }
 
