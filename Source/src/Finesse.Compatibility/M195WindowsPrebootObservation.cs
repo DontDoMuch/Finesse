@@ -7,9 +7,9 @@ namespace Finesse.Compatibility;
 /// </summary>
 public static class M195WindowsPrebootObservation
 {
-    public static M195LifecycleSequence.PrebootObservation Classify(
-        M195LifecycleSequence.Device expectedDevice,
-        M195LifecycleSequence.BoundDriver expectedBound,
+    public static LifecycleSequence.PrebootObservation Classify(
+        LifecycleSequence.Device expectedDevice,
+        LifecycleSequence.BoundDriver expectedBound,
         M195WindowsGpuInventory.ExactGpu observed)
     {
         ArgumentNullException.ThrowIfNull(expectedDevice);
@@ -34,18 +34,18 @@ public static class M195WindowsPrebootObservation
                 StringComparison.Ordinal);
         uint code = observed.Display.ProblemCode;
         var classification = exactTarget && code == 0
-            ? M195LifecycleSequence.PrebootState.Code0AwaitingPostboot
+            ? LifecycleSequence.PrebootState.Code0AwaitingPostboot
             : exactTarget && code == 43
-                ? M195LifecycleSequence.PrebootState.Code43AwaitingPostboot
-                : M195LifecycleSequence.PrebootState.Reject;
-        return new M195LifecycleSequence.PrebootObservation(
+                ? LifecycleSequence.PrebootState.Code43AwaitingPostboot
+                : LifecycleSequence.PrebootState.Reject;
+        return new LifecycleSequence.PrebootObservation(
             observed.Display.InstanceId, actualInf, observed.Display.Version,
             checked((int)code), classification);
     }
 
-    public static async Task<M195LifecycleSequence.PrebootObservation> ObserveAsync(
-        M195LifecycleSequence.Device expectedDevice,
-        M195LifecycleSequence.BoundDriver expectedBound,
+    public static async Task<LifecycleSequence.PrebootObservation> ObserveAsync(
+        LifecycleSequence.Device expectedDevice,
+        LifecycleSequence.BoundDriver expectedBound,
         CancellationToken token = default)
     {
         var devices = await M195WindowsGpuInventory.EnumerateAsync(token);

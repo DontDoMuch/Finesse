@@ -153,7 +153,7 @@ internal static class Program
         return original;
     }
 
-    internal static async Task<M195WindowsFullLifecycleActions> CreateActionsAsync(
+    internal static async Task<WindowsFullLifecycleActions> CreateActionsAsync(
         string sessionRoot, IProgress<string>? toolProgress,
         IProgress<string>? identifiedDevice, CancellationToken token,
         IProgress<(long Copied, long Total)>? downloadProgress = null,
@@ -178,7 +178,7 @@ internal static class Program
         M195PinnedToolBootstrap.Tools tools =
             await M195PinnedToolBootstrap.EnsureAsync(
                 cacheRoot: Path.Combine(workspace, "Tools"), toolProgress, token);
-        var preparer = new M195WindowsPreparationActions.Settings(
+        var preparer = new WindowsPreparationActions.Settings(
             Path.Combine(workspace, "OriginalDriverBackup"),
             Path.Combine(workspace, "OfficialAmdDownload"),
             Path.Combine(workspace, "OriginalAmdExtraction"),
@@ -193,14 +193,14 @@ internal static class Program
             DownloadProgress: downloadProgress,
             UsePersistentAmdCache: true);
 
-        var settings = new M195WindowsFullLifecycleActions.Settings(
+        var settings = new WindowsFullLifecycleActions.Settings(
             preparer, tools.SignToolExe,
             tools.Portable7ZipReleaseExe,
             Path.Combine(workspace, "SoftwareExtraction"),
             Path.Combine(workspace, "SoftwareInstallEvidence"),
             Path.Combine(workspace, "PrebootRecoveryEvidence"),
             Path.Combine(workspace, "ScopedCleanupEvidence"), installAdrenalin);
-        return new M195WindowsFullLifecycleActions(settings);
+        return new WindowsFullLifecycleActions(settings);
     }
 
     internal static string NewSessionRoot() =>

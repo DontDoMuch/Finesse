@@ -2,19 +2,19 @@ namespace Finesse.Compatibility;
 
 /// <summary>
 /// Real 26.11.1 Step 10 integration point for the future full M195 lifecycle.
-/// INTERNAL and disconnected from M195WindowsPreparationActions / GUI until
+/// INTERNAL and disconnected from WindowsPreparationActions / GUI until
 /// Steps 11-12 implement verified postboot and rollback.
 /// </summary>
 internal static class M195WindowsStep10Native
 {
     internal sealed record Result(
-        M195LifecycleSequence.SoftwareResult Software,
+        LifecycleSequence.SoftwareResult Software,
         M195WindowsAmdSettingsInstall.Outcome Installed,
         M195AmdSettingsMsiPreparation.Prepared Source);
 
     internal static async Task<Result> ExecuteAsync(
-        M195LifecycleSequence.Device device,
-        M195LifecycleSequence.BoundDriver assigned,
+        LifecycleSequence.Device device,
+        LifecycleSequence.BoundDriver assigned,
         OfficialAmdInstallerVerifier.VerifiedSource officialAmd,
         Amd26111ArchiveExtraction.VerifiedExtraction originalExtraction,
         string verified7zr,
@@ -40,7 +40,7 @@ internal static class M195WindowsStep10Native
 
         var observation = await M195WindowsPrebootObservation.ObserveAsync(
             device, assigned, token);
-        if (observation.Classification == M195LifecycleSequence.PrebootState.Reject)
+        if (observation.Classification == LifecycleSequence.PrebootState.Reject)
             throw new InvalidDataException("M195_STEP10_PREBOOT_EXACT_GPU_NOT_ASSIGNED");
 
         M195AmdSettingsMsiPreparation.Prepared prepared =
@@ -55,7 +55,7 @@ internal static class M195WindowsStep10Native
                 freshEvidenceDirectory, token);
         // MSI result 3010 is a deferred reboot request only; never reboot
         // directly here. The future Step 11 owns one planned Windows restart.
-        return new Result(new M195LifecycleSequence.SoftwareResult(
+        return new Result(new LifecycleSequence.SoftwareResult(
             outcome.InstalledAndVerified, outcome.Status, outcome.ExitCode ?? 0),
             outcome, prepared);
     }

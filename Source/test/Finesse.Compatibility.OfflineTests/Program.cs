@@ -1,6 +1,6 @@
 using System.Buffers.Binary;
 using Finesse.Compatibility;
-using L = Finesse.Compatibility.M195LifecycleSequence;
+using L = Finesse.Compatibility.LifecycleSequence;
 
 // Invoked ONLY from the dedicated Windows toolchain smoke workflow, never
 // the default 374 source-only tests. No driver, certificate, GPU, MSI or
@@ -779,8 +779,8 @@ if (OperatingSystem.IsWindows())
 
 // Real M195 Windows preparation adapter MUST NOT silently implement the
 // missing native signing/binding/MSI/reboot stage. No OS mutation in this test.
-var realPrepOnly = new M195WindowsPreparationActions(
-    new M195WindowsPreparationActions.Settings(
+var realPrepOnly = new WindowsPreparationActions(
+    new WindowsPreparationActions.Settings(
         "UNCREATED_RECOVERY_FOLDER", "UNCREATED_AMD_DOWNLOAD",
         "UNCREATED_SOURCE_EXTRACTION", "UNCREATED_UNSIGNED_STAGE",
         "UNAVAILABLE_PINNED_7ZR.EXE", "UNAVAILABLE_PINNED_INF2CAT.EXE",
@@ -1627,7 +1627,7 @@ Check(incompleteOutcome.Status == L.PostbootState.TargetFailedRecoveryUnverified
 
 // M195 internal full-lifecycle glue, strict dispatch and actual evidence ZIP.
 // No native GPU, MSI, trust, task, or reboot operations are attempted.
-Check(!typeof(M195WindowsFullLifecycleActions).IsPublic,
+Check(!typeof(WindowsFullLifecycleActions).IsPublic,
     "M195 full Windows installer adapter remains INTERNAL, not a public entrypoint");
 Check(PostbootDispatch.IsExactResumeCommand(
         [PostbootTicketContract.ResumeArgument]) &&
@@ -1651,14 +1651,14 @@ Reject(() => PostbootTicketContract.RequireFinesseHostPath("dotnet.exe"),
 Reject(() => PostbootTicketContract.RequireFinesseHostPath("other.exe"),
     "one-shot boot task refuses foreign executable name");
 
-var m195FullPrepSettings = new M195WindowsPreparationActions.Settings(
+var m195FullPrepSettings = new WindowsPreparationActions.Settings(
     "UNCREATED_M195_FULL_RECOVERY", "UNCREATED_M195_FULL_AMD",
     "UNCREATED_M195_FULL_EXTRACTION", "UNCREATED_M195_FULL_CANDIDATE",
     "PINNED_7ZR_FOR_FUTURE_TEST.EXE", "PINNED_INF2CAT_FOR_FUTURE_TEST.EXE",
     publishedInventoryText, "HKR,,OfflineDummyPolicy,0x00010001,0",
     FreshPostbootEvidenceRoot: "UNCREATED_M195_FULL_POSTBOOT");
-var m195Full = new M195WindowsFullLifecycleActions(
-    new M195WindowsFullLifecycleActions.Settings(
+var m195Full = new WindowsFullLifecycleActions(
+    new WindowsFullLifecycleActions.Settings(
         m195FullPrepSettings, "PINNED_SIGNTOOL.EXE",
         "PINNED_7Z_RELEASE.EXE", "UNCREATED_M195_FULL_SOFTWARE",
         "UNCREATED_M195_FULL_MSI_LOGS", "UNCREATED_M195_FULL_ROLLBACK",

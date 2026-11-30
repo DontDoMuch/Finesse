@@ -38,7 +38,7 @@ internal sealed class InstallForm : Form
     private readonly System.Diagnostics.Stopwatch _downloadClock = new();
     private long _lastDownloadUpdate;
     private string? _sessionRoot;
-    private M195LifecycleSequence.Step? _activeStep;
+    private LifecycleSequence.Step? _activeStep;
 
     internal int ResultCode { get; private set; }
 
@@ -198,7 +198,7 @@ internal sealed class InstallForm : Form
         right.Controls.Add(_progress, 0, 5);
     }
 
-    private void UpdateStep(M195LifecycleSequence.Step step, string message)
+    private void UpdateStep(LifecycleSequence.Step step, string message)
     {
         if (IsDisposed) return;
         if (InvokeRequired)
@@ -208,7 +208,7 @@ internal sealed class InstallForm : Form
         }
         int selected = (int)step - 1;
         _activeStep = step;
-        if (step == M195LifecycleSequence.Step.AcquireAmdDriver) { _downloadClock.Restart(); _lastDownloadUpdate = -1000; }
+        if (step == LifecycleSequence.Step.AcquireAmdDriver) { _downloadClock.Restart(); _lastDownloadUpdate = -1000; }
         for (int i = 0; i < _rowLabels.Length; i++)
         {
             _rowLabels[i].Text = (i < selected ? "✓  " :
@@ -226,7 +226,7 @@ internal sealed class InstallForm : Form
 
     private void UpdateDownload((long Copied, long Total) p)
     {
-        if (IsDisposed || _activeStep != M195LifecycleSequence.Step.AcquireAmdDriver || p.Total <= 0) return;
+        if (IsDisposed || _activeStep != LifecycleSequence.Step.AcquireAmdDriver || p.Total <= 0) return;
         long ms = _downloadClock.ElapsedMilliseconds;
         if (p.Copied < p.Total && ms - _lastDownloadUpdate < 250) return;
         _lastDownloadUpdate = ms;
@@ -300,13 +300,13 @@ internal sealed class InstallForm : Form
             var downloadProgress = new Progress<(long Copied, long Total)>(UpdateDownload);
             // Native Windows driver operations, MSI and task registration run
             // off the UI thread, using one already-elevated process.
-            M195LifecycleSequence.PendingPostboot pending =
+            LifecycleSequence.PendingPostboot pending =
                 await Task.Run(async () => {
-                    M195WindowsFullLifecycleActions actions =
+                    WindowsFullLifecycleActions actions =
                         await Program.CreateActionsAsync(
                             _sessionRoot, toolsProgress, deviceProgress,
                             CancellationToken.None, downloadProgress, _installAdrenalin);
-                    return await M195LifecycleSequence.RunPrebootAsync(
+                    return await LifecycleSequence.RunPrebootAsync(
                         actions, UpdateStep, CancellationToken.None);
                 });
             ResultCode = 0;
@@ -329,7 +329,7 @@ internal sealed class InstallForm : Form
             _headline.Text = "Installation could not finish";
             _headline.ForeColor = Warn;
             _action.Text = "Installation stopped";
-            string stepName = _activeStep is M195LifecycleSequence.Step stage
+            string stepName = _activeStep is LifecycleSequence.Step stage
                 ? _stepTitles[(int)stage - 1] : "Checking prerequisites";
             string summary = ex.GetBaseException().Message;
             string? sessionFolder = _sessionRoot;

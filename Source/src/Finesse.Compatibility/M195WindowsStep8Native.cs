@@ -8,15 +8,15 @@ namespace Finesse.Compatibility;
 /// Internal M195 native implementation of M179/M191 Step 8. It consumes the
 /// actual source/Inf2Cat receipts and uses one retained signer, SetupAPI staging,
 /// NewDev binding, and the original/local 14x4 catalog evidence. It is NOT
-/// connected to the production GUI or M195WindowsPreparationActions: Steps
+/// connected to the production GUI or WindowsPreparationActions: Steps
 /// 10-12 (AMD Software then single reboot then postboot recovery) are unfinished.
 /// </summary>
 internal static class M195WindowsStep8Native
 {
     internal static async Task<M195Step8Sequence.Outcome> ExecuteAsync(
-        M195LifecycleSequence.Device device,
-        M195LifecycleSequence.AssignedDriver original,
-        M195LifecycleSequence.Baseline baseline,
+        LifecycleSequence.Device device,
+        LifecycleSequence.AssignedDriver original,
+        LifecycleSequence.Baseline baseline,
         Amd26111TwoPhasePreparation.PreparationReceipt prepared,
         Amd26111UnsignedCatalogGenerator.Result generated,
         string original194ManifestText,
@@ -92,9 +92,9 @@ internal static class M195WindowsStep8Native
     private sealed class WindowsPhases : M195Step8Sequence.IActions
     {
         private readonly M195LiveSigningPreflight.Verified _verified;
-        private readonly M195LifecycleSequence.Device _device;
-        private readonly M195LifecycleSequence.AssignedDriver _original;
-        private readonly M195LifecycleSequence.Baseline _baseline;
+        private readonly LifecycleSequence.Device _device;
+        private readonly LifecycleSequence.AssignedDriver _original;
+        private readonly LifecycleSequence.Baseline _baseline;
         private M195LiveCatalogSigner.Signed? _signer;
         private M195WindowsDriverStoreStage.StageReceipt? _stage;
         private M195WindowsNativeBind.BindReceipt? _bind;
@@ -117,9 +117,9 @@ internal static class M195WindowsStep8Native
 
         internal WindowsPhases(
             M195LiveSigningPreflight.Verified verified,
-            M195LifecycleSequence.Device device,
-            M195LifecycleSequence.AssignedDriver original,
-            M195LifecycleSequence.Baseline baseline)
+            LifecycleSequence.Device device,
+            LifecycleSequence.AssignedDriver original,
+            LifecycleSequence.Baseline baseline)
         {
             _verified = verified;
             _device = device;

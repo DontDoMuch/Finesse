@@ -13,21 +13,21 @@ namespace Finesse.Compatibility;
 internal static class WindowsPostbootRegistration
 {
     internal sealed record DurableState(
-        M195LifecycleSequence.PendingPostboot Pending,
+        LifecycleSequence.PendingPostboot Pending,
         string ExecutableSha256, string StagedExecutablePath,
         string TaskName, string RegisteredPrincipalSid,
         string RegisteredAtUtc, bool TaskReadbackVerified,
         string? SourceSessionWorkspace = null);
 
     internal sealed record Registration(
-        M195LifecycleSequence.RegisteredPostboot Result,
+        LifecycleSequence.RegisteredPostboot Result,
         string TaskName, string StagedExecutable, string StateFile,
         string ReceiptFile, string ExecutableSha256);
 
     internal static async Task<Registration> RegisterAsync(
-        M195LifecycleSequence.PendingPostboot pending,
-        M195LifecycleSequence.AssignedDriver original,
-        M195LifecycleSequence.Baseline baseline,
+        LifecycleSequence.PendingPostboot pending,
+        LifecycleSequence.AssignedDriver original,
+        LifecycleSequence.Baseline baseline,
         string evidenceRoot, CancellationToken token)
     {
         if (!OperatingSystem.IsWindows())

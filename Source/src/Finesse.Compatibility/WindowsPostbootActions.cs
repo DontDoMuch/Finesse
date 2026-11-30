@@ -10,12 +10,12 @@ namespace Finesse.Compatibility;
 /// not called by any GUI or startup route until the completed EXE has a
 /// verified --m195-postboot dispatch. No automatic reboot here.
 /// </summary>
-internal sealed class WindowsPostbootActions : M195LifecycleSequence.IPostbootActions
+internal sealed class WindowsPostbootActions : LifecycleSequence.IPostbootActions
 {
     private readonly WindowsPostbootRegistration.DurableState _state;
     private readonly string _reports;
     private string? _firstFile;
-    private M195LifecycleSequence.PostbootObservation? _first;
+    private LifecycleSequence.PostbootObservation? _first;
     private M195WindowsGpuInventory.ExactGpu? _observed;
     private string? _inventoryError;
 
@@ -31,7 +31,7 @@ internal sealed class WindowsPostbootActions : M195LifecycleSequence.IPostbootAc
         _reports = Path.GetFullPath(reports);
     }
 
-    internal static async Task<M195LifecycleSequence.PostbootOutcome> ResumeAsync(
+    internal static async Task<LifecycleSequence.PostbootOutcome> ResumeAsync(
         string executingFinesseExe, CancellationToken token = default)
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
@@ -88,10 +88,10 @@ internal sealed class WindowsPostbootActions : M195LifecycleSequence.IPostbootAc
             File.Exists(Path.Combine(reports, "M195-Postboot-Recovery.json")))
             throw new InvalidOperationException("FINESSE_POSTBOOT_INTERRUPTED_REVIEW_REQUIRED");
         var native = new WindowsPostbootActions(state, reports);
-        M195LifecycleSequence.PostbootOutcome outcome;
+        LifecycleSequence.PostbootOutcome outcome;
         try
         {
-            outcome = await M195LifecycleSequence.RunPostbootAsync(
+            outcome = await LifecycleSequence.RunPostbootAsync(
                 state.Pending, native, token: token);
             await WindowsPostbootRegistration.WriteNewAsync(
                 Path.Combine(reports, "M195-Postboot-Outcome.json"), new {
@@ -228,9 +228,9 @@ internal sealed class WindowsPostbootActions : M195LifecycleSequence.IPostbootAc
         return outcome;
     }
 
-    public async Task<M195LifecycleSequence.PostbootObservation>
+    public async Task<LifecycleSequence.PostbootObservation>
         CaptureFirstObservationAsync(
-            M195LifecycleSequence.PendingPostboot pending, CancellationToken token)
+            LifecycleSequence.PendingPostboot pending, CancellationToken token)
     {
         if (pending != _state.Pending || _first is not null)
             throw new InvalidDataException("M195_STEP12_FIRST_CAPTURE_WRONG_TRANSACTION");
@@ -251,7 +251,7 @@ internal sealed class WindowsPostbootActions : M195LifecycleSequence.IPostbootAc
                 Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
                 M195AmdSettings26111.NativeFrontendRelative.Replace('/',
                     Path.DirectorySeparatorChar)));
-        var first = new M195LifecycleSequence.PostbootObservation(
+        var first = new LifecycleSequence.PostbootObservation(
             _observed?.Display.InstanceId ?? "",
             _observed?.Display.PublishedInf ?? "",
             _observed?.Display.Version ?? "",
@@ -288,9 +288,9 @@ internal sealed class WindowsPostbootActions : M195LifecycleSequence.IPostbootAc
         return first;
     }
 
-    public async Task<M195LifecycleSequence.RecoveryResult> RecoverBaselineAsync(
-        M195LifecycleSequence.PendingPostboot pending,
-        M195LifecycleSequence.PostbootObservation first, CancellationToken token)
+    public async Task<LifecycleSequence.RecoveryResult> RecoverBaselineAsync(
+        LifecycleSequence.PendingPostboot pending,
+        LifecycleSequence.PostbootObservation first, CancellationToken token)
     {
         if (pending != _state.Pending || _first is null || first != _first ||
             _firstFile is null || !File.Exists(_firstFile) ||

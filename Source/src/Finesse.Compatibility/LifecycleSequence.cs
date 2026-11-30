@@ -6,7 +6,7 @@ namespace Finesse.Compatibility;
 /// operations itself: only concrete Windows implementations of the interface
 /// may perform signing, staging, binding or reboot.
 /// </summary>
-public static class M195LifecycleSequence
+public static class LifecycleSequence
 {
     public enum Step
     {

@@ -9,7 +9,7 @@ namespace Finesse.Compatibility;
 
 /// <summary>
 /// Internal M179/M180 native GPU bind and recovery port. NOT connected to the GUI
-/// or to M195WindowsPreparationActions. Caller must own the verified signed
+/// or to WindowsPreparationActions. Caller must own the verified signed
 /// stage and explicitly complete original-catalog registration, dual-trust
 /// evidence, AMD Software, reboot and postboot separately.
 /// </summary>
@@ -34,8 +34,8 @@ public static class M195WindowsNativeBind
     /// Pure, cross-platform bind identity contract. No PnP mutation.
     /// </summary>
     public static BindPlan RequirePlan(
-        M195LifecycleSequence.Device device,
-        M195LifecycleSequence.AssignedDriver original,
+        LifecycleSequence.Device device,
+        LifecycleSequence.AssignedDriver original,
         M195WindowsGpuInventory.ExactGpu observed,
         string stagedPublishedInf, string stagedHardwareId,
         string stagedInstanceId, string candidateInfText)
@@ -81,9 +81,9 @@ public static class M195WindowsNativeBind
         M195LiveSigningPreflight.Verified preflight,
         M195LiveCatalogSigner.Signed signed,
         M195WindowsDriverStoreStage.StageReceipt stage,
-        M195LifecycleSequence.Device device,
-        M195LifecycleSequence.AssignedDriver original,
-        M195LifecycleSequence.Baseline baseline,
+        LifecycleSequence.Device device,
+        LifecycleSequence.AssignedDriver original,
+        LifecycleSequence.Baseline baseline,
         CancellationToken token = default)
     {
         if (!OperatingSystem.IsWindows())
@@ -225,8 +225,8 @@ public static class M195WindowsNativeBind
             StringComparison.Ordinal);
 
     private static string? VerifyRecoveryExport(
-        M195LifecycleSequence.AssignedDriver original,
-        M195LifecycleSequence.Baseline baseline)
+        LifecycleSequence.AssignedDriver original,
+        LifecycleSequence.Baseline baseline)
     {
         if (!baseline.Verified)
         {
@@ -285,8 +285,8 @@ public static class M195WindowsNativeBind
     }
 
     internal static async Task<RecoveryEvidence> RestoreAfterStep8FailureAsync(
-        BindReceipt bound, M195LifecycleSequence.AssignedDriver original,
-        M195LifecycleSequence.Baseline baseline)
+        BindReceipt bound, LifecycleSequence.AssignedDriver original,
+        LifecycleSequence.Baseline baseline)
     {
         ArgumentNullException.ThrowIfNull(bound);
         ArgumentNullException.ThrowIfNull(original);
@@ -307,10 +307,10 @@ public static class M195WindowsNativeBind
     /// is observed and Windows reports no pending restart.
     /// </summary>
     internal static async Task<RecoveryEvidence> RestoreAfterPrebootFailureAsync(
-        M195LifecycleSequence.Device device,
-        M195LifecycleSequence.BoundDriver bound,
-        M195LifecycleSequence.AssignedDriver original,
-        M195LifecycleSequence.Baseline baseline,
+        LifecycleSequence.Device device,
+        LifecycleSequence.BoundDriver bound,
+        LifecycleSequence.AssignedDriver original,
+        LifecycleSequence.Baseline baseline,
         CancellationToken token = default)
     {
         if (!OperatingSystem.IsWindows())
@@ -368,7 +368,7 @@ public static class M195WindowsNativeBind
     /// observation; it never requests an additional Windows reboot.
     /// </summary>
     internal static Task<RecoveryEvidence> RestoreAfterPostbootFailureAsync(
-        M195LifecycleSequence.PendingPostboot pending,
+        LifecycleSequence.PendingPostboot pending,
         string observedHardwareId,
         M195WindowsGpuInventory.ExactGpu observed)
     {
@@ -383,11 +383,11 @@ public static class M195WindowsNativeBind
             !observed.Display.HardwareIds.Any(h =>
                 h.Equals(observedHardwareId, StringComparison.OrdinalIgnoreCase)))
             throw new InvalidDataException("M195_POSTBOOT_RECOVERY_HARDWARE_ID_DRIFT");
-        var original = new M195LifecycleSequence.AssignedDriver(
+        var original = new LifecycleSequence.AssignedDriver(
             pending.OriginalPublishedInf, pending.OriginalDriverVersion,
             0, pending.VerifiedBackupDirectory is not null,
             "Original driver from verified preboot transaction");
-        var baseline = new M195LifecycleSequence.Baseline(
+        var baseline = new LifecycleSequence.Baseline(
             pending.VerifiedBackupDirectory,
             pending.VerifiedBackupDirectory is not null,
             pending.VerifiedBackupDirectory is null ? null :

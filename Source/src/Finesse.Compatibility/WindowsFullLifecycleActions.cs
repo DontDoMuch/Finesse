@@ -10,11 +10,11 @@ namespace Finesse.Compatibility;
 /// No public entrypoint, SDK end-user dependency or live hardware test is
 /// implied by successful offline compilation.
 /// </summary>
-internal sealed class M195WindowsFullLifecycleActions :
-    M195LifecycleSequence.IWindowsInstallationActions
+internal sealed class WindowsFullLifecycleActions :
+    LifecycleSequence.IWindowsInstallationActions
 {
     internal sealed record Settings(
-        M195WindowsPreparationActions.Settings Preparation,
+        WindowsPreparationActions.Settings Preparation,
         string VerifiedSignToolExe,
         string VerifiedPortable7ZipReleaseExe,
         string FreshSoftwareWorkspace,
@@ -26,21 +26,21 @@ internal sealed class M195WindowsFullLifecycleActions :
     public bool InstallAdrenalin => _settings.InstallAdrenalin;
 
     private readonly Settings _settings;
-    private readonly M195WindowsPreparationActions _preparation;
-    private M195LifecycleSequence.Device? _device;
-    private M195LifecycleSequence.AssignedDriver? _original;
-    private M195LifecycleSequence.Baseline? _baseline;
+    private readonly WindowsPreparationActions _preparation;
+    private LifecycleSequence.Device? _device;
+    private LifecycleSequence.AssignedDriver? _original;
+    private LifecycleSequence.Baseline? _baseline;
     private OfficialAmdInstallerVerifier.VerifiedSource? _amd;
     private Amd26111ArchiveExtraction.VerifiedExtraction? _extraction;
     private Amd26111TwoPhasePreparation.PreparationReceipt? _candidate;
     private Amd26111UnsignedCatalogGenerator.Result? _unsignedResult;
-    private M195LifecycleSequence.GeneratedCatalog? _unsigned;
-    private M195LifecycleSequence.BoundDriver? _bound;
+    private LifecycleSequence.GeneratedCatalog? _unsigned;
+    private LifecycleSequence.BoundDriver? _bound;
     private M195WindowsStep10Native.Result? _software;
     private bool _prebootObserved;
     private M195WindowsScopedCleanup.Result? _scopedCleanup;
 
-    internal M195WindowsFullLifecycleActions(Settings settings)
+    internal WindowsFullLifecycleActions(Settings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(settings.Preparation);
@@ -54,10 +54,10 @@ internal sealed class M195WindowsFullLifecycleActions :
         if (string.IsNullOrWhiteSpace(settings.Preparation.FreshPostbootEvidenceRoot))
             throw new InvalidDataException("M195_FULL_ADAPTER_POSTBOOT_EVIDENCE_ROOT_REQUIRED");
         _settings = settings;
-        _preparation = new M195WindowsPreparationActions(settings.Preparation);
+        _preparation = new WindowsPreparationActions(settings.Preparation);
     }
 
-    public async Task<M195LifecycleSequence.Device> IdentifyExactDeviceAsync(
+    public async Task<LifecycleSequence.Device> IdentifyExactDeviceAsync(
         CancellationToken token)
     {
         RequireNotStarted();
@@ -65,8 +65,8 @@ internal sealed class M195WindowsFullLifecycleActions :
         return _device;
     }
 
-    public async Task<M195LifecycleSequence.AssignedDriver> InspectAssignedDriverAsync(
-        M195LifecycleSequence.Device device, CancellationToken token)
+    public async Task<LifecycleSequence.AssignedDriver> InspectAssignedDriverAsync(
+        LifecycleSequence.Device device, CancellationToken token)
     {
         RequireSame(_device, device, "GPU_IDENTITY");
         if (_original is not null)
@@ -75,9 +75,9 @@ internal sealed class M195WindowsFullLifecycleActions :
         return _original;
     }
 
-    public async Task<M195LifecycleSequence.Baseline> ExportBaselineAsync(
-        M195LifecycleSequence.Device device,
-        M195LifecycleSequence.AssignedDriver assigned, CancellationToken token)
+    public async Task<LifecycleSequence.Baseline> ExportBaselineAsync(
+        LifecycleSequence.Device device,
+        LifecycleSequence.AssignedDriver assigned, CancellationToken token)
     {
         RequireSame(_device, device, "EXPORT_DEVICE");
         RequireSame(_original, assigned, "ORIGINAL_RECEIPT");
@@ -142,7 +142,7 @@ internal sealed class M195WindowsFullLifecycleActions :
 
     public async Task<Amd26111TwoPhasePreparation.PreparationReceipt>
         BuildUnsignedCandidateAsync(
-            M195LifecycleSequence.Device device,
+            LifecycleSequence.Device device,
             OfficialAmdInstallerVerifier.VerifiedSource source,
             Amd26111ArchiveExtraction.VerifiedExtraction extracted,
             CancellationToken token)
@@ -157,7 +157,7 @@ internal sealed class M195WindowsFullLifecycleActions :
         return _candidate;
     }
 
-    public async Task<M195LifecycleSequence.GeneratedCatalog>
+    public async Task<LifecycleSequence.GeneratedCatalog>
         GenerateUnsignedCatalogAsync(
             Amd26111TwoPhasePreparation.PreparationReceipt prepared,
             CancellationToken token)
@@ -172,19 +172,19 @@ internal sealed class M195WindowsFullLifecycleActions :
             prepared.UnsignedStage, prepared.Candidate,
             _settings.Preparation.Original194ManifestText,
             _settings.Preparation.PinnedInf2CatExePath, token);
-        _unsigned = new M195LifecycleSequence.GeneratedCatalog(
+        _unsigned = new LifecycleSequence.GeneratedCatalog(
             _unsignedResult.UnsignedCatalogPath, _unsignedResult.Sha256,
             _unsignedResult.VerifiedDriverFiles,
             _unsignedResult.CatalogContainsSigners);
         return _unsigned;
     }
 
-    public async Task<M195LifecycleSequence.BoundDriver>
+    public async Task<LifecycleSequence.BoundDriver>
         SignOnceStageBindAndVerifyDualTrustAsync(
-            M195LifecycleSequence.Device device,
+            LifecycleSequence.Device device,
             Amd26111TwoPhasePreparation.PreparationReceipt prepared,
-            M195LifecycleSequence.GeneratedCatalog generated,
-            M195LifecycleSequence.Baseline baseline, CancellationToken token)
+            LifecycleSequence.GeneratedCatalog generated,
+            LifecycleSequence.Baseline baseline, CancellationToken token)
     {
         RequireSame(_device, device, "BIND_DEVICE");
         RequireSame(_candidate, prepared, "BIND_CANDIDATE");
@@ -200,21 +200,21 @@ internal sealed class M195WindowsFullLifecycleActions :
         return native.Bound;
     }
 
-    public async Task<M195LifecycleSequence.PrebootObservation> ObservePrebootAsync(
-        M195LifecycleSequence.Device device,
-        M195LifecycleSequence.BoundDriver bound, CancellationToken token)
+    public async Task<LifecycleSequence.PrebootObservation> ObservePrebootAsync(
+        LifecycleSequence.Device device,
+        LifecycleSequence.BoundDriver bound, CancellationToken token)
     {
         RequireSame(_device, device, "PREBOOT_DEVICE");
         RequireSame(_bound, bound, "PREBOOT_BOUND_DRIVER");
         var observed = await _preparation.ObservePrebootAsync(device, bound, token);
-        _prebootObserved = observed.Classification != M195LifecycleSequence.PrebootState.Reject;
+        _prebootObserved = observed.Classification != LifecycleSequence.PrebootState.Reject;
         return observed;
     }
 
-    public async Task<M195LifecycleSequence.SoftwareResult>
+    public async Task<LifecycleSequence.SoftwareResult>
         InstallVerifiedAmdSoftwareAsync(
             OfficialAmdInstallerVerifier.VerifiedSource source,
-            M195LifecycleSequence.BoundDriver bound, CancellationToken token)
+            LifecycleSequence.BoundDriver bound, CancellationToken token)
     {
         if (!InstallAdrenalin)
             throw new InvalidOperationException("FINESSE_SOFTWARE_NOT_SELECTED");
@@ -237,10 +237,10 @@ internal sealed class M195WindowsFullLifecycleActions :
         return _preparation.ReadPreRebootBootIdentityAsync(token);
     }
 
-    public Task<M195LifecycleSequence.RegisteredPostboot> RegisterPostbootAsync(
-        M195LifecycleSequence.PendingPostboot pending,
-        M195LifecycleSequence.AssignedDriver original,
-        M195LifecycleSequence.Baseline baseline, CancellationToken token)
+    public Task<LifecycleSequence.RegisteredPostboot> RegisterPostbootAsync(
+        LifecycleSequence.PendingPostboot pending,
+        LifecycleSequence.AssignedDriver original,
+        LifecycleSequence.Baseline baseline, CancellationToken token)
     {
         RequireSoftware();
         RequireSame(_original, original, "REGISTER_ORIGINAL_DRIVER");
@@ -262,18 +262,18 @@ internal sealed class M195WindowsFullLifecycleActions :
     }
 
     public Task RequestSingleRestartAsync(
-        M195LifecycleSequence.RegisteredPostboot registration,
+        LifecycleSequence.RegisteredPostboot registration,
         CancellationToken token)
     {
         RequireSoftware();
         return _preparation.RequestSingleRestartAsync(registration, token);
     }
 
-    public async Task<M195LifecycleSequence.RecoveryResult>
+    public async Task<LifecycleSequence.RecoveryResult>
         RestoreBaselineAfterPrebootFailureAsync(
-            M195LifecycleSequence.Device device,
-            M195LifecycleSequence.AssignedDriver original,
-            M195LifecycleSequence.Baseline baseline, CancellationToken token)
+            LifecycleSequence.Device device,
+            LifecycleSequence.AssignedDriver original,
+            LifecycleSequence.Baseline baseline, CancellationToken token)
     {
         RequireSame(_device, device, "ROLLBACK_DEVICE");
         RequireSame(_original, original, "ROLLBACK_ORIGINAL_DRIVER");
@@ -317,7 +317,7 @@ internal sealed class M195WindowsFullLifecycleActions :
                 ActualBaselineCode0Confirmed = recovery.ConfirmedCode0,
                 ExtraRestartRequested = false
             });
-            return new M195LifecycleSequence.RecoveryResult(
+            return new LifecycleSequence.RecoveryResult(
                 recovery.ConfirmedCode0, recovery.ObservedInf,
                 recovery.ObservedProblemCode is null ? null :
                     checked((int)recovery.ObservedProblemCode.Value));

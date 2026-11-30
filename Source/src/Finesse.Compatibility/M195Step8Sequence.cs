@@ -8,9 +8,9 @@ namespace Finesse.Compatibility;
 public static class M195Step8Sequence
 {
     public sealed record Context(
-        M195LifecycleSequence.Device Device,
-        M195LifecycleSequence.AssignedDriver Original,
-        M195LifecycleSequence.Baseline Baseline);
+        LifecycleSequence.Device Device,
+        LifecycleSequence.AssignedDriver Original,
+        LifecycleSequence.Baseline Baseline);
 
     public sealed record SignedPackage(string CatalogSha256,
         bool SignedOnce, bool TrustRetained);
@@ -22,7 +22,7 @@ public static class M195Step8Sequence
         int RegisteredOriginalCoverage, int RegisteredLocalCoverage,
         bool FullDualTrustVerified, bool OriginalWhcpVerified,
         string EvidencePath, string? Warning);
-    public sealed record Outcome(M195LifecycleSequence.BoundDriver Bound,
+    public sealed record Outcome(LifecycleSequence.BoundDriver Bound,
         TrustEvidence Trust, bool VerifiedPrebootAssignment);
 
     public interface IActions
@@ -106,7 +106,7 @@ public static class M195Step8Sequence
             // Represent *fully* verified dual trust only. A missing check is
             // evidence INCOMPLETE, not evidence that every AMD file failed.
             int full = trust.FullDualTrustVerified ? 14 : 0;
-            var bound = new M195LifecycleSequence.BoundDriver(
+            var bound = new LifecycleSequence.BoundDriver(
                 published, assignment.DriverVersion, signed.CatalogSha256,
                 full, trust.OriginalWhcpVerified, true,
                 assignment.RebootRequired);

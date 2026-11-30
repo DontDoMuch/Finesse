@@ -6,8 +6,8 @@ namespace Finesse.Compatibility;
 /// 12 remain disconnected pending whole-lifecycle source parity. A standalone
 /// preparation call cannot bind/sign/install software or schedule a reboot.
 /// </summary>
-public sealed class M195WindowsPreparationActions :
-    M195LifecycleSequence.IWindowsInstallationActions
+public sealed class WindowsPreparationActions :
+    LifecycleSequence.IWindowsInstallationActions
 {
     private readonly Settings _settings;
     private M195WindowsGpuInventory.ExactGpu? _observed;
@@ -28,15 +28,15 @@ public sealed class M195WindowsPreparationActions :
         bool UsePersistentAmdCache = false);
 
     public sealed record PreparedUnsignedReceipt(
-        M195LifecycleSequence.Device Device,
-        M195LifecycleSequence.AssignedDriver Assigned,
-        M195LifecycleSequence.Baseline Baseline,
+        LifecycleSequence.Device Device,
+        LifecycleSequence.AssignedDriver Assigned,
+        LifecycleSequence.Baseline Baseline,
         OfficialAmdInstallerVerifier.VerifiedSource VerifiedInstaller,
         Amd26111ArchiveExtraction.VerifiedExtraction Source,
         Amd26111TwoPhasePreparation.PreparationReceipt Candidate,
-        M195LifecycleSequence.GeneratedCatalog UnsignedCatalog);
+        LifecycleSequence.GeneratedCatalog UnsignedCatalog);
 
-    public M195WindowsPreparationActions(Settings settings)
+    public WindowsPreparationActions(Settings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentException.ThrowIfNullOrWhiteSpace(settings.FreshRecoveryRoot);
@@ -57,46 +57,46 @@ public sealed class M195WindowsPreparationActions :
     /// SetupAPI bind, certificate import or restart is ever requested.
     /// </summary>
     public async Task<PreparedUnsignedReceipt> PrepareUnsignedAsync(
-        Action<M195LifecycleSequence.Step, string>? progress = null,
+        Action<LifecycleSequence.Step, string>? progress = null,
         CancellationToken token = default)
     {
-        void Update(M195LifecycleSequence.Step step, string text) => progress?.Invoke(step, text);
+        void Update(LifecycleSequence.Step step, string text) => progress?.Invoke(step, text);
 
-        Update(M195LifecycleSequence.Step.IdentifyDevice, "Checking your device");
+        Update(LifecycleSequence.Step.IdentifyDevice, "Checking your device");
         var device = await IdentifyExactDeviceAsync(token);
-        Update(M195LifecycleSequence.Step.InspectDriver, "Inspecting the current driver");
+        Update(LifecycleSequence.Step.InspectDriver, "Inspecting the current driver");
         var active = await InspectAssignedDriverAsync(device, token);
-        Update(M195LifecycleSequence.Step.BackupDriver, "Preserving the current graphics driver");
+        Update(LifecycleSequence.Step.BackupDriver, "Preserving the current graphics driver");
         var baseline = await ExportBaselineAsync(device, active, token);
         if (active.BackupEligible && !baseline.Verified)
             throw new InvalidDataException("FINESSE_ELIGIBLE_BACKUP_NOT_VERIFIED");
 
-        Update(M195LifecycleSequence.Step.AcquireAmdDriver, "Verifying the AMD installer");
+        Update(LifecycleSequence.Step.AcquireAmdDriver, "Verifying the AMD installer");
         var installer = await AcquireVerifiedAmdInstallerAsync(token);
-        Update(M195LifecycleSequence.Step.ExtractAmdDriver, "Extracting original AMD files");
+        Update(LifecycleSequence.Step.ExtractAmdDriver, "Extracting original AMD files");
         var extracted = await ExtractOriginalAmdAsync(installer, token);
-        Update(M195LifecycleSequence.Step.PrepareDeviceDriver, "Preparing the graphics driver");
+        Update(LifecycleSequence.Step.PrepareDeviceDriver, "Preparing the graphics driver");
         var prepared = await BuildUnsignedCandidateAsync(device, installer, extracted, token);
-        Update(M195LifecycleSequence.Step.GenerateCatalog, "Generating an unsigned catalog");
+        Update(LifecycleSequence.Step.GenerateCatalog, "Generating an unsigned catalog");
         var unsignedCatalog = await GenerateUnsignedCatalogAsync(prepared, token);
 
         return new PreparedUnsignedReceipt(
             device, active, baseline, installer, extracted, prepared, unsignedCatalog);
     }
 
-    public async Task<M195LifecycleSequence.Device> IdentifyExactDeviceAsync(
+    public async Task<LifecycleSequence.Device> IdentifyExactDeviceAsync(
         CancellationToken token)
     {
         var displays = await M195WindowsGpuInventory.EnumerateAsync(token);
         M195WindowsGpuInventory.ExactGpu gpu =
             M195WindowsGpuInventory.RequireUniqueExactGpu(displays);
         _observed = gpu;
-        return new M195LifecycleSequence.Device(
+        return new LifecycleSequence.Device(
             gpu.Display.InstanceId, gpu.Profile.HardwareId, gpu.Profile);
     }
 
-    public Task<M195LifecycleSequence.AssignedDriver> InspectAssignedDriverAsync(
-        M195LifecycleSequence.Device device, CancellationToken token)
+    public Task<LifecycleSequence.AssignedDriver> InspectAssignedDriverAsync(
+        LifecycleSequence.Device device, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         var gpu = RequireObservedGpu(device);
@@ -104,16 +104,16 @@ public sealed class M195WindowsPreparationActions :
             string.IsNullOrWhiteSpace(gpu.Display.Version))
             throw new InvalidDataException("M195_NATIVE_ASSIGNED_DRIVER_IDENTITY_MISSING");
         bool eligible = M195WindowsGpuInventory.EligibleForRecoveryExport(gpu.Display);
-        return Task.FromResult(new M195LifecycleSequence.AssignedDriver(
+        return Task.FromResult(new LifecycleSequence.AssignedDriver(
             gpu.Display.PublishedInf, gpu.Display.Version,
             checked((int)gpu.Display.ProblemCode), eligible,
             eligible ? "Verified healthy OEM INF eligible for export"
                      : "Active driver is not eligible for healthy OEM export"));
     }
 
-    public async Task<M195LifecycleSequence.Baseline> ExportBaselineAsync(
-        M195LifecycleSequence.Device device,
-        M195LifecycleSequence.AssignedDriver assigned, CancellationToken token)
+    public async Task<LifecycleSequence.Baseline> ExportBaselineAsync(
+        LifecycleSequence.Device device,
+        LifecycleSequence.AssignedDriver assigned, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(assigned);
         var gpu = RequireObservedGpu(device);
@@ -122,7 +122,7 @@ public sealed class M195WindowsPreparationActions :
             throw new InvalidDataException("M195_RECOVERY_ASSIGNED_INF_CHANGED");
         if (!assigned.BackupEligible)
         {
-            return new M195LifecycleSequence.Baseline(null, false, null);
+            return new LifecycleSequence.Baseline(null, false, null);
         }
         M195WindowsRecoveryBaseline.VerifiedExport exported =
             await M195WindowsRecoveryBaseline.ExportAsync(
@@ -132,7 +132,7 @@ public sealed class M195WindowsPreparationActions :
                 StringComparison.OrdinalIgnoreCase) ||
             !File.Exists(exported.ManifestPath))
             throw new InvalidDataException("M195_RECOVERY_EXPORT_RECEIPT_FAILED");
-        return new M195LifecycleSequence.Baseline(
+        return new LifecycleSequence.Baseline(
             exported.PackageDirectory, true, assigned.PublishedInf);
     }
 
@@ -164,7 +164,7 @@ public sealed class M195WindowsPreparationActions :
     }
 
     public Task<Amd26111TwoPhasePreparation.PreparationReceipt> BuildUnsignedCandidateAsync(
-        M195LifecycleSequence.Device device,
+        LifecycleSequence.Device device,
         OfficialAmdInstallerVerifier.VerifiedSource source,
         Amd26111ArchiveExtraction.VerifiedExtraction extracted,
         CancellationToken token)
@@ -183,20 +183,20 @@ public sealed class M195WindowsPreparationActions :
             gpu.Profile, _settings.FreshUnsignedCandidateRoot, token);
     }
 
-    public async Task<M195LifecycleSequence.GeneratedCatalog> GenerateUnsignedCatalogAsync(
+    public async Task<LifecycleSequence.GeneratedCatalog> GenerateUnsignedCatalogAsync(
         Amd26111TwoPhasePreparation.PreparationReceipt prepared, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(prepared);
         var result = await Amd26111UnsignedCatalogGenerator.GenerateAsync(
             prepared.UnsignedStage, prepared.Candidate,
             _settings.Original194ManifestText, _settings.PinnedInf2CatExePath, token);
-        return new M195LifecycleSequence.GeneratedCatalog(
+        return new LifecycleSequence.GeneratedCatalog(
             result.UnsignedCatalogPath, result.Sha256,
             result.VerifiedDriverFiles, result.CatalogContainsSigners);
     }
 
     private M195WindowsGpuInventory.ExactGpu RequireObservedGpu(
-        M195LifecycleSequence.Device device)
+        LifecycleSequence.Device device)
     {
         ArgumentNullException.ThrowIfNull(device);
         M195WindowsGpuInventory.ExactGpu match = _observed ??
@@ -213,27 +213,27 @@ public sealed class M195WindowsPreparationActions :
     // The user-facing release MUST NOT silently use fake sign/bind/MSI/reboot
     // implementations. These remain explicit until audited native M175/M179
     // and the full AMD Software / first postboot recovery code is ported.
-    public Task<M195LifecycleSequence.BoundDriver> SignOnceStageBindAndVerifyDualTrustAsync(
-        M195LifecycleSequence.Device device,
+    public Task<LifecycleSequence.BoundDriver> SignOnceStageBindAndVerifyDualTrustAsync(
+        LifecycleSequence.Device device,
         Amd26111TwoPhasePreparation.PreparationReceipt prepared,
-        M195LifecycleSequence.GeneratedCatalog generated,
-        M195LifecycleSequence.Baseline baseline, CancellationToken token) =>
+        LifecycleSequence.GeneratedCatalog generated,
+        LifecycleSequence.Baseline baseline, CancellationToken token) =>
         throw new NotSupportedException("M195_NATIVE_SIGN_BIND_DUAL_TRUST_NOT_YET_PORTED");
 
-    public Task<M195LifecycleSequence.PrebootObservation> ObservePrebootAsync(
-        M195LifecycleSequence.Device device, M195LifecycleSequence.BoundDriver bound,
+    public Task<LifecycleSequence.PrebootObservation> ObservePrebootAsync(
+        LifecycleSequence.Device device, LifecycleSequence.BoundDriver bound,
         CancellationToken token) =>
         M195WindowsPrebootObservation.ObserveAsync(device, bound, token);
 
-    public Task<M195LifecycleSequence.SoftwareResult> InstallVerifiedAmdSoftwareAsync(
+    public Task<LifecycleSequence.SoftwareResult> InstallVerifiedAmdSoftwareAsync(
         OfficialAmdInstallerVerifier.VerifiedSource source,
-        M195LifecycleSequence.BoundDriver bound, CancellationToken token) =>
+        LifecycleSequence.BoundDriver bound, CancellationToken token) =>
         throw new NotSupportedException("M195_NATIVE_ADRENALIN_INSTALL_NOT_YET_PORTED");
 
-    public async Task<M195LifecycleSequence.RegisteredPostboot> RegisterPostbootAsync(
-        M195LifecycleSequence.PendingPostboot pending,
-        M195LifecycleSequence.AssignedDriver original,
-        M195LifecycleSequence.Baseline baseline, CancellationToken token)
+    public async Task<LifecycleSequence.RegisteredPostboot> RegisterPostbootAsync(
+        LifecycleSequence.PendingPostboot pending,
+        LifecycleSequence.AssignedDriver original,
+        LifecycleSequence.Baseline baseline, CancellationToken token)
     {
         if (_registeredPostboot is not null)
             throw new InvalidOperationException("M195_STEP11_ALREADY_REGISTERED");
@@ -254,7 +254,7 @@ public sealed class M195WindowsPreparationActions :
     }
 
     public Task RequestSingleRestartAsync(
-        M195LifecycleSequence.RegisteredPostboot registration, CancellationToken token)
+        LifecycleSequence.RegisteredPostboot registration, CancellationToken token)
     {
         if (_registeredPostboot is null ||
             registration.TransactionId != _registeredPostboot.Result.TransactionId ||
@@ -264,9 +264,9 @@ public sealed class M195WindowsPreparationActions :
             _registeredPostboot, token);
     }
 
-    public Task<M195LifecycleSequence.RecoveryResult> RestoreBaselineAfterPrebootFailureAsync(
-        M195LifecycleSequence.Device device,
-        M195LifecycleSequence.AssignedDriver original,
-        M195LifecycleSequence.Baseline baseline, CancellationToken token) =>
+    public Task<LifecycleSequence.RecoveryResult> RestoreBaselineAfterPrebootFailureAsync(
+        LifecycleSequence.Device device,
+        LifecycleSequence.AssignedDriver original,
+        LifecycleSequence.Baseline baseline, CancellationToken token) =>
         throw new NotSupportedException("M195_NATIVE_PREBOOT_ROLLBACK_NOT_YET_PORTED");
 }

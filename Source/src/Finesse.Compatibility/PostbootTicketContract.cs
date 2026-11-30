@@ -16,7 +16,7 @@ public static class PostbootTicketContract
     public const string TaskPrefix = "Finesse-26.11.1-Postboot-";
     internal const string LegacyTaskPrefix = "Finesse-M195-Postboot-";
 
-    public static void RequireValid(M195LifecycleSequence.PendingPostboot state)
+    public static void RequireValid(LifecycleSequence.PendingPostboot state)
     {
         ArgumentNullException.ThrowIfNull(state);
         if (!Guid.TryParseExact(state.TransactionId, "N", out Guid id) ||

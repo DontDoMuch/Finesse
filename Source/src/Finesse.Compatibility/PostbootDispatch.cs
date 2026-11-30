@@ -35,9 +35,9 @@ internal static class PostbootDispatch
         // represented by zero. A recovered baseline is NOT target success.
         return outcome.Status switch
         {
-            M195LifecycleSequence.PostbootState.TargetConfirmedCode0 => 0,
-            M195LifecycleSequence.PostbootState.TargetFailedRecovered => 20,
-            M195LifecycleSequence.PostbootState.TargetFailedRecoveryUnverified => 21,
+            LifecycleSequence.PostbootState.TargetConfirmedCode0 => 0,
+            LifecycleSequence.PostbootState.TargetFailedRecovered => 20,
+            LifecycleSequence.PostbootState.TargetFailedRecoveryUnverified => 21,
             _ => throw new InvalidDataException("M195_POSTBOOT_UNKNOWN_FINAL_OUTCOME")
         };
     }
