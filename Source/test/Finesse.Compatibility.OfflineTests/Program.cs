@@ -714,6 +714,9 @@ foreach (HandheldProfile p in new[] {
     Check(target.Profile == p &&
           WindowsGpuInventory.EligibleForRecoveryExport(target.Display),
           "native display inventory matches exact hardware and healthy OEM baseline " + p.Id);
+    Check(WindowsGpuInventory.EligibleForRecoveryExport(
+        DisplayFor(p) with { DevNodeStatus = 0 }),
+        "Code0 OEM baseline remains eligible without DN_STARTED " + p.Id);
     Reject(() => WindowsGpuInventory.RequireUniqueExactGpu(
         [DisplayFor(p, inf:"oem42.inf", problem: 0),
          DisplayFor(p, instance: "PCI\\SECOND_TEST_INSTANCE")]),

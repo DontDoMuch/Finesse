@@ -76,7 +76,6 @@ public static class WindowsGpuInventory
         ArgumentNullException.ThrowIfNull(device);
         return device.ClassGuid == DisplayClass &&
             device.ProblemCode == 0 &&
-            (device.DevNodeStatus & 0x00000008u) != 0 &&
             System.Text.RegularExpressions.Regex.IsMatch(
                 device.PublishedInf ?? string.Empty, @"^oem[0-9]+\.inf$",
                 System.Text.RegularExpressions.RegexOptions.IgnoreCase |
