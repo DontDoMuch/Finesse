@@ -49,7 +49,8 @@ public static class OfficialAmd26111Downloader
     public static async Task<OfficialAmdInstallerVerifier.VerifiedSource>
         DownloadFreshAsync(string freshOutputDirectory,
             IProgress<(long Copied, long Total)>? progress = null,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            IProgress<(string Phase, long Copied, long Total)>? acquisitionProgress = null)
     {
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("AMD source trust checks require Windows.");
@@ -79,6 +80,7 @@ public static class OfficialAmd26111Downloader
         var initial = new Uri("https://drivers.amd.com/drivers/" + contract.InstallerFileName);
         try
         {
+            acquisitionProgress?.Report(("Connecting to official AMD servers", 0, 0));
             Directory.CreateDirectory(temp);
             string localFile = Path.Combine(temp, contract.InstallerFileName);
             for (int attempt = 0; attempt < ApprovedReferers.Length; attempt++)
@@ -145,6 +147,7 @@ public static class OfficialAmd26111Downloader
                             await output.WriteAsync(buffer.AsMemory(0, read),
                                 cancellationToken);
                             progress?.Report((copied, contract.ExactInstallerBytes));
+                            acquisitionProgress?.Report(("Downloading official AMD package", copied, contract.ExactInstallerBytes));
                         }
                         await output.FlushAsync(cancellationToken);
                     }
@@ -156,13 +159,14 @@ public static class OfficialAmd26111Downloader
                     // The validated source is the *same basename* expected by
                     // Verify26111Async, even before atomic directory publish.
                     _ = await OfficialAmdInstallerVerifier.Verify26111Async(
-                        localFile, cancellationToken);
+                        localFile, cancellationToken, acquisitionProgress);
+                    acquisitionProgress?.Report(("Finalizing protected AMD package", 0, 0));
                     Directory.Move(temp, destination);
                     try
                     {
                         return await OfficialAmdInstallerVerifier.Verify26111Async(
                             Path.Combine(destination, contract.InstallerFileName),
-                            cancellationToken);
+                            cancellationToken, acquisitionProgress);
                     }
                     catch
                     {

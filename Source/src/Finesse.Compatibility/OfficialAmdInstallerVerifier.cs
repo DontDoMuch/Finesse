@@ -24,7 +24,8 @@ public static class OfficialAmdInstallerVerifier
         DateTimeOffset VerifiedAtUtc);
 
     public static async Task<VerifiedSource> Verify26111Async(
-        string installerPath, CancellationToken cancellationToken = default)
+        string installerPath, CancellationToken cancellationToken = default,
+        IProgress<(string Phase, long Copied, long Total)>? acquisitionProgress = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(installerPath);
         if (!OperatingSystem.IsWindows())
@@ -40,12 +41,13 @@ public static class OfficialAmdInstallerVerifier
         var info = new FileInfo(full);
         if (info.Length != contract.ExactInstallerBytes)
             throw new InvalidDataException("AMD_SOURCE_LENGTH_NOT_PINNED");
-        string firstHash = await HashFileAsync(full, cancellationToken);
+        string firstHash = await HashFileAsync(full, cancellationToken, acquisitionProgress, "Verifying AMD package SHA-256");
         if (!string.Equals(firstHash, contract.InstallerSha256, StringComparison.Ordinal))
             throw new InvalidDataException("AMD_SOURCE_SHA256_NOT_PINNED");
 
         // WinVerifyTrust checks Windows certificate chain/policy. The SHA256
         // pin prevents substituting a different signed executable or publisher.
+        acquisitionProgress?.Report(("Verifying AMD digital signature", 0, 0));
         var result = GetWindowsAuthenticode(full, cancellationToken);
         if (result.Status != 0 ||
             !result.Subject.Contains(contract.ExpectedSignerName,
@@ -57,7 +59,7 @@ public static class OfficialAmdInstallerVerifier
         // separately validates every original file against a frozen inventory.
         RejectReparseAncestors(full);
         if (!File.Exists(full) || new FileInfo(full).Length != contract.ExactInstallerBytes ||
-            await HashFileAsync(full, cancellationToken) != contract.InstallerSha256)
+            await HashFileAsync(full, cancellationToken, acquisitionProgress, "Rechecking AMD package SHA-256") != contract.InstallerSha256)
             throw new InvalidDataException("AMD_SOURCE_CHANGED_DURING_TRUST_VERIFICATION");
 
         return new VerifiedSource(full, contract.InstallerSha256,
@@ -90,12 +92,24 @@ public static class OfficialAmdInstallerVerifier
     }
 
     private static async Task<string> HashFileAsync(
-        string path, CancellationToken cancellationToken)
+        string path, CancellationToken cancellationToken,
+        IProgress<(string Phase, long Copied, long Total)>? progress, string phase)
     {
         await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
             FileShare.Read, 1024 * 1024,
             FileOptions.Asynchronous | FileOptions.SequentialScan);
-        return Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken));
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        long total = stream.Length, copied = 0;
+        byte[] buffer = new byte[1024 * 1024];
+        progress?.Report((phase, 0, total));
+        int read;
+        while ((read = await stream.ReadAsync(buffer.AsMemory(), cancellationToken)) != 0)
+        {
+            hash.AppendData(buffer, 0, read);
+            copied = checked(copied + read);
+            progress?.Report((phase, copied, total));
+        }
+        return Convert.ToHexString(hash.GetHashAndReset());
     }
 
     private static (int Status, string Subject, string Thumbprint)

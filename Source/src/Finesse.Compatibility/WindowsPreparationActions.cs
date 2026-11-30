@@ -26,7 +26,8 @@ public sealed class WindowsPreparationActions :
         string? FreshPostbootEvidenceRoot = null,
         IProgress<(long Copied, long Total)>? DownloadProgress = null,
         bool UsePersistentAmdCache = false,
-        IProgress<(string Phase, int Done, int Total)>? PreparationProgress = null);
+        IProgress<(string Phase, int Done, int Total)>? PreparationProgress = null,
+        IProgress<(string Phase, long Copied, long Total)>? AcquisitionProgress = null);
 
     public sealed record PreparedUnsignedReceipt(
         LifecycleSequence.Device Device,
@@ -142,13 +143,14 @@ public sealed class WindowsPreparationActions :
     {
         if (_settings.UsePersistentAmdCache && string.IsNullOrWhiteSpace(_settings.LocalOfficialAmdInstaller))
             return FinesseAmdCache.AcquireAsync(_settings.FreshOfficialDownloadRoot,
-                _settings.DownloadProgress, token);
+                _settings.DownloadProgress, token, _settings.AcquisitionProgress);
         if (!string.IsNullOrWhiteSpace(_settings.LocalOfficialAmdInstaller))
             return OfficialAmdInstallerVerifier.Verify26111Async(
-                _settings.LocalOfficialAmdInstaller, token);
+                _settings.LocalOfficialAmdInstaller, token, _settings.AcquisitionProgress);
         return OfficialAmd26111Downloader.DownloadFreshAsync(
             _settings.FreshOfficialDownloadRoot,
-            progress: _settings.DownloadProgress, cancellationToken: token);
+            progress: _settings.DownloadProgress, cancellationToken: token,
+            acquisitionProgress: _settings.AcquisitionProgress);
     }
 
     public Task<Amd26111ArchiveExtraction.VerifiedExtraction> ExtractOriginalAmdAsync(

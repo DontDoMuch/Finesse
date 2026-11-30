@@ -16,6 +16,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Finesse.Compatibility/Finesse.Compatibility.csproj" />
-    <EmbeddedResource Include="../../contracts/releases/amd-26.11.1-original-194.sha256" LogicalName="Finesse.M195.Original194Manifest" />
+    <EmbeddedResource Include="../../contracts/releases/amd-26.11.1-original-194.sha256" LogicalName="Finesse.Original194Manifest" />
   </ItemGroup>
 </Project>

@@ -30,7 +30,7 @@ internal sealed class InstallForm : Form
     private readonly Label[] _rowLabels = new Label[12];
     private readonly string[] _stepTitles = [
         "Identify handheld", "Inspect graphics driver", "Preserve current driver",
-        "Download official AMD driver", "Verify original AMD files",
+        "Acquire and verify AMD driver", "Verify original AMD files",
         "Prepare handheld driver", "Generate driver catalog",
         "Sign and install graphics driver", "Verify pre-restart driver",
         "Install AMD Software", "Prepare one restart", "Verify after restart"
@@ -39,6 +39,7 @@ internal sealed class InstallForm : Form
     private bool _installAdrenalin = true;
     private readonly System.Diagnostics.Stopwatch _downloadClock = new();
     private long _lastDownloadUpdate;
+    private string? _acquisitionPhase;
     private string? _sessionRoot;
     private LifecycleSequence.Step? _activeStep;
 
@@ -214,7 +215,7 @@ internal sealed class InstallForm : Form
         }
         int selected = (int)step - 1;
         _activeStep = step;
-        if (step == LifecycleSequence.Step.AcquireAmdDriver) { _downloadClock.Restart(); _lastDownloadUpdate = -1000; }
+        if (step == LifecycleSequence.Step.AcquireAmdDriver) { _downloadClock.Restart(); _lastDownloadUpdate = -1000; _acquisitionPhase = null; }
         for (int i = 0; i < _rowLabels.Length; i++)
         {
             _rowLabels[i].Text = (i < selected ? "✓  " :
@@ -237,15 +238,29 @@ internal sealed class InstallForm : Form
         _operationLabel.Text = "Current operation • Working…";
     }
 
-    private void UpdateDownload((long Copied, long Total) p)
+    private void UpdateDownload((string Phase, long Copied, long Total) p)
     {
-        if (IsDisposed || _activeStep != LifecycleSequence.Step.AcquireAmdDriver || p.Total <= 0) return;
+        if (IsDisposed || _activeStep != LifecycleSequence.Step.AcquireAmdDriver) return;
+        if (_acquisitionPhase != p.Phase)
+        {
+            _acquisitionPhase = p.Phase;
+            _downloadClock.Restart();
+            _lastDownloadUpdate = -1000;
+        }
+        if (p.Total <= 0)
+        {
+            _status.Text = p.Phase;
+            _operation.Value = 0;
+            _operation.Indeterminate = true;
+            _operationLabel.Text = "Current operation • Working…";
+            return;
+        }
         long ms = _downloadClock.ElapsedMilliseconds;
         if (p.Copied < p.Total && ms - _lastDownloadUpdate < 250) return;
         _lastDownloadUpdate = ms;
         double rate = p.Copied / Math.Max(0.001, _downloadClock.Elapsed.TotalSeconds);
         int pct = (int)Math.Clamp(100.0 * p.Copied / p.Total, 0, 100);
-        _status.Text = $"Downloading official AMD package\n{p.Copied / 1048576.0:F1} / {p.Total / 1048576.0:F1} MiB ({pct}%)\n{rate / 1048576.0:F1} MiB/s" +
+        _status.Text = $"{p.Phase}\n{p.Copied / 1048576.0:F1} / {p.Total / 1048576.0:F1} MiB ({pct}%)\n{rate / 1048576.0:F1} MiB/s" +
             (rate > 0 ? $" — {Math.Max(0, (p.Total - p.Copied) / rate):F0} seconds remaining" : "");
         _operation.Indeterminate = false;
         _operation.Value = pct;
@@ -365,7 +380,7 @@ internal sealed class InstallForm : Form
             _sessionRoot = Program.NewSessionRoot();
             var toolsProgress = new Progress<string>(UpdateTool);
             var deviceProgress = new Progress<string>(UpdateDevice);
-            var downloadProgress = new Progress<(long Copied, long Total)>(UpdateDownload);
+            var downloadProgress = new Progress<(string Phase, long Copied, long Total)>(UpdateDownload);
             var preparationProgress = new Progress<(string Phase, int Done, int Total)>(UpdatePreparation);
             // Native Windows driver operations, MSI and task registration run
             // off the UI thread, using one already-elevated process.
@@ -374,8 +389,8 @@ internal sealed class InstallForm : Form
                     WindowsFullLifecycleActions actions =
                         await Program.CreateActionsAsync(
                             _sessionRoot, toolsProgress, deviceProgress,
-                            CancellationToken.None, downloadProgress, _installAdrenalin,
-                            detected.Display.InstanceId, detected.Profile.Id, preparationProgress);
+                            CancellationToken.None, null, _installAdrenalin,
+                            detected.Display.InstanceId, detected.Profile.Id, preparationProgress, downloadProgress);
                     return await LifecycleSequence.RunPrebootAsync(
                         actions, UpdateStep, CancellationToken.None);
                 });
