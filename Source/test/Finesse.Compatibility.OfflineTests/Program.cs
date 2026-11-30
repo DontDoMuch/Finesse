@@ -51,6 +51,34 @@ void Reject(Action action, string name)
     throw new InvalidOperationException("FAIL (accepted invalid data): " + name);
 }
 
+// Verify the exact production streaming hash implementation, including progress.
+string hashFixture = Path.Combine(Path.GetTempPath(), "Finesse-Hash-" + Guid.NewGuid().ToString("N"));
+try
+{
+    byte[] fixtureBytes = new byte[2 * 1024 * 1024 + 137];
+    new Random(26111).NextBytes(fixtureBytes);
+    await File.WriteAllBytesAsync(hashFixture, fixtureBytes);
+    var hashUpdates = new List<(string Phase, long Copied, long Total)>();
+    var hashProgress = new FinesseInlineProgress<(string Phase, long Copied, long Total)>(hashUpdates.Add);
+    string expectedHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(fixtureBytes));
+    string observedHash = await OfficialAmdInstallerVerifier.HashFileAsync(
+        hashFixture, CancellationToken.None, hashProgress, "Verifying SHA-256");
+    Check(observedHash == expectedHash, "Finesse streamed SHA-256 matches independent one-shot hash");
+    Check(hashUpdates.Count >= 4 && hashUpdates[0].Copied == 0 &&
+        hashUpdates[^1].Copied == fixtureBytes.Length &&
+        hashUpdates.All(p => p.Phase == "Verifying SHA-256" && p.Total == fixtureBytes.Length &&
+            p.Copied >= 0 && p.Copied <= p.Total) &&
+        hashUpdates.Zip(hashUpdates.Skip(1), (a,b) => a.Copied <= b.Copied).All(x => x),
+        "Finesse hash progress is bounded, monotonic and reaches exact byte count");
+    using var cancelledHash = new CancellationTokenSource();
+    cancelledHash.Cancel();
+    bool hashCancelled = false;
+    try { await OfficialAmdInstallerVerifier.HashFileAsync(hashFixture, cancelledHash.Token, null, "Verification"); }
+    catch (OperationCanceledException) { hashCancelled = true; }
+    Check(hashCancelled, "Finesse hash verification respects cancellation");
+}
+finally { File.Delete(hashFixture); }
+
 var dvrIdentity = new WindowsAmdSettingsMsiIdentity.PackageIdentity(
     WindowsDvr26111.ProductCode, WindowsDvr26111.UpgradeCode,
     "AMD DVR", "26.20.26313.2245", "Advanced Micro Devices, Inc.");
@@ -2250,4 +2278,9 @@ sealed class FakeStep8Phases : Step8Sequence.IActions
         Calls.Add("Recover");
         return Task.CompletedTask;
     }
+}
+
+sealed class FinesseInlineProgress<T>(Action<T> report) : IProgress<T>
+{
+    public void Report(T value) => report(value);
 }

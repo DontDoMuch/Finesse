@@ -91,7 +91,7 @@ public static class OfficialAmdInstallerVerifier
             observed.Status, observed.Subject, observed.Thumbprint);
     }
 
-    private static async Task<string> HashFileAsync(
+    internal static async Task<string> HashFileAsync(
         string path, CancellationToken cancellationToken,
         IProgress<(string Phase, long Copied, long Total)>? progress, string phase)
     {

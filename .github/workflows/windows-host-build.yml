@@ -67,6 +67,16 @@ jobs:
           # Artifact contains the exact runner-verified EXE and independent
           # checksum, not a signed release or a changed/repacked installer.
           Set-Content -LiteralPath (Join-Path $dest 'Finesse.exe.sha256') -Value ("$sha *Finesse.exe") -Encoding ascii
+      - name: Verify embedded manifest in the exact unsigned executable (read-only)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Join-Path $env:RUNNER_TEMP 'Finesse-Host-BuildOnly/Finesse.exe'
+          $before = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+          $probe = Start-Process -FilePath $exe -ArgumentList '--verify-embedded-manifest' -Wait -PassThru
+          if ($probe.ExitCode -ne 0) { throw "Finesse embedded manifest probe failed: $($probe.ExitCode)" }
+          if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -cne $before) { throw 'Executable changed during manifest verification.' }
+          Write-Host 'FINESSE_EMBEDDED_MANIFEST_RUNTIME_PASS'
       - name: Independently rebuild exact commit in a fresh source tree
         shell: pwsh
         run: |

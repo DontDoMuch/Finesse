@@ -13,6 +13,13 @@ internal static class Program
     {
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("Finesse supports Windows only.");
+        // Read-only CI probe: validate the actual bundled manifest before any
+        // UI, identity, elevation, driver or workspace operation.
+        if (args.Length == 1 && args[0] == "--verify-embedded-manifest")
+        {
+            try { _ = ReadOriginal194Manifest(); return 0; }
+            catch { return 3; }
+        }
         if (args.Length > 1 ||
             (args.Length == 1 &&
              !PostbootDispatch.IsExactResumeCommand(args) && args[0] != "--postboot-consent"))
