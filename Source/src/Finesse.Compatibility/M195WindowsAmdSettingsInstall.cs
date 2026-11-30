@@ -23,8 +23,8 @@ internal static class M195WindowsAmdSettingsInstall
         string ExactPublishedInf);
 
     internal static async Task<Outcome> ExecuteAsync(
-        M195LifecycleSequence.Device device,
-        M195LifecycleSequence.BoundDriver assigned,
+        LifecycleSequence.Device device,
+        LifecycleSequence.BoundDriver assigned,
         M195AmdSettingsMsiPreparation.Prepared prepared,
         string freshEvidenceRoot,
         CancellationToken token = default)
@@ -96,11 +96,11 @@ internal static class M195WindowsAmdSettingsInstall
             File.Move(scratch, evidence, true);
         }
 
-        async Task<M195LifecycleSequence.PrebootObservation> RequireGpuAsync()
+        async Task<LifecycleSequence.PrebootObservation> RequireGpuAsync()
         {
             var observation = await M195WindowsPrebootObservation.ObserveAsync(
                 device, assigned, CancellationToken.None);
-            if (observation.Classification == M195LifecycleSequence.PrebootState.Reject)
+            if (observation.Classification == LifecycleSequence.PrebootState.Reject)
                 throw new InvalidDataException("M195_M140_GPU_ASSIGNMENT_CHANGED_DURING_SOFTWARE");
             return observation;
         }

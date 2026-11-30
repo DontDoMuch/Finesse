@@ -24,8 +24,8 @@ internal static class M195WindowsDriverStoreStage
     internal static async Task<StageReceipt> StageOnlyAsync(
         M195LiveSigningPreflight.Verified preflight,
         M195LiveCatalogSigner.Signed signed,
-        M195LifecycleSequence.Device expectedDevice,
-        M195LifecycleSequence.Baseline recovery,
+        LifecycleSequence.Device expectedDevice,
+        LifecycleSequence.Baseline recovery,
         CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(preflight);

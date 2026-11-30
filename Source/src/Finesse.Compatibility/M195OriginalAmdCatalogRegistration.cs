@@ -35,7 +35,7 @@ internal static class M195OriginalAmdCatalogRegistration
     /// Microsoft catalog database files are never overwritten or removed.
     /// </summary>
     internal static async Task<Result> EnsureOriginalRegisteredAsync(
-        M195LifecycleSequence.Device expectedDevice,
+        LifecycleSequence.Device expectedDevice,
         string publishedInf, string preparedCandidateRoot, string originalAmdCatalog,
         string signedLocalCatalogSha256, string verifiedSignToolExe,
         string freshEvidenceDirectory, CancellationToken token = default)

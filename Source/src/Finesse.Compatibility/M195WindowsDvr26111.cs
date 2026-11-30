@@ -41,8 +41,8 @@ internal static class M195WindowsDvr26111
 
     [SupportedOSPlatform("windows")]
     internal static async Task RunAsync(
-        M195LifecycleSequence.Device device,
-        M195LifecycleSequence.BoundDriver assigned,
+        LifecycleSequence.Device device,
+        LifecycleSequence.BoundDriver assigned,
         M195AmdSettingsMsiPreparation.Prepared prepared,
         string evidenceRoot, CancellationToken token)
     {
@@ -57,7 +57,7 @@ internal static class M195WindowsDvr26111
         {
             token.ThrowIfCancellationRequested();
             if ((await M195WindowsPrebootObservation.ObserveAsync(device, assigned, token))
-                .Classification == M195LifecycleSequence.PrebootState.Reject)
+                .Classification == LifecycleSequence.PrebootState.Reject)
                 throw new InvalidDataException("M195_DVR_GPU_CHANGED");
             string msi = prepared.DvrMsiPath;
             if (!File.Exists(msi) || new FileInfo(msi).Length != MsiBytes ||
@@ -105,7 +105,7 @@ internal static class M195WindowsDvr26111
             }
             token.ThrowIfCancellationRequested();
             if ((await M195WindowsPrebootObservation.ObserveAsync(device, assigned, token))
-                .Classification == M195LifecycleSequence.PrebootState.Reject)
+                .Classification == LifecycleSequence.PrebootState.Reject)
                 throw new InvalidDataException("M195_DVR_GPU_CHANGED_AFTER_MSI");
 
             using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);

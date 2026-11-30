@@ -20,7 +20,7 @@ public static class M195WindowsDualCatalogAudit
         string EvidenceFile);
 
     public static async Task<Audit> CaptureAsync(
-        M195LifecycleSequence.Device expectedDevice,
+        LifecycleSequence.Device expectedDevice,
         string publishedInf, string preparedCandidateRoot,
         string originalAmdCatalog, string expectedLocalCatalogSha256,
         string verifiedSignToolExe, string freshEvidenceFile,
@@ -133,7 +133,7 @@ public static class M195WindowsDualCatalogAudit
     /// observed pending the one planned reboot; do not misreport Code 0.
     /// </summary>
     public static void RequireAssignedTargetDriver(
-        M195LifecycleSequence.Device device, string publishedInf,
+        LifecycleSequence.Device device, string publishedInf,
         M195WindowsGpuInventory.ExactGpu observed)
     {
         ArgumentNullException.ThrowIfNull(device);

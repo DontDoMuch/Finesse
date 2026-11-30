@@ -62,9 +62,9 @@ internal static class M195WindowsScopedCleanup
     }
 
     internal static async Task<Result> RunAsync(
-        M195LifecycleSequence.Device device,
-        M195LifecycleSequence.AssignedDriver original,
-        M195LifecycleSequence.Baseline baseline,
+        LifecycleSequence.Device device,
+        LifecycleSequence.AssignedDriver original,
+        LifecycleSequence.Baseline baseline,
         string evidenceDirectory, CancellationToken token = default)
     {
         if (!OperatingSystem.IsWindows())
@@ -285,8 +285,8 @@ internal static class M195WindowsScopedCleanup
     }
 
     private static async Task RequireBaselineUnchangedAsync(
-        M195LifecycleSequence.Device device,
-        M195LifecycleSequence.AssignedDriver original,
+        LifecycleSequence.Device device,
+        LifecycleSequence.AssignedDriver original,
         string originalInfPath, string expectedHash, CancellationToken token)
     {
         var observed = M195WindowsGpuInventory.RequireUniqueExactGpu(
