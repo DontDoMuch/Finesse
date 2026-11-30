@@ -9,7 +9,7 @@ namespace Finesse.WindowsHost;
 /// installation entrypoint. The very first GPU snapshot and exact postboot
 /// classification remain owned by the native postboot workflow.
 /// </summary>
-internal sealed class M195PostbootStatusForm : Form
+internal sealed class PostbootStatusForm : Form
 {
     private readonly Label _heading = new();
     private readonly Label _detail = new();
@@ -17,7 +17,7 @@ internal sealed class M195PostbootStatusForm : Form
     private bool _complete;
     internal int? ResultCode { get; private set; }
 
-    internal M195PostbootStatusForm()
+    internal PostbootStatusForm()
     {
         Text = "Finesse — Driver verification";
         ClientSize = new Size(600, 305);

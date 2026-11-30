@@ -106,7 +106,7 @@ internal static class Program
                 }
             }
             if (!elevated) return 5;
-            using var postboot = new M195PostbootStatusForm();
+            using var postboot = new PostbootStatusForm();
             Application.Run(postboot);
             return postboot.ResultCode ?? 21;
         }
@@ -114,7 +114,7 @@ internal static class Program
         if (!elevated)
             return RequestElevation(null) ? 0 : 5;
 
-        using var gui = new M195InstallForm();
+        using var gui = new InstallForm();
         Application.Run(gui);
         return gui.ResultCode;
     }

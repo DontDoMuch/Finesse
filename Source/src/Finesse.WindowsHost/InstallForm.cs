@@ -10,7 +10,7 @@ namespace Finesse.WindowsHost;
 /// names and native logs are never displayed in its progress area. This host
 /// is draft-only until full physical device validation and signing.
 /// </summary>
-internal sealed class M195InstallForm : Form
+internal sealed class InstallForm : Form
 {
     private static readonly Color Back = Color.FromArgb(19, 16, 29);
     private static readonly Color Surface = Color.FromArgb(33, 27, 48);
@@ -42,7 +42,7 @@ internal sealed class M195InstallForm : Form
 
     internal int ResultCode { get; private set; }
 
-    internal M195InstallForm()
+    internal InstallForm()
     {
         Text = "Finesse — AMD Graphics Driver";
         ClientSize = new Size(900, 665);
