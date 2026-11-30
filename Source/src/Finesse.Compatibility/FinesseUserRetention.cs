@@ -26,7 +26,9 @@ internal static class FinesseUserRetention
         {
             string source = Path.Combine(root, "OfficialAmdDownload", contract.InstallerFileName);
             string destination = Path.Combine(FinessePaths.AmdCacheRoot(), contract.InstallerFileName);
-            await CopyVerifiedAsync(source, destination, contract.InstallerSha256, token);
+            await CopyVerifiedAsync(source, destination, contract.InstallerSha256, token,
+                replaceInvalidCache: true, maximumBytes: contract.ExactInstallerBytes,
+                exactBytes: contract.ExactInstallerBytes);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -38,7 +40,9 @@ internal static class FinesseUserRetention
             {
                 string source = Path.Combine(root, "Tools", pin.RelativePath.Replace('/', Path.DirectorySeparatorChar));
                 string destination = Path.Combine(FinessePaths.ToolCacheRoot(), pin.Sha256, pin.Name);
-                await CopyVerifiedAsync(source, destination, pin.Sha256, token);
+                await CopyVerifiedAsync(source, destination, pin.Sha256, token,
+                    replaceInvalidCache: true, maximumBytes: pin.Bytes ?? 100_000_000L,
+                    exactBytes: pin.Bytes);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -119,29 +123,70 @@ internal static class FinesseUserRetention
         }), token);
     }
 
-    private static async Task CopyVerifiedAsync(string source, string destination,
-        string expected, CancellationToken token)
+    // The only production callers permitting replacement are the five pinned
+    // cache inputs above. Backup copies retain the default no-overwrite policy.
+    internal static async Task CopyVerifiedAsync(string source, string destination,
+        string expected, CancellationToken token, bool replaceInvalidCache = false,
+        long maximumBytes = long.MaxValue, long? exactBytes = null)
     {
         RejectReparseAncestors(source);
         RejectReparseAncestors(destination);
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
         RejectReparseAncestors(destination);
-        if (File.Exists(destination))
+        bool existed = File.Exists(destination);
+        if (existed)
         {
             using var existing = File.OpenRead(destination);
-            if (Convert.ToHexString(await SHA256.HashDataAsync(existing, token)) == expected)
+            if (existing.Length <= maximumBytes &&
+                (exactBytes is null || existing.Length == exactBytes) &&
+                Convert.ToHexString(await SHA256.HashDataAsync(existing, token))
+                    .Equals(expected, StringComparison.OrdinalIgnoreCase))
                 return;
+            if (!replaceInvalidCache)
+                throw new IOException("FINESSE_RETENTION_EXISTING_BACKUP_MISMATCH");
         }
         string part = destination + ".partial-" + Guid.NewGuid().ToString("N");
         try
         {
             await using (var input = File.OpenRead(source))
-            await using (var output = new FileStream(part, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                await input.CopyToAsync(output, token);
+            {
+                if (input.Length > maximumBytes ||
+                    (exactBytes is long size && input.Length != size))
+                    throw new InvalidDataException("FINESSE_RETENTION_SOURCE_LENGTH_MISMATCH");
+                await using var output = new FileStream(part, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                byte[] buffer = new byte[1024 * 1024];
+                long copied = 0;
+                int read;
+                while ((read = await input.ReadAsync(buffer, token)) != 0)
+                {
+                    copied = checked(copied + read);
+                    if (copied > maximumBytes)
+                        throw new InvalidDataException("FINESSE_RETENTION_SOURCE_LENGTH_MISMATCH");
+                    await output.WriteAsync(buffer.AsMemory(0, read), token);
+                }
+                if (exactBytes is long exact && copied != exact)
+                    throw new InvalidDataException("FINESSE_RETENTION_SOURCE_LENGTH_MISMATCH");
+            }
             using (var check = File.OpenRead(part))
-                if (Convert.ToHexString(await SHA256.HashDataAsync(check, token)) != expected)
+                if (!Convert.ToHexString(await SHA256.HashDataAsync(check, token))
+                    .Equals(expected, StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException("FINESSE_RETENTION_COPY_HASH_MISMATCH");
-            File.Move(part, destination, overwrite: false);
+            token.ThrowIfCancellationRequested();
+            RejectReparseAncestors(destination);
+            RejectReparseAncestors(part);
+            // Only replace a previously observed invalid cache. If a valid
+            // cache appeared during copying, retain it rather than rewrite it.
+            if (replaceInvalidCache && File.Exists(destination))
+            {
+                using var current = File.OpenRead(destination);
+                if (current.Length <= maximumBytes &&
+                    (exactBytes is null || current.Length == exactBytes) &&
+                    Convert.ToHexString(await SHA256.HashDataAsync(current, token))
+                        .Equals(expected, StringComparison.OrdinalIgnoreCase))
+                    return;
+            }
+            token.ThrowIfCancellationRequested();
+            File.Move(part, destination, overwrite: replaceInvalidCache && existed);
         }
         finally { if (File.Exists(part)) File.Delete(part); }
     }

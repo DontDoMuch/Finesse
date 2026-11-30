@@ -1513,6 +1513,49 @@ var postbootTicketValid = new L.PendingPostboot(
     new string('A', 64), "oem3.inf", "32.0.32015.7029",
     "FAKE_BUT_VERIFIED_EXPORT", true,
     "2026-11-23T00:00:00.0000000+00:00");
+// Synthetic retention regression: no vendor bytes or real user cache touched.
+string retentionTestRoot = Path.Combine(Path.GetTempPath(), "Finesse-Retention-Test-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(retentionTestRoot);
+try
+{
+    string source = Path.Combine(retentionTestRoot, "verified.bin");
+    string cache = Path.Combine(retentionTestRoot, "cache.bin");
+    string backup = Path.Combine(retentionTestRoot, "backup.bin");
+    string unrelated = Path.Combine(retentionTestRoot, "unrelated.txt");
+    File.WriteAllText(source, "verified content");
+    File.WriteAllText(cache, "invalid cache");
+    File.WriteAllText(backup, "original backup");
+    File.WriteAllText(unrelated, "untouched");
+    string hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(source)));
+    long size = new FileInfo(source).Length;
+    await FinesseUserRetention.CopyVerifiedAsync(source, cache, hash, CancellationToken.None,
+        replaceInvalidCache: true, maximumBytes: size, exactBytes: size);
+    Check(File.ReadAllBytes(cache).SequenceEqual(File.ReadAllBytes(source)),
+        "invalid pinned cache replaced only with verified bytes");
+    File.SetLastWriteTimeUtc(cache, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+    var stamp = File.GetLastWriteTimeUtc(cache);
+    await FinesseUserRetention.CopyVerifiedAsync(source, cache, hash, CancellationToken.None,
+        replaceInvalidCache: true, maximumBytes: size, exactBytes: size);
+    Check(File.GetLastWriteTimeUtc(cache) == stamp, "valid cache is not rewritten");
+    Reject(() => FinesseUserRetention.CopyVerifiedAsync(source, backup, hash,
+        CancellationToken.None).GetAwaiter().GetResult(), "existing backup never overwritten");
+    Check(File.ReadAllText(backup) == "original backup", "original backup content preserved");
+    File.WriteAllText(cache, "invalid cache");
+    Reject(() => FinesseUserRetention.CopyVerifiedAsync(source, cache, new string('0', 64),
+        CancellationToken.None, replaceInvalidCache: true).GetAwaiter().GetResult(),
+        "unverified replacement cannot overwrite invalid cache");
+    Check(File.ReadAllText(cache) == "invalid cache" &&
+          File.ReadAllText(unrelated) == "untouched" &&
+          !Directory.EnumerateFiles(retentionTestRoot, "*.partial-*").Any(),
+        "failed cache replacement preserves existing and unrelated files and removes partial");
+    File.Delete(cache);
+    await FinesseUserRetention.CopyVerifiedAsync(source, cache, hash, CancellationToken.None,
+        replaceInvalidCache: true, maximumBytes: size, exactBytes: size);
+    Check(File.ReadAllBytes(cache).SequenceEqual(File.ReadAllBytes(source)),
+        "missing pinned cache published after verification");
+}
+finally { Directory.Delete(retentionTestRoot, true); }
+
 PostbootTicketContract.RequireValid(postbootTicketValid);
 var anchoredTicket = new WindowsPostbootRegistration.DurableState(postbootTicketValid,
     new string('C', 64), Path.Combine(Path.GetTempPath(), "Finesse.exe"),
