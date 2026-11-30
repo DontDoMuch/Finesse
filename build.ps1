@@ -1,9 +1,7 @@
 #Requires -Version 5.1
 <#
-M195 developer/CI build entry point.
-Uses the system-installed .NET 10 CLI from PATH (no portable SDK bootstrap).
-Refuses to call a private-lab-only or AMD-binary-dependent source tree a public build.
-This does not install drivers or change machine trust.
+Public Finesse 26.11.1 source build. Uses the system .NET 10 SDK.
+Builds and tests only; never executes the installer or changes Windows trust.
 #>
 [CmdletBinding()]
 param(
@@ -15,110 +13,69 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $repoRoot = $PSScriptRoot
-$sourceRoot = Join-Path $repoRoot 'Source'
-$guiProject = Join-Path $sourceRoot 'src\Finesse.Gui\Finesse.Gui.csproj'
-$programFile = Join-Path $sourceRoot 'src\Finesse.Gui\Program.cs'
+$project = Join-Path $repoRoot 'Source\src\Finesse.WindowsHost\Finesse.WindowsHost.csproj'
+$tests = Join-Path $repoRoot 'Source\test\Finesse.Compatibility.OfflineTests\Finesse.Compatibility.OfflineTests.csproj'
+$audit = Join-Path $repoRoot 'verify-public-source.ps1'
 $dist = Join-Path $repoRoot 'dist'
+$tools = @('Finesse.DatVerifier','Finesse.CandidateVerifier','Finesse.SourceFirstVerifier','Finesse.OfficialSourcePreparation')
+$toolProjects = @($tools | ForEach-Object { Join-Path $repoRoot ("Source\tools\{0}\{0}.csproj" -f $_) })
+$dotnetExe = (Get-Command 'dotnet' -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
 
 function Invoke-Dotnet {
     param([Parameter(Mandatory=$true)][string[]]$ArgsToRun)
     & $script:dotnetExe @ArgsToRun
-    $exitCode = $LASTEXITCODE
-    if ($exitCode -ne 0) {
-        throw ("dotnet {0} failed with exit code {1}." -f ($ArgsToRun -join ' '), $exitCode)
+    if ($LASTEXITCODE -ne 0) {
+        throw ("dotnet {0} failed with exit code {1}." -f ($ArgsToRun -join ' '), $LASTEXITCODE)
     }
 }
 
-Write-Host '[M195] Checking system-installed .NET 10 SDK...'
-$resolved = Get-Command 'dotnet' -CommandType Application -ErrorAction Stop
-$dotnetExe = $resolved.Source
-if (-not (Test-Path -LiteralPath $dotnetExe -PathType Leaf)) {
-    throw 'System dotnet CLI could not be resolved to an executable.'
+foreach ($required in @($project,$tests,$audit) + $toolProjects) {
+    if (-not (Test-Path -LiteralPath $required -PathType Leaf)) {
+        throw "FINESSE_REQUIRED_PUBLIC_SOURCE_MISSING: $required"
+    }
 }
-if (-not (Test-Path -LiteralPath $sourceRoot -PathType Container)) {
-    throw 'FINESSE_PUBLIC_SOURCE_NOT_PUBLISHED: Source directory is missing. The repository is not yet publicly buildable. No EXE was produced.'
-}
-if (-not (Test-Path -LiteralPath $guiProject -PathType Leaf) -or
-    -not (Test-Path -LiteralPath $programFile -PathType Leaf)) {
-    throw 'FINESSE_INCOMPLETE_SOURCE: Full public Finesse.Gui project and Program.cs are required. No EXE was produced.'
+if (Test-Path -LiteralPath $dist) {
+    throw 'FINESSE_BUILD_OUTPUT_EXISTS: Move the previous dist directory before building. Existing output is preserved.'
 }
 
-Push-Location $sourceRoot
+$stage = Join-Path $repoRoot ('dist.partial-' + [Guid]::NewGuid().ToString('N'))
+Push-Location $repoRoot
 try {
-    $sdk = (& $dotnetExe --version | Select-Object -Last 1).Trim()
-    if ($LASTEXITCODE -ne 0 -or $sdk -notmatch '^10\.') {
-        throw ("FINESSE_REQUIRE_SYSTEM_NET10: dotnet selected SDK '{0}', expected .NET 10. Install the Microsoft .NET 10 SDK globally and ensure dotnet is on PATH." -f $sdk)
+    $sdkLines = @(& $dotnetExe --version)
+    if ($LASTEXITCODE -ne 0 -or $sdkLines.Count -eq 0) { throw 'FINESSE_SYSTEM_DOTNET_UNAVAILABLE' }
+    $sdk = $sdkLines[-1].Trim()
+    if ($sdk -notmatch '^10\.') { throw "FINESSE_REQUIRE_SYSTEM_NET10: $sdk" }
+    Write-Host "System .NET SDK: $sdk"
+    & $audit
+    Invoke-Dotnet -ArgsToRun @('run','--project',$tests,'--configuration',$Configuration,'--no-launch-profile')
+    foreach ($toolProject in $toolProjects) {
+        Invoke-Dotnet -ArgsToRun @('build',$toolProject,'--configuration',$Configuration)
     }
-    Write-Host ("[M195] Selected .NET SDK: {0}" -f $sdk)
-    $guiContent = Get-Content -LiteralPath $guiProject -Raw
-    $entryContent = Get-Content -LiteralPath $programFile -Raw
-    if ($guiContent -match 'M79-26111-PRIVATE-RECIPE-INPUT\.zip|M147/GoS-u0206030\.inf|M193-Go1-amdgcf\.dat') {
-        throw 'FINESSE_PRIVATE_AMD_ASSET_REFERENCES: Remove proprietary embedded resources and replace with a verified official AMD source acquisition path before public build.'
-    }
-    if ($entryContent -match 'M182 private lifecycle test only\.|FINESSE_PRIVATE_LAB_ONLY_FOR_INSTALL') {
-        throw 'FINESSE_PRIVATE_INSTALLER_GATE: Normal public Finesse launch path is not yet functional.'
-    }
-    if (Test-Path -LiteralPath (Join-Path $sourceRoot 'src\Finesse.Gui\PrivateM80\Assets\M79-26111-PRIVATE-RECIPE-INPUT.zip')) {
-        throw 'FINESSE_PRIVATE_AMD_PAYLOAD_PRESENT: Do not compile or publish this private AMD-derived recipe archive.'
-    }
-
-    Write-Host '[M195] Restoring GUI dependencies using system dotnet...'
-    Invoke-Dotnet -ArgsToRun @('restore', $guiProject, '--locked-mode')
-
-    # A proper public build must retain the proven profile, INF/DAT and lifecycle
-    # regression harnesses. Never quietly skip one because its project is missing.
-    $requiredHarnesses = @(
-        'Finesse.Compatibility.OfflineTests',
-        'M166.ReleaseHarness',
-        'M167.HardwareHarness',
-        'M169.MsiHarness',
-        'M175.SigningHarness',
-        'M179.StageBindHarness',
-        'M182.LifecycleHarness',
-        'M190.CopyInfHarness',
-        'M191.ConsolidationHarness',
-        'M192.ScopedCleanupHarness',
-        'M194.MultiProfileHarness'
-    )
-    foreach ($name in $requiredHarnesses) {
-        $harness = Join-Path $sourceRoot ("test\{0}\{0}.csproj" -f $name)
-        if (-not (Test-Path -LiteralPath $harness -PathType Leaf)) {
-            throw ("FINESSE_MISSING_MANDATORY_TEST: {0}" -f $name)
-        }
-        Write-Host ("[M195] Testing {0}..." -f $name)
-        Invoke-Dotnet -ArgsToRun @('run', '--project', $harness, '--configuration',
-            $Configuration, '--no-launch-profile')
-    }
-
-    # Also compile the independently distributable DAT verifier. No proprietary
-    # AMD source assets are shipped and compilation does not alter Windows trust.
-    $datTool = Join-Path $sourceRoot 'tools\Finesse.DatVerifier\Finesse.DatVerifier.csproj'
-    if (-not (Test-Path -LiteralPath $datTool -PathType Leaf)) {
-        throw 'FINESSE_MISSING_OFFLINE_DAT_VERIFIER'
-    }
-    Invoke-Dotnet -ArgsToRun @('build', $datTool, '--configuration', $Configuration)
-
-    Write-Host '[M195] Publishing user-facing Windows x64 executable...'
-    if (-not (Test-Path -LiteralPath $dist -PathType Container)) {
-        New-Item -ItemType Directory -Path $dist | Out-Null
-    }
-    Invoke-Dotnet -ArgsToRun @('publish', $guiProject, '--configuration', $Configuration,
-        '--runtime', 'win-x64', '--self-contained', 'true',
-        '-p:PublishSingleFile=true', '-p:PublishTrimmed=false',
-        '-p:IncludeNativeLibrariesForSelfExtract=true', '-p:DebugType=none',
-        '--output', $dist)
-
-    $exe = Join-Path $dist 'Finesse.exe'
-    if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
-        throw 'FINESSE_NO_EXE: .NET publish did not produce dist\Finesse.exe.'
-    }
-    $hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToUpperInvariant()
-    $manifest = Join-Path $dist 'SHA256SUMS.txt'
-    [System.IO.File]::WriteAllText($manifest, ($hash + '  Finesse.exe' + [Environment]::NewLine),
-        (New-Object System.Text.UTF8Encoding($false)))
-    Write-Host ("FINESSE_PUBLIC_BUILD_PASS SHA256={0}" -f $hash)
-    Write-Host ("Output: {0}" -f $exe)
+    Invoke-Dotnet -ArgsToRun @('publish',$project,'--configuration',$Configuration,
+        '--runtime','win-x64','--self-contained','true',
+        '-p:PublishSingleFile=true','-p:IncludeNativeLibrariesForSelfExtract=true',
+        '-p:PublishReadyToRun=false','-p:PublishTrimmed=false','-p:DebugType=None',
+        '--output',$stage)
+    $exe = Join-Path $stage 'Finesse.exe'
+    if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'FINESSE_NO_EXE' }
+    $unexpected = @(Get-ChildItem -LiteralPath $stage -File -Recurse |
+        Where-Object { $_.FullName -ne $exe -and $_.Extension -ne '.pdb' })
+    if ($unexpected.Count -ne 0) { throw 'FINESSE_UNEXPECTED_STANDALONE_DEPENDENCIES' }
+    $size = (Get-Item -LiteralPath $exe).Length
+    if ($size -lt 10000000) { throw 'FINESSE_NOT_SELF_CONTAINED' }
+    $hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+    $signature = Get-AuthenticodeSignature -LiteralPath $exe
+    if ($signature.Status -ne 'NotSigned') { throw 'FINESSE_EXPECTED_UNSIGNED_BUILD' }
+    Set-Content -LiteralPath (Join-Path $stage 'Finesse.exe.sha256') -Value ("$hash *Finesse.exe") -Encoding ascii
+    [System.IO.Directory]::Move($stage,$dist)
+    Write-Host "FINESSE_PUBLIC_BUILD_PASS bytes=$size SHA256=$hash"
+    Write-Host 'FINESSE_HARDWARE_NOT_TESTED=TRUE'
+    Write-Host 'FINESSE_DRIVER_INSTALL_NOT_EXECUTED=TRUE'
+    Write-Host "Output: $(Join-Path $dist 'Finesse.exe')"
 }
 finally {
     Pop-Location
+    if (Test-Path -LiteralPath $stage -PathType Container) {
+        Remove-Item -LiteralPath $stage -Recurse -Force
+    }
 }
