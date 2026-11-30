@@ -6,7 +6,7 @@ namespace Finesse.Compatibility;
 /// hash is NOT automatically a registered catalog membership.
 /// No Windows mutation or certificate changes.
 /// </summary>
-public static class M195DualCatalogCoverage
+public static class DualCatalogCoverage
 {
     public sealed record FileEvidence(
         string RelativePath, string Sha256,
@@ -40,7 +40,7 @@ public static class M195DualCatalogCoverage
         if (snapshot.Files.Count != 14)
             throw new InvalidDataException("M195_DUAL_TRUST_EXACTLY_14_TARGETS_REQUIRED");
 
-        var expected = M195AmdDualTrustTargets.For26111.ToDictionary(
+        var expected = AmdDualTrustTargets.For26111.ToDictionary(
             t => t.Relative, t => t.OriginalSha256,
             StringComparer.OrdinalIgnoreCase);
         var errors = new List<string>();

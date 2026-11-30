@@ -11,12 +11,12 @@ namespace Finesse.Compatibility;
 /// registered catalog enumeration for all 14 unchanged graphics members.
 /// No certificate changes, catalog registration, GPU bind or reboot.
 /// </summary>
-public static class M195WindowsDualCatalogAudit
+public static class WindowsDualCatalogAudit
 {
     public sealed record Audit(
-        M195WindowsDriverStoreLocator.LocatedPackage DriverStore,
-        M195DualCatalogCoverage.Snapshot Snapshot,
-        M195DualCatalogCoverage.Assessment Assessment,
+        WindowsDriverStoreLocator.LocatedPackage DriverStore,
+        DualCatalogCoverage.Snapshot Snapshot,
+        DualCatalogCoverage.Assessment Assessment,
         string EvidenceFile);
 
     public static async Task<Audit> CaptureAsync(
@@ -32,8 +32,8 @@ public static class M195WindowsDualCatalogAudit
         ArgumentException.ThrowIfNullOrWhiteSpace(freshEvidenceFile);
         // M191 examined the active GPU. A staged but UNBOUND OEM INF must not
         // be reported as installed catalog trust for the selected handheld.
-        var detected = M195WindowsGpuInventory.RequireUniqueExactGpu(
-            await M195WindowsGpuInventory.EnumerateAsync(token));
+        var detected = WindowsGpuInventory.RequireUniqueExactGpu(
+            await WindowsGpuInventory.EnumerateAsync(token));
         RequireAssignedTargetDriver(expectedDevice, publishedInf, detected);
 
         string root = Path.GetFullPath(preparedCandidateRoot);
@@ -41,7 +41,7 @@ public static class M195WindowsDualCatalogAudit
         string localCat = Path.Combine(root, "u0206030.cat");
         string signTool = Path.GetFullPath(verifiedSignToolExe);
         string evidence = Path.GetFullPath(freshEvidenceFile);
-        string originalSha = M195LiveSigningPreflight.PinnedOriginalAmdMainCatalogSha256;
+        string originalSha = LiveSigningPreflight.PinnedOriginalAmdMainCatalogSha256;
         string localSha = RequireSha(expectedLocalCatalogSha256);
         if (originalSha == localSha)
             throw new InvalidDataException("M195_AUDIT_CATALOG_IDENTITIES_COLLIDE");
@@ -53,10 +53,10 @@ public static class M195WindowsDualCatalogAudit
         if (!Directory.Exists(root) || !File.Exists(originalCat) ||
             !File.Exists(localCat) || !File.Exists(signTool) ||
             Sha(originalCat) != originalSha || Sha(localCat) != localSha ||
-            Sha(signTool) != M195LiveSigningPreflight.PinnedMicrosoftSignToolSha256)
+            Sha(signTool) != LiveSigningPreflight.PinnedMicrosoftSignToolSha256)
             throw new InvalidDataException("M195_AUDIT_CATALOG_OR_SIGNTOOL_SHA_FAILED");
 
-        var located = M195WindowsDriverStoreLocator.RequireFinesse26111Package(
+        var located = WindowsDriverStoreLocator.RequireFinesse26111Package(
             publishedInf, Path.Combine(root, "u0206030.inf"), localCat, localSha);
         var receipts = new List<object>();
         bool whcp = await VerifyWhcpIdentityAsync(originalCat, receipts, token);
@@ -65,8 +65,8 @@ public static class M195WindowsDualCatalogAudit
         bool localPa = await SignToolAsync(signTool,
             ["verify", "/pa", "/v", localCat], "finesse-pnp-policy", receipts, token);
 
-        var members = new List<M195DualCatalogCoverage.FileEvidence>(14);
-        var expectedTargets = M195AmdDualTrustTargets.For26111;
+        var members = new List<DualCatalogCoverage.FileEvidence>(14);
+        var expectedTargets = AmdDualTrustTargets.For26111;
         if (expectedTargets.Count != 14)
             throw new InvalidDataException("M195_AUDIT_TARGET_COUNT_NOT_14");
         foreach (var (target, index) in expectedTargets.Select((t, i) => (t, i)))
@@ -91,17 +91,17 @@ public static class M195WindowsDualCatalogAudit
             bool originalMember = await SignToolAsync(signTool,
                 ["verify", "/pa", "/v", "/c", originalCat, member],
                 "original-" + index.ToString("D2"), receipts, token);
-            var membership = M195WindowsCatalogRegistry.ObserveDualMembership(
+            var membership = WindowsCatalogRegistry.ObserveDualMembership(
                 member, target.OriginalSha256, originalSha, localSha);
-            members.Add(new M195DualCatalogCoverage.FileEvidence(
+            members.Add(new DualCatalogCoverage.FileEvidence(
                 target.Relative, target.OriginalSha256, originalMember, localMember,
                 membership.AuthenticAmdCatalogRegistered,
                 membership.LocalFinesseCatalogRegistered));
         }
 
-        var snapshot = new M195DualCatalogCoverage.Snapshot(
+        var snapshot = new DualCatalogCoverage.Snapshot(
             true, true, whcp, originalKp, localPa, members.AsReadOnly());
-        var assessment = M195DualCatalogCoverage.Evaluate(snapshot);
+        var assessment = DualCatalogCoverage.Evaluate(snapshot);
         string? parent = Path.GetDirectoryName(evidence);
         if (string.IsNullOrWhiteSpace(parent) || !Directory.Exists(parent))
             throw new DirectoryNotFoundException("M195 audit evidence parent missing.");
@@ -134,11 +134,11 @@ public static class M195WindowsDualCatalogAudit
     /// </summary>
     public static void RequireAssignedTargetDriver(
         LifecycleSequence.Device device, string publishedInf,
-        M195WindowsGpuInventory.ExactGpu observed)
+        WindowsGpuInventory.ExactGpu observed)
     {
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(observed);
-        string exactInf = M195WindowsBindIdentity.RequirePublishedOemInf(publishedInf);
+        string exactInf = WindowsBindIdentity.RequirePublishedOemInf(publishedInf);
         if (observed.Profile != device.Profile ||
             !string.Equals(observed.Display.InstanceId, device.InstanceId,
                 StringComparison.OrdinalIgnoreCase) ||

@@ -10,7 +10,7 @@ namespace Finesse.Compatibility;
 /// actual DriverStore\FileRepository package. Port of frozen M191 validation.
 /// No binding, staging, driver-store deletion or registry mutation.
 /// </summary>
-public static class M195WindowsDriverStoreLocator
+public static class WindowsDriverStoreLocator
 {
     public sealed record LocatedPackage(
         string PublishedInf, string PublishedInfPath,
@@ -21,7 +21,7 @@ public static class M195WindowsDriverStoreLocator
     {
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("DriverStore mapping needs Windows.");
-        string name = M195WindowsBindIdentity.RequirePublishedOemInf(publishedInf);
+        string name = WindowsBindIdentity.RequirePublishedOemInf(publishedInf);
         string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         string published = Path.GetFullPath(Path.Combine(windows, "INF", name));
         if (!File.Exists(published))

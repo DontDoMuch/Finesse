@@ -36,9 +36,9 @@ internal sealed class WindowsFullLifecycleActions :
     private Amd26111UnsignedCatalogGenerator.Result? _unsignedResult;
     private LifecycleSequence.GeneratedCatalog? _unsigned;
     private LifecycleSequence.BoundDriver? _bound;
-    private M195WindowsStep10Native.Result? _software;
+    private WindowsStep10Native.Result? _software;
     private bool _prebootObserved;
-    private M195WindowsScopedCleanup.Result? _scopedCleanup;
+    private WindowsScopedCleanup.Result? _scopedCleanup;
 
     internal WindowsFullLifecycleActions(Settings settings)
     {
@@ -89,7 +89,7 @@ internal sealed class WindowsFullLifecycleActions :
         // removal. A maintenance warning is evidence, not an extra install gate.
         try
         {
-            _scopedCleanup = await M195WindowsScopedCleanup.RunAsync(
+            _scopedCleanup = await WindowsScopedCleanup.RunAsync(
                 device, assigned, _baseline,
                 _settings.FreshScopedCleanupEvidenceRoot, token);
         }
@@ -192,7 +192,7 @@ internal sealed class WindowsFullLifecycleActions :
         RequireSame(_unsigned, generated, "INF2CAT_REAL_RECEIPT");
         if (_unsignedResult is null || _original is null || _bound is not null)
             throw new InvalidOperationException("M195_FULL_BIND_OUT_OF_ORDER");
-        var native = await M195WindowsStep8Native.ExecuteAsync(
+        var native = await WindowsStep8Native.ExecuteAsync(
             device, _original, baseline, prepared, _unsignedResult,
             _settings.Preparation.Original194ManifestText,
             _settings.VerifiedSignToolExe, token);
@@ -222,7 +222,7 @@ internal sealed class WindowsFullLifecycleActions :
         RequireSame(_bound, bound, "SOFTWARE_BOUND_TARGET");
         if (_device is null || _extraction is null || _software is not null)
             throw new InvalidOperationException("M195_FULL_SOFTWARE_OUT_OF_ORDER");
-        _software = await M195WindowsStep10Native.ExecuteAsync(
+        _software = await WindowsStep10Native.ExecuteAsync(
             _device, bound, source, _extraction,
             _settings.Preparation.Pinned7zrExePath,
             _settings.VerifiedPortable7ZipReleaseExe,
@@ -309,7 +309,7 @@ internal sealed class WindowsFullLifecycleActions :
         });
         try
         {
-            var recovery = await M195WindowsNativeBind.RestoreAfterPrebootFailureAsync(
+            var recovery = await WindowsNativeBind.RestoreAfterPrebootFailureAsync(
                 device, _bound, original, baseline, token);
             await RecordAsync("Result", new {
                 Schema = "Finesse.M195.PrebootRecoveryResult.v1",

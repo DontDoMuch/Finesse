@@ -7,16 +7,16 @@ namespace Finesse.Compatibility;
 /// created Finesse installation signer may be removed, and ONLY after Windows
 /// has confirmed that staging did not succeed. Never purge old/active trust.
 /// </summary>
-internal static class M195WindowsSignerCleanup
+internal static class WindowsSignerCleanup
 {
     internal static void RemoveUnstagedSigner(
-        M195LiveCatalogSigner.Signed signer, bool stageApiReportedSuccess)
+        LiveCatalogSigner.Signed signer, bool stageApiReportedSuccess)
     {
         ArgumentNullException.ThrowIfNull(signer);
         if (stageApiReportedSuccess)
             throw new InvalidOperationException(
                 "M195_SIGN_CANNOT_REMOVE_TRUST_FOR_STAGED_PACKAGE");
-        if (!M195LiveSigningPreflight.IsOwnedSigner(
+        if (!LiveSigningPreflight.IsOwnedSigner(
                 signer.SignerThumbprint, signer.SignerSubject))
             throw new InvalidDataException("M195_SIGN_CLEANUP_REQUIRES_OWNED_IDENTITY");
         foreach (StoreName name in new[] {

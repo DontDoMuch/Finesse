@@ -16,14 +16,14 @@ namespace Finesse.Compatibility;
 /// Keep this disconnected from the GUI until the stage/bind/rollback adapter
 /// can retain OR release the signer appropriately.
 /// </summary>
-internal static class M195LiveCatalogSigner
+internal static class LiveCatalogSigner
 {
     internal sealed record Signed(
         string CatalogPath, string SignedCatalogSha256, string SignerThumbprint,
         string SignerSubject, string EvidencePath, bool TrustRetained);
 
     internal static async Task<Signed> SignAsync(
-        M195LiveSigningPreflight.Verified verified,
+        LiveSigningPreflight.Verified verified,
         CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(verified);
@@ -40,8 +40,8 @@ internal static class M195LiveCatalogSigner
             return Convert.ToHexString(SHA256.HashData(stream));
         }
         if (Hash(verified.UnsignedMainCatalog) != verified.UnsignedCatalogSha256 ||
-            Hash(verified.PinnedSignTool) != M195LiveSigningPreflight.PinnedMicrosoftSignToolSha256 ||
-            Hash(verified.OriginalAmdCatalog) != M195LiveSigningPreflight.PinnedOriginalAmdMainCatalogSha256)
+            Hash(verified.PinnedSignTool) != LiveSigningPreflight.PinnedMicrosoftSignToolSha256 ||
+            Hash(verified.OriginalAmdCatalog) != LiveSigningPreflight.PinnedOriginalAmdMainCatalogSha256)
             throw new InvalidDataException("M195_SIGN_FILE_CHANGED_AFTER_PREFLIGHT");
         VerifyAllMembers(verified);
         string dir = verified.EvidenceDirectory;
@@ -116,12 +116,12 @@ internal static class M195LiveCatalogSigner
             throw new InvalidDataException("M195_SIGN_EVIDENCE_NOT_SUCCESS");
         string thumb = p.GetProperty("Thumbprint").GetString() ?? "";
         string subject = p.GetProperty("Subject").GetString() ?? "";
-        if (!M195LiveSigningPreflight.IsOwnedSigner(thumb, subject))
+        if (!LiveSigningPreflight.IsOwnedSigner(thumb, subject))
             throw new InvalidDataException("M195_SIGN_CERTIFICATE_IDENTITY_INVALID");
         string finalSha = Hash(verified.UnsignedMainCatalog);
         VerifyAllMembers(verified);
         if (Hash(verified.OriginalAmdCatalog) !=
-                M195LiveSigningPreflight.PinnedOriginalAmdMainCatalogSha256)
+                LiveSigningPreflight.PinnedOriginalAmdMainCatalogSha256)
             throw new InvalidDataException("M195_SIGN_ORIGINAL_AMD_CATALOG_CHANGED");
         if (p.GetProperty("CatalogSha256").GetString() != finalSha ||
             finalSha == verified.UnsignedCatalogSha256)
@@ -142,7 +142,7 @@ internal static class M195LiveCatalogSigner
             finalSha, thumb, subject, proofPath, true);
     }
 
-    private static void VerifyAllMembers(M195LiveSigningPreflight.Verified verified)
+    private static void VerifyAllMembers(LiveSigningPreflight.Verified verified)
     {
         string[] files = Directory.GetFiles(verified.PackageRoot, "*",
             SearchOption.AllDirectories);

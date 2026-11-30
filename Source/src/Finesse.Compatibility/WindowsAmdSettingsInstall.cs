@@ -12,7 +12,7 @@ namespace Finesse.Compatibility;
 /// GPU, reboot Windows, install VC++, or execute the AMD full installer.
 /// This is disconnected from the GUI until Steps 11-12 are complete.
 /// </summary>
-internal static class M195WindowsAmdSettingsInstall
+internal static class WindowsAmdSettingsInstall
 {
     internal sealed record Attempt(int Number, string Operation,
         string Target, string LogFile, string? LogSha256,
@@ -25,7 +25,7 @@ internal static class M195WindowsAmdSettingsInstall
     internal static async Task<Outcome> ExecuteAsync(
         LifecycleSequence.Device device,
         LifecycleSequence.BoundDriver assigned,
-        M195AmdSettingsMsiPreparation.Prepared prepared,
+        AmdSettingsMsiPreparation.Prepared prepared,
         string freshEvidenceRoot,
         CancellationToken token = default)
     {
@@ -44,12 +44,12 @@ internal static class M195WindowsAmdSettingsInstall
         // operations. The actual MSI property table is also inspected again.
         string msi = Path.GetFullPath(prepared.MsiPath);
         if (!File.Exists(msi) ||
-            new FileInfo(msi).Length != M195AmdSettings26111.MsiBytes ||
-            Hash(msi) != M195AmdSettings26111.MsiSha256 ||
-            prepared.MsiSha256 != M195AmdSettings26111.MsiSha256)
+            new FileInfo(msi).Length != AmdSettings26111.MsiBytes ||
+            Hash(msi) != AmdSettings26111.MsiSha256 ||
+            prepared.MsiSha256 != AmdSettings26111.MsiSha256)
             throw new InvalidDataException("M195_M140_MSI_CHANGED_AFTER_EXTRACTION");
-        var installedIdentity = M195WindowsAmdSettingsMsiIdentity.ReadExactMsiProperties(msi);
-        M195WindowsAmdSettingsMsiIdentity.RequirePinned26111(installedIdentity);
+        var installedIdentity = WindowsAmdSettingsMsiIdentity.ReadExactMsiProperties(msi);
+        WindowsAmdSettingsMsiIdentity.RequirePinned26111(installedIdentity);
         if (installedIdentity != prepared.Identity)
             throw new InvalidDataException("M195_M140_MSI_IDENTITY_CHANGED");
 
@@ -64,7 +64,7 @@ internal static class M195WindowsAmdSettingsInstall
         string evidence = Path.Combine(root, "M195-AMDSettings-Installation.json");
         var attempts = new List<Attempt>();
         string storeStatus = "STORE_NOT_RUN";
-        string originalInf = M195WindowsBindIdentity.RequirePublishedOemInf(assigned.PublishedInf);
+        string originalInf = WindowsBindIdentity.RequirePublishedOemInf(assigned.PublishedInf);
         bool enteredMsi = false;
         string state = "PREPARED_NOT_STARTED";
         int? finalExit = null;
@@ -98,7 +98,7 @@ internal static class M195WindowsAmdSettingsInstall
 
         async Task<LifecycleSequence.PrebootObservation> RequireGpuAsync()
         {
-            var observation = await M195WindowsPrebootObservation.ObserveAsync(
+            var observation = await WindowsPrebootObservation.ObserveAsync(
                 device, assigned, CancellationToken.None);
             if (observation.Classification == LifecycleSequence.PrebootState.Reject)
                 throw new InvalidDataException("M195_M140_GPU_ASSIGNMENT_CHANGED_DURING_SOFTWARE");
@@ -109,7 +109,7 @@ internal static class M195WindowsAmdSettingsInstall
         {
             _ = await RequireGpuAsync();
             await PersistAsync(state);
-            var store = await M195WindowsStoreAmdSettingsCleanup.RemoveCurrentUserAsync(
+            var store = await WindowsStoreAmdSettingsCleanup.RemoveCurrentUserAsync(
                 root, token);
             storeStatus = store.Status;
             _ = await RequireGpuAsync();
@@ -118,9 +118,9 @@ internal static class M195WindowsAmdSettingsInstall
 
             string native = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-                M195AmdSettings26111.NativeFrontendRelative.Replace('/',
+                AmdSettings26111.NativeFrontendRelative.Replace('/',
                     Path.DirectorySeparatorChar));
-            if (M195WindowsAmdSettingsMsiIdentity.ExactTargetInstalled() &&
+            if (WindowsAmdSettingsMsiIdentity.ExactTargetInstalled() &&
                 File.Exists(native))
             {
                 state = "ALREADY_INSTALLED_TARGET_MSI_AND_FRONTEND";
@@ -147,7 +147,7 @@ internal static class M195WindowsAmdSettingsInstall
                 var start = new ProcessStartInfo(msiexec) {
                     UseShellExecute = false, CreateNoWindow = true
                 };
-                foreach (string a in M195AmdSettings26111.BuildMsiexecArguments(
+                foreach (string a in AmdSettings26111.BuildMsiexecArguments(
                     isInstall, target, log))
                     start.ArgumentList.Add(a);
                 enteredMsi = true;
@@ -191,14 +191,14 @@ internal static class M195WindowsAmdSettingsInstall
             {
                 string log = await File.ReadAllTextAsync(first.LogFile, token);
                 string[] blockers =
-                    M195AmdSettings26111.ReadVerifiedDowngradeBlockerCodes(
+                    AmdSettings26111.ReadVerifiedDowngradeBlockerCodes(
                         first.ExitCode, log).ToArray();
                 if (blockers.Length > 0)
                 {
                     var registered =
-                        M195WindowsAmdSettingsMsiIdentity.EnumerateRelatedDesktopProducts();
-                    IReadOnlyList<M195AmdSettings26111.RegisteredProduct> exact =
-                        M195AmdSettings26111.RequireVerifiedBlockers(blockers, registered);
+                        WindowsAmdSettingsMsiIdentity.EnumerateRelatedDesktopProducts();
+                    IReadOnlyList<AmdSettings26111.RegisteredProduct> exact =
+                        AmdSettings26111.RequireVerifiedBlockers(blockers, registered);
                     _ = await RequireGpuAsync();
                     int index = 2;
                     foreach (var product in exact)
@@ -207,8 +207,8 @@ internal static class M195WindowsAmdSettingsInstall
                         Attempt removal = await RunOnceAsync(
                             "REMOVE_VERIFIED_WIX_BLOCKER", product.Code,
                             index++, false, TimeSpan.FromMinutes(20));
-                        if (!M195AmdSettings26111.IsTargetMsiSuccess(removal.ExitCode) ||
-                            M195WindowsAmdSettingsMsiIdentity
+                        if (!AmdSettings26111.IsTargetMsiSuccess(removal.ExitCode) ||
+                            WindowsAmdSettingsMsiIdentity
                                 .EnumerateRelatedDesktopProducts().Any(item =>
                                     item.Code.Equals(product.Code,
                                         StringComparison.OrdinalIgnoreCase)))
@@ -219,7 +219,7 @@ internal static class M195WindowsAmdSettingsInstall
                     // Re-check exact MSI package bytes and target GPU identity
                     // before the single permitted retry, not before every
                     // arbitrarily high version-number comparison.
-                    if (Hash(msi) != M195AmdSettings26111.MsiSha256)
+                    if (Hash(msi) != AmdSettings26111.MsiSha256)
                         throw new InvalidDataException("M195_M184_MSI_CHANGED_BEFORE_RETRY");
                     _ = await RequireGpuAsync();
                     latest = await RunOnceAsync("INSTALL_RETRY_ONCE",
@@ -230,8 +230,8 @@ internal static class M195WindowsAmdSettingsInstall
             _ = await RequireGpuAsync();
             bool nativeExists = File.Exists(native);
             bool targetProductInstalled =
-                M195WindowsAmdSettingsMsiIdentity.ExactTargetInstalled();
-            bool verified = M195AmdSettings26111.IsTargetMsiSuccess(latest.ExitCode) &&
+                WindowsAmdSettingsMsiIdentity.ExactTargetInstalled();
+            bool verified = AmdSettings26111.IsTargetMsiSuccess(latest.ExitCode) &&
                 latest.LogSha256 is not null &&
                 nativeExists && targetProductInstalled;
             state = verified

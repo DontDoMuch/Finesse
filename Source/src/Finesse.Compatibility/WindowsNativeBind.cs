@@ -13,7 +13,7 @@ namespace Finesse.Compatibility;
 /// stage and explicitly complete original-catalog registration, dual-trust
 /// evidence, AMD Software, reboot and postboot separately.
 /// </summary>
-public static class M195WindowsNativeBind
+public static class WindowsNativeBind
 {
     private const uint ForceUpdate = 1;
     private static readonly Regex HashLine = new(
@@ -36,7 +36,7 @@ public static class M195WindowsNativeBind
     public static BindPlan RequirePlan(
         LifecycleSequence.Device device,
         LifecycleSequence.AssignedDriver original,
-        M195WindowsGpuInventory.ExactGpu observed,
+        WindowsGpuInventory.ExactGpu observed,
         string stagedPublishedInf, string stagedHardwareId,
         string stagedInstanceId, string candidateInfText)
     {
@@ -52,21 +52,21 @@ public static class M195WindowsNativeBind
             !string.Equals(stagedInstanceId, device.InstanceId,
                 StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("M195_BIND_GPU_IDENTITY_DRIFT");
-        if (observed.Display.ClassGuid != M195WindowsGpuInventory.DisplayClass ||
+        if (observed.Display.ClassGuid != WindowsGpuInventory.DisplayClass ||
             !string.Equals(observed.Display.PublishedInf, original.PublishedInf,
                 StringComparison.OrdinalIgnoreCase) ||
             !string.Equals(observed.Display.Version, original.Version,
                 StringComparison.Ordinal) ||
             string.IsNullOrWhiteSpace(original.Version))
             throw new InvalidDataException("M195_BIND_BASELINE_ASSIGNMENT_DRIFT");
-        var proposal = M195WindowsBindIdentity.InspectProposedBind(
+        var proposal = WindowsBindIdentity.InspectProposedBind(
             observed, candidateInfText);
         if (!string.Equals(stagedHardwareId, proposal.HardwareId,
                 StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("M195_BIND_STAGED_HARDWARE_ID_DRIFT");
         return new BindPlan(device.InstanceId, proposal.HardwareId,
-            M195WindowsBindIdentity.RequirePublishedOemInf(stagedPublishedInf),
-            M195WindowsBindIdentity.RequireOriginalInf(original.PublishedInf),
+            WindowsBindIdentity.RequirePublishedOemInf(stagedPublishedInf),
+            WindowsBindIdentity.RequireOriginalInf(original.PublishedInf),
             original.Version, device.Profile);
     }
 
@@ -78,9 +78,9 @@ public static class M195WindowsNativeBind
     /// possible and record its actual observed Code 0 state.
     /// </summary>
     internal static async Task<BindReceipt> BindAsync(
-        M195LiveSigningPreflight.Verified preflight,
-        M195LiveCatalogSigner.Signed signed,
-        M195WindowsDriverStoreStage.StageReceipt stage,
+        LiveSigningPreflight.Verified preflight,
+        LiveCatalogSigner.Signed signed,
+        WindowsDriverStoreStage.StageReceipt stage,
         LifecycleSequence.Device device,
         LifecycleSequence.AssignedDriver original,
         LifecycleSequence.Baseline baseline,
@@ -116,8 +116,8 @@ public static class M195WindowsNativeBind
         string? backupInf = VerifyRecoveryExport(original, baseline);
 
         token.ThrowIfCancellationRequested();
-        var before = M195WindowsGpuInventory.RequireUniqueExactGpu(
-            await M195WindowsGpuInventory.EnumerateAsync(token));
+        var before = WindowsGpuInventory.RequireUniqueExactGpu(
+            await WindowsGpuInventory.EnumerateAsync(token));
         string candidateInf = await File.ReadAllTextAsync(preflight.PreparedInf, token);
         BindPlan plan = RequirePlan(device, original, before,
             stage.PublishedInf, stage.BindHardwareId, stage.HardwareInstanceId,
@@ -125,7 +125,7 @@ public static class M195WindowsNativeBind
 
         // Check the ACTUAL published and DriverStore INF+CAT, not only the
         // preparation folder or a stage API success Boolean.
-        _ = M195WindowsDriverStoreLocator.RequireFinesse26111Package(
+        _ = WindowsDriverStoreLocator.RequireFinesse26111Package(
             stage.PublishedInf, preflight.PreparedInf, signed.CatalogPath,
             signed.SignedCatalogSha256);
 
@@ -141,7 +141,7 @@ public static class M195WindowsNativeBind
             IntPtr.Zero, plan.HardwareId, preflight.PreparedInf, ForceUpdate,
             out bool rebootRequired);
         int win32 = nativeAccepted ? 0 : Marshal.GetLastWin32Error();
-        M195WindowsGpuInventory.ExactGpu? after = null;
+        WindowsGpuInventory.ExactGpu? after = null;
         string? observationError = null;
         if (nativeAccepted)
         {
@@ -149,8 +149,8 @@ public static class M195WindowsNativeBind
             {
                 try
                 {
-                    after = M195WindowsGpuInventory.RequireUniqueExactGpu(
-                        await M195WindowsGpuInventory.EnumerateAsync(CancellationToken.None));
+                    after = WindowsGpuInventory.RequireUniqueExactGpu(
+                        await WindowsGpuInventory.EnumerateAsync(CancellationToken.None));
                     if (IsExpectedAssigned(plan, after)) break;
                 }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -214,7 +214,7 @@ public static class M195WindowsNativeBind
     }
 
     private static bool IsExpectedAssigned(BindPlan plan,
-        M195WindowsGpuInventory.ExactGpu observed) =>
+        WindowsGpuInventory.ExactGpu observed) =>
         observed.Profile == plan.Profile &&
         string.Equals(observed.Display.InstanceId, plan.InstanceId,
             StringComparison.OrdinalIgnoreCase) &&
@@ -246,7 +246,7 @@ public static class M195WindowsNativeBind
             throw new InvalidDataException("M195_BIND_BACKUP_MANIFEST_MISSING");
         string liveOriginal = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.Windows), "INF",
-            M195WindowsBindIdentity.RequirePublishedOemInf(original.PublishedInf));
+            WindowsBindIdentity.RequirePublishedOemInf(original.PublishedInf));
         RejectReparseAncestors(liveOriginal);
         if (!File.Exists(liveOriginal))
             throw new FileNotFoundException("Original published INF unavailable.", liveOriginal);
@@ -330,8 +330,8 @@ public static class M195WindowsNativeBind
         // Verify backup contents before asking SetupAPI/NewDev to change any
         // device. No backup is permitted to produce a fabricated Code0.
         string? savedInf = VerifyRecoveryExport(original, baseline);
-        var observed = M195WindowsGpuInventory.RequireUniqueExactGpu(
-            await M195WindowsGpuInventory.EnumerateAsync(token));
+        var observed = WindowsGpuInventory.RequireUniqueExactGpu(
+            await WindowsGpuInventory.EnumerateAsync(token));
         if (observed.Profile != device.Profile ||
             !string.Equals(observed.Display.InstanceId, device.InstanceId,
                 StringComparison.OrdinalIgnoreCase))
@@ -351,12 +351,12 @@ public static class M195WindowsNativeBind
                 observed.Display.PublishedInf, observed.Display.Version,
                 observed.Display.ProblemCode, true,
                 "RECOVERY_VERIFIED_CODE0_BASELINE");
-        string? hardwareId = M195WindowsGpuInventory.SelectRecoveryHardwareId(observed);
+        string? hardwareId = WindowsGpuInventory.SelectRecoveryHardwareId(observed);
         if (hardwareId is null)
             throw new InvalidDataException("M195_PREBOOT_RECOVERY_EXACT_HARDWARE_ID_MISSING");
         var plan = new BindPlan(device.InstanceId, hardwareId,
-            M195WindowsBindIdentity.RequirePublishedOemInf(bound.PublishedInf),
-            M195WindowsBindIdentity.RequireOriginalInf(original.PublishedInf),
+            WindowsBindIdentity.RequirePublishedOemInf(bound.PublishedInf),
+            WindowsBindIdentity.RequireOriginalInf(original.PublishedInf),
             original.Version, device.Profile);
         return await TryRestoreAsync(plan, savedInf);
     }
@@ -370,7 +370,7 @@ public static class M195WindowsNativeBind
     internal static Task<RecoveryEvidence> RestoreAfterPostbootFailureAsync(
         LifecycleSequence.PendingPostboot pending,
         string observedHardwareId,
-        M195WindowsGpuInventory.ExactGpu observed)
+        WindowsGpuInventory.ExactGpu observed)
     {
         PostbootTicketContract.RequireValid(pending);
         ArgumentNullException.ThrowIfNull(observed);
@@ -412,13 +412,13 @@ public static class M195WindowsNativeBind
         bool accepted = UpdateDriverForPlugAndPlayDevicesW(
             IntPtr.Zero, plan.HardwareId, backupInf, ForceUpdate, out bool restart);
         int code = accepted ? 0 : Marshal.GetLastWin32Error();
-        M195WindowsGpuInventory.ExactGpu? observed = null;
+        WindowsGpuInventory.ExactGpu? observed = null;
         for (int i = 0; accepted && i < 6; i++)
         {
             try
             {
-                observed = M195WindowsGpuInventory.RequireUniqueExactGpu(
-                    await M195WindowsGpuInventory.EnumerateAsync(CancellationToken.None));
+                observed = WindowsGpuInventory.RequireUniqueExactGpu(
+                    await WindowsGpuInventory.EnumerateAsync(CancellationToken.None));
                 if (observed.Profile == plan.Profile &&
                     string.Equals(observed.Display.InstanceId, plan.InstanceId,
                         StringComparison.OrdinalIgnoreCase) &&
@@ -446,7 +446,7 @@ public static class M195WindowsNativeBind
     /// </summary>
     public static string ClassifyRecovery(
         bool apiAccepted, bool restartRequired, BindPlan plan,
-        M195WindowsGpuInventory.ExactGpu? observed)
+        WindowsGpuInventory.ExactGpu? observed)
     {
         ArgumentNullException.ThrowIfNull(plan);
         if (!apiAccepted)

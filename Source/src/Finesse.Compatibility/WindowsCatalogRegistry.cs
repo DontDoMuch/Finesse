@@ -10,7 +10,7 @@ namespace Finesse.Compatibility;
 /// driver verification subsystem (SHA-256). No catalog registration, removal,
 /// certificate-store modification, GPU bind or reboot.
 /// </summary>
-public static class M195WindowsCatalogRegistry
+public static class WindowsCatalogRegistry
 {
     private static readonly Guid DriverActionVerify =
         new("F750E6C3-38EE-11D1-85E5-00C04FC295EE");

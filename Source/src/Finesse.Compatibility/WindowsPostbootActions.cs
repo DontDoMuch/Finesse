@@ -16,7 +16,7 @@ internal sealed class WindowsPostbootActions : LifecycleSequence.IPostbootAction
     private readonly string _reports;
     private string? _firstFile;
     private LifecycleSequence.PostbootObservation? _first;
-    private M195WindowsGpuInventory.ExactGpu? _observed;
+    private WindowsGpuInventory.ExactGpu? _observed;
     private string? _inventoryError;
 
     internal WindowsPostbootActions(
@@ -236,20 +236,20 @@ internal sealed class WindowsPostbootActions : LifecycleSequence.IPostbootAction
             throw new InvalidDataException("M195_STEP12_FIRST_CAPTURE_WRONG_TRANSACTION");
         token.ThrowIfCancellationRequested();
         string boot = PostbootTicketContract.CurrentBootUtc();
-        IReadOnlyList<M195WindowsGpuInventory.ObservedDisplay> inventory = [];
+        IReadOnlyList<WindowsGpuInventory.ObservedDisplay> inventory = [];
         try
         {
-            inventory = await M195WindowsGpuInventory.EnumerateAsync(token);
-            _observed = M195WindowsGpuInventory.RequireUniqueExactGpu(inventory);
+            inventory = await WindowsGpuInventory.EnumerateAsync(token);
+            _observed = WindowsGpuInventory.RequireUniqueExactGpu(inventory);
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
             _inventoryError = error.GetType().Name + ": " + error.Message;
         }
-        bool software = M195WindowsAmdSettingsMsiIdentity.ExactTargetInstalled() &&
+        bool software = WindowsAmdSettingsMsiIdentity.ExactTargetInstalled() &&
             File.Exists(Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-                M195AmdSettings26111.NativeFrontendRelative.Replace('/',
+                AmdSettings26111.NativeFrontendRelative.Replace('/',
                     Path.DirectorySeparatorChar)));
         var first = new LifecycleSequence.PostbootObservation(
             _observed?.Display.InstanceId ?? "",
@@ -305,8 +305,8 @@ internal sealed class WindowsPostbootActions : LifecycleSequence.IPostbootAction
         object? nativeReceipt = null;
         try
         {
-            var current = M195WindowsGpuInventory.RequireUniqueExactGpu(
-                await M195WindowsGpuInventory.EnumerateAsync(token));
+            var current = WindowsGpuInventory.RequireUniqueExactGpu(
+                await WindowsGpuInventory.EnumerateAsync(token));
             if (current.Profile != HandheldProfiles.Resolve(pending.ExactHardwareId) ||
                 !string.Equals(current.Display.InstanceId, pending.InstanceId,
                     StringComparison.OrdinalIgnoreCase))
@@ -326,14 +326,14 @@ internal sealed class WindowsPostbootActions : LifecycleSequence.IPostbootAction
             }
             else
             {
-                string? hardwareId = M195WindowsGpuInventory.SelectRecoveryHardwareId(current);
+                string? hardwareId = WindowsGpuInventory.SelectRecoveryHardwareId(current);
                 if (hardwareId is null)
                 {
                     status = "RECOVERY_BIND_HARDWARE_ID_NOT_PRESENT";
                 }
                 else
                 {
-                    var recovery = await M195WindowsNativeBind
+                    var recovery = await WindowsNativeBind
                         .RestoreAfterPostbootFailureAsync(pending, hardwareId, current);
                     nativeReceipt = recovery;
                     status = recovery.Status;

@@ -35,10 +35,10 @@ public static class PostbootTicketContract
             !IsSha(state.ExpectedMainCatalogSha256) ||
             !IsBootUtc(state.RegisteredBootIdentity))
             throw new InvalidDataException("M195_POSTBOOT_TICKET_IDENTITY_INVALID");
-        _ = M195WindowsBindIdentity.RequirePublishedOemInf(state.ExpectedPublishedInf);
-        _ = M195WindowsBindIdentity.RequireOriginalInf(state.OriginalPublishedInf);
+        _ = WindowsBindIdentity.RequirePublishedOemInf(state.ExpectedPublishedInf);
+        _ = WindowsBindIdentity.RequireOriginalInf(state.OriginalPublishedInf);
         if (state.VerifiedBackupDirectory is not null)
-            _ = M195WindowsBindIdentity.RequirePublishedOemInf(state.OriginalPublishedInf);
+            _ = WindowsBindIdentity.RequirePublishedOemInf(state.OriginalPublishedInf);
     }
 
     /// <summary>

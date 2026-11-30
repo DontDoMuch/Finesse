@@ -5,12 +5,12 @@ namespace Finesse.Compatibility;
 /// INTERNAL and disconnected from WindowsPreparationActions / GUI until
 /// Steps 11-12 implement verified postboot and rollback.
 /// </summary>
-internal static class M195WindowsStep10Native
+internal static class WindowsStep10Native
 {
     internal sealed record Result(
         LifecycleSequence.SoftwareResult Software,
-        M195WindowsAmdSettingsInstall.Outcome Installed,
-        M195AmdSettingsMsiPreparation.Prepared Source);
+        WindowsAmdSettingsInstall.Outcome Installed,
+        AmdSettingsMsiPreparation.Prepared Source);
 
     internal static async Task<Result> ExecuteAsync(
         LifecycleSequence.Device device,
@@ -34,24 +34,24 @@ internal static class M195WindowsStep10Native
         // does not independently identify the exact signed/assigned GPU.
         if (device.Profile != HandheldProfiles.Resolve(device.ExactHardwareId) ||
             !assigned.SignedOnce ||
-            assigned.TargetDriverVersion != M195AmdSettings26111.TargetDriverVersion ||
+            assigned.TargetDriverVersion != AmdSettings26111.TargetDriverVersion ||
             string.IsNullOrWhiteSpace(assigned.MainSignedCatalogSha256))
             throw new InvalidDataException("M195_STEP10_NOT_THE_VERIFIED_STEP8_DRIVER");
 
-        var observation = await M195WindowsPrebootObservation.ObserveAsync(
+        var observation = await WindowsPrebootObservation.ObserveAsync(
             device, assigned, token);
         if (observation.Classification == LifecycleSequence.PrebootState.Reject)
             throw new InvalidDataException("M195_STEP10_PREBOOT_EXACT_GPU_NOT_ASSIGNED");
 
-        M195AmdSettingsMsiPreparation.Prepared prepared =
-            await M195AmdSettingsMsiPreparation.PrepareAsync(
+        AmdSettingsMsiPreparation.Prepared prepared =
+            await AmdSettingsMsiPreparation.PrepareAsync(
                 officialAmd, originalExtraction, verified7zr,
                 pinnedPortable7zipRelease, newSoftwareWorkspace, token);
-        M195WindowsAmdSettingsInstall.Outcome outcome =
-            await M195WindowsAmdSettingsInstall.ExecuteAsync(
+        WindowsAmdSettingsInstall.Outcome outcome =
+            await WindowsAmdSettingsInstall.ExecuteAsync(
                 device, assigned, prepared, freshEvidenceDirectory, token);
         if (outcome.InstalledAndVerified)
-            await M195WindowsDvr26111.RunAsync(device, assigned, prepared,
+            await WindowsDvr26111.RunAsync(device, assigned, prepared,
                 freshEvidenceDirectory, token);
         // MSI result 3010 is a deferred reboot request only; never reboot
         // directly here. The future Step 11 owns one planned Windows restart.

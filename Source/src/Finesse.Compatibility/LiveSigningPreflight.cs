@@ -9,7 +9,7 @@ namespace Finesse.Compatibility;
 /// signer trust, sign, stage, bind, or modify Windows. The future single live
 /// signer must consume a validated preflight, not an arbitrary CAT path.
 /// </summary>
-public static class M195LiveSigningPreflight
+public static class LiveSigningPreflight
 {
     public const string PinnedMicrosoftSignToolSha256 =
         "80972965E7FC311D293222B1A0E2C1BFB60F363239173964DBE2A71638314B9F";

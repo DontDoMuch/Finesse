@@ -14,7 +14,7 @@ namespace Finesse.Compatibility;
 /// original-driver export. NO /force, /uninstall, Root or LocalMachine trust
 /// deletion, OEM extension deletion, or current GPU driver removal.
 /// </summary>
-internal static class M195WindowsScopedCleanup
+internal static class WindowsScopedCleanup
 {
     internal sealed record Candidate(string PublishedInf, string Sha256);
     internal sealed record PackageAction(string PublishedInf, string Sha256,
@@ -108,7 +108,7 @@ internal static class M195WindowsScopedCleanup
                         throw new UnauthorizedAccessException(
                             "M195_M192_REQUIRES_EXISTING_ELEVATED_INSTALLER");
                 }
-                string baselineInf = M195WindowsBindIdentity.RequirePublishedOemInf(
+                string baselineInf = WindowsBindIdentity.RequirePublishedOemInf(
                     original.PublishedInf);
                 string infDir = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.Windows), "INF");
@@ -149,7 +149,7 @@ internal static class M195WindowsScopedCleanup
                     // The original M192 contract only examines INACTIVE driver
                     // packages. Check all present Display devnodes, and rely
                     // on PnPUtil's default in-use refusal as a second barrier.
-                    var allDisplay = await M195WindowsGpuInventory.EnumerateAsync(token);
+                    var allDisplay = await WindowsGpuInventory.EnumerateAsync(token);
                     if (allDisplay.Any(d =>
                         string.Equals(d.PublishedInf, published,
                             StringComparison.OrdinalIgnoreCase)))
@@ -289,8 +289,8 @@ internal static class M195WindowsScopedCleanup
         LifecycleSequence.AssignedDriver original,
         string originalInfPath, string expectedHash, CancellationToken token)
     {
-        var observed = M195WindowsGpuInventory.RequireUniqueExactGpu(
-            await M195WindowsGpuInventory.EnumerateAsync(token));
+        var observed = WindowsGpuInventory.RequireUniqueExactGpu(
+            await WindowsGpuInventory.EnumerateAsync(token));
         if (observed.Profile != device.Profile ||
             !string.Equals(observed.Display.InstanceId, device.InstanceId,
                 StringComparison.OrdinalIgnoreCase) ||

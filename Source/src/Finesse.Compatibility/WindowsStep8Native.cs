@@ -11,9 +11,9 @@ namespace Finesse.Compatibility;
 /// connected to the production GUI or WindowsPreparationActions: Steps
 /// 10-12 (AMD Software then single reboot then postboot recovery) are unfinished.
 /// </summary>
-internal static class M195WindowsStep8Native
+internal static class WindowsStep8Native
 {
-    internal static async Task<M195Step8Sequence.Outcome> ExecuteAsync(
+    internal static async Task<Step8Sequence.Outcome> ExecuteAsync(
         LifecycleSequence.Device device,
         LifecycleSequence.AssignedDriver original,
         LifecycleSequence.Baseline baseline,
@@ -31,8 +31,8 @@ internal static class M195WindowsStep8Native
 
         // The complete, real Windows Step-7 result is mandatory. Do not synthesize
         // ExitCode=0 or a success receipt from a GUI-only DTO.
-        M195LiveSigningPreflight.Verified preflight =
-            M195LiveSigningPreflight.Validate(
+        LiveSigningPreflight.Verified preflight =
+            LiveSigningPreflight.Validate(
                 prepared.UnsignedStage, prepared.Candidate, generated,
                 original194ManifestText, verifiedSignToolExe);
 
@@ -48,8 +48,8 @@ internal static class M195WindowsStep8Native
         var adapter = new WindowsPhases(preflight, device, original, baseline);
         try
         {
-            var result = await M195Step8Sequence.ExecuteAsync(
-                new M195Step8Sequence.Context(device, original, baseline),
+            var result = await Step8Sequence.ExecuteAsync(
+                new Step8Sequence.Context(device, original, baseline),
                 adapter, token);
             await WriteReceiptAsync(receipt, new {
                 Schema = "Finesse.M195.Step8.v1",
@@ -89,15 +89,15 @@ internal static class M195WindowsStep8Native
         }
     }
 
-    private sealed class WindowsPhases : M195Step8Sequence.IActions
+    private sealed class WindowsPhases : Step8Sequence.IActions
     {
-        private readonly M195LiveSigningPreflight.Verified _verified;
+        private readonly LiveSigningPreflight.Verified _verified;
         private readonly LifecycleSequence.Device _device;
         private readonly LifecycleSequence.AssignedDriver _original;
         private readonly LifecycleSequence.Baseline _baseline;
-        private M195LiveCatalogSigner.Signed? _signer;
-        private M195WindowsDriverStoreStage.StageReceipt? _stage;
-        private M195WindowsNativeBind.BindReceipt? _bind;
+        private LiveCatalogSigner.Signed? _signer;
+        private WindowsDriverStoreStage.StageReceipt? _stage;
+        private WindowsNativeBind.BindReceipt? _bind;
 
         // Native stages may write their receipt and then throw, especially
         // after an attempted bind/rollback. Never omit a real failure receipt
@@ -116,7 +116,7 @@ internal static class M195WindowsStep8Native
         internal object? RecoveryEvidence { get; private set; }
 
         internal WindowsPhases(
-            M195LiveSigningPreflight.Verified verified,
+            LiveSigningPreflight.Verified verified,
             LifecycleSequence.Device device,
             LifecycleSequence.AssignedDriver original,
             LifecycleSequence.Baseline baseline)
@@ -127,32 +127,32 @@ internal static class M195WindowsStep8Native
             _baseline = baseline;
         }
 
-        public async Task<M195Step8Sequence.SignedPackage> SignOnceAsync(
+        public async Task<Step8Sequence.SignedPackage> SignOnceAsync(
             CancellationToken token)
         {
             if (_signer is not null)
                 throw new InvalidOperationException("M195_STEP8_SIGNER_ALREADY_CREATED");
-            _signer = await M195LiveCatalogSigner.SignAsync(_verified, token);
+            _signer = await LiveCatalogSigner.SignAsync(_verified, token);
             return new(_signer.SignedCatalogSha256, true, _signer.TrustRetained);
         }
 
-        public async Task<M195Step8Sequence.StagedPackage> StageAsync(
-            M195Step8Sequence.SignedPackage signed, CancellationToken token)
+        public async Task<Step8Sequence.StagedPackage> StageAsync(
+            Step8Sequence.SignedPackage signed, CancellationToken token)
         {
             if (_signer is null || _stage is not null ||
                 !signed.CatalogSha256.Equals(_signer.SignedCatalogSha256,
                     StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("M195_STEP8_SIGN_STAGE_SEQUENCE_INVALID");
-            _stage = await M195WindowsDriverStoreStage.StageOnlyAsync(
+            _stage = await WindowsDriverStoreStage.StageOnlyAsync(
                 _verified, _signer, _device, _baseline, token);
-            _ = M195WindowsDriverStoreLocator.RequireFinesse26111Package(
+            _ = WindowsDriverStoreLocator.RequireFinesse26111Package(
                 _stage.PublishedInf, _verified.PreparedInf,
                 _signer.CatalogPath, _signer.SignedCatalogSha256);
             return new(_stage.PublishedInf, _stage.SignedCatalogSha256, true);
         }
 
-        public async Task<M195Step8Sequence.BoundAssignment> BindAsync(
-            M195Step8Sequence.StagedPackage staged, CancellationToken token)
+        public async Task<Step8Sequence.BoundAssignment> BindAsync(
+            Step8Sequence.StagedPackage staged, CancellationToken token)
         {
             if (_stage is null || _signer is null || _bind is not null ||
                 !string.Equals(staged.PublishedInf, _stage.PublishedInf,
@@ -160,26 +160,26 @@ internal static class M195WindowsStep8Native
                 throw new InvalidOperationException("M195_STEP8_STAGE_BIND_SEQUENCE_INVALID");
             // BindAsync internally attempts and records recovery if a native
             // call fails or the assigned active GPU does not match.
-            _bind = await M195WindowsNativeBind.BindAsync(
+            _bind = await WindowsNativeBind.BindAsync(
                 _verified, _signer, _stage, _device, _original, _baseline, token);
             return new(_bind.ObservedPublishedInf, _bind.ObservedVersion,
                 checked((int)_bind.ObservedProblemCode), _bind.RebootRequired,
                 _bind.NativeAccepted);
         }
 
-        public async Task<M195Step8Sequence.TrustEvidence>
+        public async Task<Step8Sequence.TrustEvidence>
             AuditAndRegisterOriginalAsync(
-                M195Step8Sequence.BoundAssignment bound, CancellationToken token)
+                Step8Sequence.BoundAssignment bound, CancellationToken token)
         {
             if (_bind is null || _stage is null || _signer is null)
                 throw new InvalidOperationException("M195_STEP8_AUDIT_BEFORE_BIND");
             string folder = _verified.EvidenceDirectory;
             string beforePath = Path.Combine(folder,
                 "M195-Step8-DualCatalog-Initial.json");
-            M195WindowsDualCatalogAudit.Audit initial;
+            WindowsDualCatalogAudit.Audit initial;
             try
             {
-                initial = await M195WindowsDualCatalogAudit.CaptureAsync(
+                initial = await WindowsDualCatalogAudit.CaptureAsync(
                     _device, bound.PublishedInf, _verified.PackageRoot,
                     _verified.OriginalAmdCatalog,
                     _signer.SignedCatalogSha256, _verified.PinnedSignTool,
@@ -190,7 +190,7 @@ internal static class M195WindowsStep8Native
                 return await WarningAsync(folder, ex, null);
             }
 
-            M195DualCatalogCoverage.Assessment current = initial.Assessment;
+            DualCatalogCoverage.Assessment current = initial.Assessment;
             string? warning = null;
             string evidence = initial.EvidenceFile;
             if (current.OriginalCatalogRegistrationSuggested)
@@ -200,7 +200,7 @@ internal static class M195WindowsStep8Native
                     string freshFolder = Path.Combine(folder,
                         "M195-Step8-OriginalCatalogRegistration");
                     var registration =
-                        await M195OriginalAmdCatalogRegistration.EnsureOriginalRegisteredAsync(
+                        await OriginalAmdCatalogRegistration.EnsureOriginalRegisteredAsync(
                             _device, bound.PublishedInf, _verified.PackageRoot,
                             _verified.OriginalAmdCatalog,
                             _signer.SignedCatalogSha256, _verified.PinnedSignTool,
@@ -221,11 +221,11 @@ internal static class M195WindowsStep8Native
         }
 
         public async Task RestoreAfterPostBindFailureAsync(
-            M195Step8Sequence.BoundAssignment bound, Exception originalError)
+            Step8Sequence.BoundAssignment bound, Exception originalError)
         {
             if (_bind is null)
                 throw new InvalidOperationException("M195_STEP8_RECOVERY_WITHOUT_BOUND_GPU");
-            var restored = await M195WindowsNativeBind.RestoreAfterStep8FailureAsync(
+            var restored = await WindowsNativeBind.RestoreAfterStep8FailureAsync(
                 _bind, _original, _baseline);
             RecoveryEvidence = new {
                 OriginalFailure = originalError.GetType().Name + ": " + originalError.Message,
@@ -241,8 +241,8 @@ internal static class M195WindowsStep8Native
                     "M195_STEP8_RECOVERY_UNVERIFIED:" + restored.Status);
         }
 
-        private static M195Step8Sequence.TrustEvidence MapAssessment(
-            M195DualCatalogCoverage.Assessment x, bool whcp,
+        private static Step8Sequence.TrustEvidence MapAssessment(
+            DualCatalogCoverage.Assessment x, bool whcp,
             string path, string? warning) =>
             new(x.OriginalCoverage, x.LocalCoverage,
                 x.RegisteredOriginalCoverage, x.RegisteredLocalCoverage,
@@ -250,9 +250,9 @@ internal static class M195WindowsStep8Native
                 warning ?? (x.DualTrustVerified ? null :
                     "DUAL_TRUST_14_OF_14_INCOMPLETE_REVIEW_EVIDENCE"));
 
-        private static async Task<M195Step8Sequence.TrustEvidence> WarningAsync(
+        private static async Task<Step8Sequence.TrustEvidence> WarningAsync(
             string folder, Exception error,
-            M195WindowsDualCatalogAudit.Audit? initial)
+            WindowsDualCatalogAudit.Audit? initial)
         {
             string evidence = Path.Combine(folder,
                 "M195-Step8-DualCatalog-Warning.json");

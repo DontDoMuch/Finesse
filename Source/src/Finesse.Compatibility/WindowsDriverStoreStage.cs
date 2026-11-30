@@ -13,7 +13,7 @@ namespace Finesse.Compatibility;
 /// The live GUI must not call it until binding, catalog registration and
 /// recovery are integrated into the same transaction.
 /// </summary>
-internal static class M195WindowsDriverStoreStage
+internal static class WindowsDriverStoreStage
 {
     internal sealed record StageReceipt(
         string PublishedInf, string SignedCatalogSha256,
@@ -22,8 +22,8 @@ internal static class M195WindowsDriverStoreStage
         bool DriverBindAttempted, bool OriginalCatalogRegistered);
 
     internal static async Task<StageReceipt> StageOnlyAsync(
-        M195LiveSigningPreflight.Verified preflight,
-        M195LiveCatalogSigner.Signed signed,
+        LiveSigningPreflight.Verified preflight,
+        LiveCatalogSigner.Signed signed,
         LifecycleSequence.Device expectedDevice,
         LifecycleSequence.Baseline recovery,
         CancellationToken token = default)
@@ -43,7 +43,7 @@ internal static class M195WindowsDriverStoreStage
             (!recovery.Verified && recovery.VerifiedExportDirectory is not null))
             throw new InvalidDataException("FINESSE_STAGE_BACKUP_RECEIPT_INVALID");
 
-        if (!M195LiveSigningPreflight.IsOwnedSigner(
+        if (!LiveSigningPreflight.IsOwnedSigner(
                 signed.SignerThumbprint, signed.SignerSubject) ||
             !signed.TrustRetained ||
             signed.SignedCatalogSha256 == preflight.UnsignedCatalogSha256 ||
@@ -52,13 +52,13 @@ internal static class M195WindowsDriverStoreStage
                 StringComparison.OrdinalIgnoreCase) ||
             HashFile(signed.CatalogPath) != signed.SignedCatalogSha256 ||
             HashFile(preflight.OriginalAmdCatalog) !=
-                M195LiveSigningPreflight.PinnedOriginalAmdMainCatalogSha256)
+                LiveSigningPreflight.PinnedOriginalAmdMainCatalogSha256)
             throw new InvalidDataException("M195_STAGE_SIGNER_OR_CATALOG_NOT_VERIFIED");
 
         // Re-identify the unique present device immediately before native
         // staging; never trust an earlier device selection alone.
-        var devices = await M195WindowsGpuInventory.EnumerateAsync(token);
-        var observed = M195WindowsGpuInventory.RequireUniqueExactGpu(devices);
+        var devices = await WindowsGpuInventory.EnumerateAsync(token);
+        var observed = WindowsGpuInventory.RequireUniqueExactGpu(devices);
         if (!string.Equals(observed.Display.InstanceId, expectedDevice.InstanceId,
                 StringComparison.OrdinalIgnoreCase) ||
             observed.Profile != expectedDevice.Profile ||
@@ -66,13 +66,13 @@ internal static class M195WindowsDriverStoreStage
                 expectedDevice.ExactHardwareId, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("M195_STAGE_DEVICE_CHANGED");
 
-        if (M195WindowsGpuInventory.EligibleForRecoveryExport(observed.Display) &&
+        if (WindowsGpuInventory.EligibleForRecoveryExport(observed.Display) &&
             !recovery.Verified)
             throw new InvalidDataException("FINESSE_STAGE_ELIGIBLE_BACKUP_NOT_VERIFIED");
 
         string infContents = await File.ReadAllTextAsync(preflight.PreparedInf, token);
-        M195WindowsBindIdentity.ProposedBind proposed =
-            M195WindowsBindIdentity.InspectProposedBind(observed, infContents);
+        WindowsBindIdentity.ProposedBind proposed =
+            WindowsBindIdentity.InspectProposedBind(observed, infContents);
         if (proposed.Profile != expectedDevice.Profile ||
             proposed.InstanceId != expectedDevice.InstanceId)
             throw new InvalidDataException("M195_STAGE_BIND_PREFLIGHT_MISMATCH");
@@ -93,7 +93,7 @@ internal static class M195WindowsDriverStoreStage
             string cleanup = "not attempted";
             try
             {
-                M195WindowsSignerCleanup.RemoveUnstagedSigner(signed,
+                WindowsSignerCleanup.RemoveUnstagedSigner(signed,
                     stageApiReportedSuccess: false);
                 cleanup = "scoped owned signer removed";
             }
@@ -117,7 +117,7 @@ internal static class M195WindowsDriverStoreStage
         // Once Windows stages the signed driver package, its trust must be
         // retained. An ambiguous INF/hash after success requires investigation,
         // NOT removal of the signer or a blind second staging call.
-        string published = M195WindowsBindIdentity.RequirePublishedOemInf(
+        string published = WindowsBindIdentity.RequirePublishedOemInf(
             Path.GetFileName(buffer.ToString()));
         string stagedInf = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.Windows),

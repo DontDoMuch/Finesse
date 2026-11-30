@@ -14,7 +14,7 @@ namespace Finesse.Compatibility;
 /// drivers, alter cert stores, bind the GPU, or reboot.
 /// INTERNAL: no GUI wiring before complete M195 signing/bind/rollback.
 /// </summary>
-internal static class M195OriginalAmdCatalogRegistration
+internal static class OriginalAmdCatalogRegistration
 {
     private const string ManagedName = "Finesse-AMD-26111-Official-WHCP.cat";
     private static readonly Guid DriverActionVerify =
@@ -27,7 +27,7 @@ internal static class M195OriginalAmdCatalogRegistration
         bool DualTrust14Of14,
         string Action, string BeforeEvidence,
         string AfterEvidence, string ReceiptFile,
-        M195DualCatalogCoverage.Assessment FinalAssessment);
+        DualCatalogCoverage.Assessment FinalAssessment);
 
     /// <summary>
     /// The ONLY mutating method. It first performs a fresh, independently
@@ -58,7 +58,7 @@ internal static class M195OriginalAmdCatalogRegistration
         string after = Path.Combine(folder, "M195-DualTrust-After.json");
         string receipt = Path.Combine(folder, "M195-OfficialCatalogRegistration.json");
 
-        var previous = await M195WindowsDualCatalogAudit.CaptureAsync(
+        var previous = await WindowsDualCatalogAudit.CaptureAsync(
             expectedDevice, publishedInf, preparedCandidateRoot, originalAmdCatalog,
             signedLocalCatalogSha256, verifiedSignToolExe, before, token);
         var d = previous.Assessment;
@@ -72,7 +72,7 @@ internal static class M195OriginalAmdCatalogRegistration
         if (d.RegisteredOriginalCoverage != 14)
         {
             string path = Path.GetFullPath(originalAmdCatalog);
-            string pinned = M195LiveSigningPreflight.PinnedOriginalAmdMainCatalogSha256;
+            string pinned = LiveSigningPreflight.PinnedOriginalAmdMainCatalogSha256;
             if (Sha(path) != pinned)
                 throw new InvalidDataException("M195_REGISTRATION_SOURCE_CAT_CHANGED");
 
@@ -98,7 +98,7 @@ internal static class M195OriginalAmdCatalogRegistration
 
         // Re-enumerate every critical member: successful AddCatalog alone is
         // insufficient; each installed AMD file must resolve to this CAT.
-        var following = await M195WindowsDualCatalogAudit.CaptureAsync(
+        var following = await WindowsDualCatalogAudit.CaptureAsync(
             expectedDevice, publishedInf, preparedCandidateRoot, originalAmdCatalog,
             signedLocalCatalogSha256, verifiedSignToolExe, after, token);
         var done = following.Assessment;
@@ -165,7 +165,7 @@ internal static class M195OriginalAmdCatalogRegistration
         }
     }
 
-    public static bool ShouldRegisterOriginal(M195DualCatalogCoverage.Assessment assessment)
+    public static bool ShouldRegisterOriginal(DualCatalogCoverage.Assessment assessment)
     {
         ArgumentNullException.ThrowIfNull(assessment);
         return assessment.OriginalCatalogRegistrationSuggested;

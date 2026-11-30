@@ -12,7 +12,7 @@ namespace Finesse.Compatibility;
 /// PnpUtilDriverPackageExporter. Export only; no driver deletion, installation,
 /// device binding, certificate-store changes, or restart.
 /// </summary>
-public static class M195WindowsRecoveryBaseline
+public static class WindowsRecoveryBaseline
 {
     public sealed record VerifiedExport(
         string OriginalInf, string OriginalDriverVersion, string PackageDirectory,
@@ -23,14 +23,14 @@ public static class M195WindowsRecoveryBaseline
         RegexOptions.CultureInvariant, TimeSpan.FromSeconds(2));
 
     public static async Task<VerifiedExport> ExportAsync(
-        M195WindowsGpuInventory.ExactGpu target, string freshRecoveryRoot,
+        WindowsGpuInventory.ExactGpu target, string freshRecoveryRoot,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(target);
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("pnputil export requires Windows");
-        if (M195WindowsGpuInventory.RequireUniqueExactGpu([target.Display]).Profile != target.Profile ||
-            !M195WindowsGpuInventory.EligibleForRecoveryExport(target.Display))
+        if (WindowsGpuInventory.RequireUniqueExactGpu([target.Display]).Profile != target.Profile ||
+            !WindowsGpuInventory.EligibleForRecoveryExport(target.Display))
             throw new InvalidDataException("M195_RECOVERY_ACTIVE_GPU_INELIGIBLE");
         string inf = target.Display.PublishedInf;
         if (!ExactOemInf.IsMatch(inf) || Path.GetFileName(inf) != inf)

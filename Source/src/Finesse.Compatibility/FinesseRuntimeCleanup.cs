@@ -102,7 +102,7 @@ internal static class FinesseRuntimeCleanup
             Path.Combine(root, "OfficialAmdDownload", amd.InstallerFileName),
             () => Path.Combine(FinessePaths.AmdCacheRoot(), amd.InstallerFileName),
             amd.ExactInstallerBytes, amd.InstallerSha256);
-        foreach (var pin in M195PinnedToolBootstrap.FrozenDownloadPins)
+        foreach (var pin in PinnedToolBootstrap.FrozenDownloadPins)
         {
             TryRemoveRedundantInput(
                 Path.Combine(root, "Tools", pin.RelativePath.Replace('/', Path.DirectorySeparatorChar)),
@@ -117,7 +117,7 @@ internal static class FinesseRuntimeCleanup
         {
             if (Directory.Exists(extracted))
             {
-                var packages = M195PinnedToolBootstrap.FrozenDownloadPins
+                var packages = PinnedToolBootstrap.FrozenDownloadPins
                     .Where(pin => pin.Name.EndsWith(".nupkg", StringComparison.OrdinalIgnoreCase)).ToArray();
                 if (packages.Length != 2)
                     throw new InvalidDataException("FINESSE_CLEANUP_TOOL_PACKAGE_CONTRACT");
@@ -171,7 +171,7 @@ internal static class FinesseRuntimeCleanup
         // container or inspect other sessions to discover empty directories.
         var emptyCandidates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         string toolsRoot = Path.Combine(root, "Tools");
-        foreach (var pin in M195PinnedToolBootstrap.FrozenDownloadPins)
+        foreach (var pin in PinnedToolBootstrap.FrozenDownloadPins)
         {
             string? parent = Path.GetDirectoryName(Path.Combine(toolsRoot,
                 pin.RelativePath.Replace('/', Path.DirectorySeparatorChar)));

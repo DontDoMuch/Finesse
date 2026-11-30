@@ -8,7 +8,7 @@ namespace Finesse.Compatibility;
 /// to SetupCopyOEMInf / UpdateDriverForPlugAndPlayDevices. This class never
 /// invokes either native mutating API.
 /// </summary>
-public static class M195WindowsBindIdentity
+public static class WindowsBindIdentity
 {
     private static readonly Regex PublishedOemInf = new(
         @"\Aoem[0-9]+\.inf\z", RegexOptions.IgnoreCase |
@@ -18,13 +18,13 @@ public static class M195WindowsBindIdentity
         string DriverInstallSection, HandheldProfile Profile);
 
     public static ProposedBind InspectProposedBind(
-        M195WindowsGpuInventory.ExactGpu observed, string candidateInf)
+        WindowsGpuInventory.ExactGpu observed, string candidateInf)
     {
         ArgumentNullException.ThrowIfNull(observed);
         ArgumentNullException.ThrowIfNull(candidateInf);
         if (string.IsNullOrWhiteSpace(candidateInf) || candidateInf.Length > 5_000_000)
             throw new InvalidDataException("M195_BIND_INVALID_INF_TEXT");
-        if (observed.Display.ClassGuid != M195WindowsGpuInventory.DisplayClass ||
+        if (observed.Display.ClassGuid != WindowsGpuInventory.DisplayClass ||
             observed.Profile != HandheldProfiles.Resolve(observed.Profile.HardwareId) ||
             string.IsNullOrWhiteSpace(observed.Display.InstanceId))
             throw new InvalidDataException("M195_BIND_UNVERIFIED_GPU_PROFILE");

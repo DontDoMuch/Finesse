@@ -6,7 +6,7 @@ namespace Finesse.Compatibility;
 /// These are the members that must be covered by both the authentic Microsoft
 /// AMD catalog and the locally signed candidate catalog.
 /// </summary>
-public static class M195AmdDualTrustTargets
+public static class AmdDualTrustTargets
 {
     public sealed record CriticalTarget(string Relative, string OriginalSha256);
 

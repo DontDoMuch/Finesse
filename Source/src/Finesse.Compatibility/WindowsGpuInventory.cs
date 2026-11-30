@@ -8,7 +8,7 @@ namespace Finesse.Compatibility;
 /// exact frozen M194 WindowsSignedDriverSource + M147 device selection.
 /// No WMI locale dependencies, PnP mutation, driver binding, or registry writes.
 /// </summary>
-public static class M195WindowsGpuInventory
+public static class WindowsGpuInventory
 {
     public static readonly Guid DisplayClass =
         new("4D36E968-E325-11CE-BFC1-08002BE10318");

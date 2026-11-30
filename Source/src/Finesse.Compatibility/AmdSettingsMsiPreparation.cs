@@ -11,12 +11,12 @@ namespace Finesse.Compatibility;
 /// Uses pinned 7zr plus the pinned official 7-Zip 26.06 SFX as a portable
 /// NSIS-capable extractor, NEVER installing 7-Zip or running AMD's SFX.
 /// </summary>
-internal static class M195AmdSettingsMsiPreparation
+internal static class AmdSettingsMsiPreparation
 {
     internal sealed record Prepared(
         string MsiPath, string MsiSha256, string CccSourcePath,
         string ExtractionEvidence, string DriverVersionManifest,
-        M195WindowsAmdSettingsMsiIdentity.PackageIdentity Identity,
+        WindowsAmdSettingsMsiIdentity.PackageIdentity Identity,
         string DvrMsiPath);
 
     internal static async Task<Prepared> PrepareAsync(
@@ -44,10 +44,10 @@ internal static class M195AmdSettingsMsiPreparation
             throw new InvalidDataException("M195_M140_ORIGINAL_AMD_CHANGED");
 
         string ccc = Path.Combine(extracted.DisplayRoot,
-            M195AmdSettings26111.SourceCccRelative.Replace('/',
+            AmdSettings26111.SourceCccRelative.Replace('/',
                 Path.DirectorySeparatorChar));
-        RequireFile(ccc, M195AmdSettings26111.CccBytes,
-            M195AmdSettings26111.CccSha256, "CCC2");
+        RequireFile(ccc, AmdSettings26111.CccBytes,
+            AmdSettings26111.CccSha256, "CCC2");
         var cccSignature = OfficialAmdInstallerVerifier.InspectWindowsSignature(ccc, token);
         if (!cccSignature.Trusted ||
             !cccSignature.Subject.Contains("Advanced Micro Devices",
@@ -63,11 +63,11 @@ internal static class M195AmdSettingsMsiPreparation
 
         string sfx = Path.GetFullPath(officialPortable7zipSfx);
         if (!string.Equals(Path.GetFileName(sfx),
-                M195AmdSettings26111.Portable7zipReleaseFileName,
+                AmdSettings26111.Portable7zipReleaseFileName,
                 StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("M195_M140_UNEXPECTED_7ZIP_RELEASE");
         RequireFile(sfx, null,
-            M195AmdSettings26111.Portable7zipReleaseSha256, "7ZIP_SFX");
+            AmdSettings26111.Portable7zipReleaseSha256, "7ZIP_SFX");
 
         string workspace = Path.GetFullPath(newWorkspace);
         if (Directory.Exists(workspace) || File.Exists(workspace))
@@ -106,10 +106,10 @@ internal static class M195AmdSettingsMsiPreparation
                 throw new InvalidDataException("M195_M140_NSIS_EXTRACT_EXIT_" + msiExit);
 
             string msi = Path.Combine(output,
-                M195AmdSettings26111.MsiRelative.Replace('/',
+                AmdSettings26111.MsiRelative.Replace('/',
                     Path.DirectorySeparatorChar));
-            RequireFile(msi, M195AmdSettings26111.MsiBytes,
-                M195AmdSettings26111.MsiSha256, "CCC_NEXT64_MSI");
+            RequireFile(msi, AmdSettings26111.MsiBytes,
+                AmdSettings26111.MsiSha256, "CCC_NEXT64_MSI");
             var signature = OfficialAmdInstallerVerifier.InspectWindowsSignature(msi, token);
             if (!signature.Trusted ||
                 (!string.IsNullOrWhiteSpace(signature.Subject) &&
@@ -124,21 +124,21 @@ internal static class M195AmdSettingsMsiPreparation
             RejectReparseAncestors(manifest);
             if (!File.Exists(component) || !File.Exists(manifest) ||
                 !File.ReadAllText(component).Contains(
-                    M195AmdSettings26111.TargetDriverVersion, StringComparison.Ordinal) ||
+                    AmdSettings26111.TargetDriverVersion, StringComparison.Ordinal) ||
                 !File.ReadAllText(component).Contains(
                     "ccc-next64.msi", StringComparison.Ordinal))
                 throw new InvalidDataException("M195_M140_CCC_MANIFEST_DRIVER_VERSION_MISMATCH");
 
-            var identity = M195WindowsAmdSettingsMsiIdentity.ReadExactMsiProperties(msi);
-            M195WindowsAmdSettingsMsiIdentity.RequirePinned26111(identity);
+            var identity = WindowsAmdSettingsMsiIdentity.ReadExactMsiProperties(msi);
+            WindowsAmdSettingsMsiIdentity.RequirePinned26111(identity);
             string evidence = Path.Combine(workspace, "M195-MSI-SourceVerification.json");
             await File.WriteAllTextAsync(evidence,
                 JsonSerializer.Serialize(new {
                     Schema = "Finesse.M195.M140.MSIIdentity.v1",
                     SourceAmdSha256 = actualAmd.Sha256,
-                    SourceCccSha256 = M195AmdSettings26111.CccSha256,
+                    SourceCccSha256 = AmdSettings26111.CccSha256,
                     OriginalSourceManifestSha256 = extracted.SourceManifestSha256,
-                    Portable7zipSha256 = M195AmdSettings26111.Portable7zipReleaseSha256,
+                    Portable7zipSha256 = AmdSettings26111.Portable7zipReleaseSha256,
                     ActualPortableExeSha256 = Hash(seven),
                     ActualPortableDllSha256 = Hash(sevenDll),
                     MsiSha256 = Hash(msi),
@@ -152,7 +152,7 @@ internal static class M195AmdSettingsMsiPreparation
                     RebootRequested = false
                 }, new JsonSerializerOptions { WriteIndented = true }),
                 new UTF8Encoding(false), token);
-            return new Prepared(msi, M195AmdSettings26111.MsiSha256,
+            return new Prepared(msi, AmdSettings26111.MsiSha256,
                 ccc, evidence, component, identity,
                 Path.Combine(output, "CN", "amddvr", "amddvr64", "amddvr64.msi"));
         }

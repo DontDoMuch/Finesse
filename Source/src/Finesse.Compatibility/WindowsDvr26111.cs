@@ -10,7 +10,7 @@ namespace Finesse.Compatibility;
 /// <summary>26.11.1 feature restoration candidate, based on the Nov 29 Go1
 /// repair. Uses the same authenticated CCC2 extraction as CNext. No ADLX
 /// setter, no additional download, no driver binding or restart.</summary>
-internal static class M195WindowsDvr26111
+internal static class WindowsDvr26111
 {
     internal const string ProductCode = "{950E3302-BBCC-4AFE-9834-6AF9B8C8BBE2}";
     internal const string ProductVersion = "26.20.26313.2245";
@@ -22,7 +22,7 @@ internal static class M195WindowsDvr26111
     internal static bool MatchesSourceHash(string? hash) =>
         string.Equals(hash, MsiSha256, StringComparison.OrdinalIgnoreCase);
 
-    internal static void RequireIdentity(M195WindowsAmdSettingsMsiIdentity.PackageIdentity p)
+    internal static void RequireIdentity(WindowsAmdSettingsMsiIdentity.PackageIdentity p)
     {
         if (!p.ProductCode.Equals(ProductCode, StringComparison.OrdinalIgnoreCase) ||
             p.ProductName != ProductName || p.ProductVersion != ProductVersion ||
@@ -43,7 +43,7 @@ internal static class M195WindowsDvr26111
     internal static async Task RunAsync(
         LifecycleSequence.Device device,
         LifecycleSequence.BoundDriver assigned,
-        M195AmdSettingsMsiPreparation.Prepared prepared,
+        AmdSettingsMsiPreparation.Prepared prepared,
         string evidenceRoot, CancellationToken token)
     {
         if (!OperatingSystem.IsWindows())
@@ -56,7 +56,7 @@ internal static class M195WindowsDvr26111
         try
         {
             token.ThrowIfCancellationRequested();
-            if ((await M195WindowsPrebootObservation.ObserveAsync(device, assigned, token))
+            if ((await WindowsPrebootObservation.ObserveAsync(device, assigned, token))
                 .Classification == LifecycleSequence.PrebootState.Reject)
                 throw new InvalidDataException("M195_DVR_GPU_CHANGED");
             string msi = prepared.DvrMsiPath;
@@ -71,14 +71,14 @@ internal static class M195WindowsDvr26111
             if (!sig.Trusted || !sig.Subject.Contains("Advanced Micro Devices",
                     StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("M195_DVR_SIGNATURE_INVALID");
-            var package = M195WindowsAmdSettingsMsiIdentity.ReadExactMsiProperties(msi);
+            var package = WindowsAmdSettingsMsiIdentity.ReadExactMsiProperties(msi);
             RequireIdentity(package);
             upgrade = package.UpgradeCode;
-            if (M195WindowsAmdSettingsMsiIdentity.IsProductInstalled(ProductCode))
+            if (WindowsAmdSettingsMsiIdentity.IsProductInstalled(ProductCode))
                 status = "EXACT_DVR_ALREADY_INSTALLED";
             else
             {
-                var related = M195WindowsAmdSettingsMsiIdentity.EnumerateRelatedProducts(upgrade);
+                var related = WindowsAmdSettingsMsiIdentity.EnumerateRelatedProducts(upgrade);
                 var target = Version.Parse(ProductVersion);
                 if (related.Any(p => !Version.TryParse(p.Version, out var v) || v > target))
                 {
@@ -98,13 +98,13 @@ internal static class M195WindowsDvr26111
                 // lifecycle can reboot. Never kill or retry the MSI.
                 await process.WaitForExitAsync(CancellationToken.None);
                 exit = process.ExitCode;
-                if (!M195AmdSettings26111.IsTargetMsiSuccess(exit.Value) ||
-                    !M195WindowsAmdSettingsMsiIdentity.IsProductInstalled(ProductCode))
+                if (!AmdSettings26111.IsTargetMsiSuccess(exit.Value) ||
+                    !WindowsAmdSettingsMsiIdentity.IsProductInstalled(ProductCode))
                     throw new InvalidDataException("M195_DVR_INSTALL_NOT_VERIFIED");
                 status = exit == 3010 ? "DVR_INSTALLED_RESTART_DEFERRED" : "DVR_INSTALLED";
             }
             token.ThrowIfCancellationRequested();
-            if ((await M195WindowsPrebootObservation.ObserveAsync(device, assigned, token))
+            if ((await WindowsPrebootObservation.ObserveAsync(device, assigned, token))
                 .Classification == LifecycleSequence.PrebootState.Reject)
                 throw new InvalidDataException("M195_DVR_GPU_CHANGED_AFTER_MSI");
 

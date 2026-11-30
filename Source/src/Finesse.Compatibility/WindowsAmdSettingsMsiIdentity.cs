@@ -7,7 +7,7 @@ namespace Finesse.Compatibility;
 /// Read-only MSI database and installed product inspection; no MSI mutation.
 /// Native identity is compared to the independent, pinned M169 source hash.
 /// </summary>
-public static class M195WindowsAmdSettingsMsiIdentity
+public static class WindowsAmdSettingsMsiIdentity
 {
     private const uint ErrorNoMoreItems = 259;
     private const uint ErrorMoreData = 234;
@@ -18,15 +18,15 @@ public static class M195WindowsAmdSettingsMsiIdentity
     public static void RequirePinned26111(PackageIdentity identity)
     {
         ArgumentNullException.ThrowIfNull(identity);
-        if (!string.Equals(identity.ProductCode, M195AmdSettings26111.ProductCode,
+        if (!string.Equals(identity.ProductCode, AmdSettings26111.ProductCode,
                 StringComparison.OrdinalIgnoreCase) ||
-            !string.Equals(identity.UpgradeCode, M195AmdSettings26111.UpgradeCode,
+            !string.Equals(identity.UpgradeCode, AmdSettings26111.UpgradeCode,
                 StringComparison.OrdinalIgnoreCase) ||
-            !string.Equals(identity.ProductName, M195AmdSettings26111.ProductName,
+            !string.Equals(identity.ProductName, AmdSettings26111.ProductName,
                 StringComparison.Ordinal) ||
-            !string.Equals(identity.ProductVersion, M195AmdSettings26111.ProductVersion,
+            !string.Equals(identity.ProductVersion, AmdSettings26111.ProductVersion,
                 StringComparison.Ordinal) ||
-            !identity.Manufacturer.Contains(M195AmdSettings26111.PublisherContains,
+            !identity.Manufacturer.Contains(AmdSettings26111.PublisherContains,
                 StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("M195_M169_MSI_PROPERTY_IDENTITY_MISMATCH");
     }
@@ -83,20 +83,20 @@ public static class M195WindowsAmdSettingsMsiIdentity
 
     public static bool ExactTargetInstalled() =>
         OperatingSystem.IsWindows() &&
-        IsProductInstalled(M195AmdSettings26111.ProductCode);
+        IsProductInstalled(AmdSettings26111.ProductCode);
 
     internal static bool IsProductInstalled(string code) =>
         OperatingSystem.IsWindows() && MsiQueryProductState(code) == 5;
 
-    public static IReadOnlyList<M195AmdSettings26111.RegisteredProduct>
-        EnumerateRelatedDesktopProducts() => EnumerateRelatedProducts(M195AmdSettings26111.UpgradeCode);
+    public static IReadOnlyList<AmdSettings26111.RegisteredProduct>
+        EnumerateRelatedDesktopProducts() => EnumerateRelatedProducts(AmdSettings26111.UpgradeCode);
 
-    internal static IReadOnlyList<M195AmdSettings26111.RegisteredProduct>
+    internal static IReadOnlyList<AmdSettings26111.RegisteredProduct>
         EnumerateRelatedProducts(string upgradeCode)
     {
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("Related MSI inventory requires Windows.");
-        var matches = new List<M195AmdSettings26111.RegisteredProduct>();
+        var matches = new List<AmdSettings26111.RegisteredProduct>();
         for (uint index = 0; index < 100; index++)
         {
             var buffer = new StringBuilder(39);
@@ -112,7 +112,7 @@ public static class M195WindowsAmdSettingsMsiIdentity
             string normalized = parsed.ToString("B").ToUpperInvariant();
             int state = MsiQueryProductState(normalized);
             if (state != 5) continue;
-            matches.Add(new M195AmdSettings26111.RegisteredProduct(
+            matches.Add(new AmdSettings26111.RegisteredProduct(
                 normalized, ProductInfo(normalized, "ProductName"),
                 ProductInfo(normalized, "Publisher"),
                 ProductInfo(normalized, "VersionString"),

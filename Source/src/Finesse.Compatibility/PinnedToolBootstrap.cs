@@ -10,7 +10,7 @@ namespace Finesse.Compatibility;
 /// No SDK, WDK or 7-Zip installer is executed or system-installed.
 /// Cache contents are read only after SHA-256 and exact length validation.
 /// </summary>
-internal static class M195PinnedToolBootstrap
+internal static class PinnedToolBootstrap
 {
     internal sealed record Tools(
         string SevenZrExe, string Inf2CatExe, string SignToolExe,

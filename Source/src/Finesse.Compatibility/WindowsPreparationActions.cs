@@ -10,7 +10,7 @@ public sealed class WindowsPreparationActions :
     LifecycleSequence.IWindowsInstallationActions
 {
     private readonly Settings _settings;
-    private M195WindowsGpuInventory.ExactGpu? _observed;
+    private WindowsGpuInventory.ExactGpu? _observed;
     private WindowsPostbootRegistration.Registration? _registeredPostboot;
 
     public sealed record Settings(
@@ -87,9 +87,9 @@ public sealed class WindowsPreparationActions :
     public async Task<LifecycleSequence.Device> IdentifyExactDeviceAsync(
         CancellationToken token)
     {
-        var displays = await M195WindowsGpuInventory.EnumerateAsync(token);
-        M195WindowsGpuInventory.ExactGpu gpu =
-            M195WindowsGpuInventory.RequireUniqueExactGpu(displays);
+        var displays = await WindowsGpuInventory.EnumerateAsync(token);
+        WindowsGpuInventory.ExactGpu gpu =
+            WindowsGpuInventory.RequireUniqueExactGpu(displays);
         _observed = gpu;
         return new LifecycleSequence.Device(
             gpu.Display.InstanceId, gpu.Profile.HardwareId, gpu.Profile);
@@ -103,7 +103,7 @@ public sealed class WindowsPreparationActions :
         if (string.IsNullOrWhiteSpace(gpu.Display.PublishedInf) ||
             string.IsNullOrWhiteSpace(gpu.Display.Version))
             throw new InvalidDataException("M195_NATIVE_ASSIGNED_DRIVER_IDENTITY_MISSING");
-        bool eligible = M195WindowsGpuInventory.EligibleForRecoveryExport(gpu.Display);
+        bool eligible = WindowsGpuInventory.EligibleForRecoveryExport(gpu.Display);
         return Task.FromResult(new LifecycleSequence.AssignedDriver(
             gpu.Display.PublishedInf, gpu.Display.Version,
             checked((int)gpu.Display.ProblemCode), eligible,
@@ -124,8 +124,8 @@ public sealed class WindowsPreparationActions :
         {
             return new LifecycleSequence.Baseline(null, false, null);
         }
-        M195WindowsRecoveryBaseline.VerifiedExport exported =
-            await M195WindowsRecoveryBaseline.ExportAsync(
+        WindowsRecoveryBaseline.VerifiedExport exported =
+            await WindowsRecoveryBaseline.ExportAsync(
                 gpu, _settings.FreshRecoveryRoot, token);
         if (exported.VerifiedFiles < 1 ||
             !string.Equals(exported.OriginalInf, assigned.PublishedInf,
@@ -195,11 +195,11 @@ public sealed class WindowsPreparationActions :
             result.VerifiedDriverFiles, result.CatalogContainsSigners);
     }
 
-    private M195WindowsGpuInventory.ExactGpu RequireObservedGpu(
+    private WindowsGpuInventory.ExactGpu RequireObservedGpu(
         LifecycleSequence.Device device)
     {
         ArgumentNullException.ThrowIfNull(device);
-        M195WindowsGpuInventory.ExactGpu match = _observed ??
+        WindowsGpuInventory.ExactGpu match = _observed ??
             throw new InvalidOperationException("M195_NATIVE_DEVICE_HAS_NOT_BEEN_IDENTIFIED");
         if (!string.Equals(device.InstanceId, match.Display.InstanceId,
                 StringComparison.OrdinalIgnoreCase) ||
@@ -223,7 +223,7 @@ public sealed class WindowsPreparationActions :
     public Task<LifecycleSequence.PrebootObservation> ObservePrebootAsync(
         LifecycleSequence.Device device, LifecycleSequence.BoundDriver bound,
         CancellationToken token) =>
-        M195WindowsPrebootObservation.ObserveAsync(device, bound, token);
+        WindowsPrebootObservation.ObserveAsync(device, bound, token);
 
     public Task<LifecycleSequence.SoftwareResult> InstallVerifiedAmdSoftwareAsync(
         OfficialAmdInstallerVerifier.VerifiedSource source,

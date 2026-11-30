@@ -12,7 +12,7 @@ namespace Finesse.Compatibility;
 /// with the authentic AMD source must additionally match the frozen
 /// pre-CopyINF and cleaned INF hashes.
 /// </summary>
-internal static class M195FrozenProfileRegistryPolicies
+internal static class FrozenProfileRegistryPolicies
 {
     private static readonly string[] Go1Rows = [
         "HKR,,DALNonStandardModesBCD5,%REG_BINARY%,07,20,12,80,00,00,00,00,08,00,12,80,00,00,00,00,09,00,16,00,00,00,00,00,10,00,16,00,00,00,00,00,10,80,19,20,00,00,00,00,12,00,19,20,00,00,00,00,14,40,25,60,00,00,00,00",

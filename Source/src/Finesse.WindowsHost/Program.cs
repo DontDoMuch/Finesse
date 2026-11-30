@@ -162,8 +162,8 @@ internal static class Program
         // The exact physical display adapter is read-only inspected before
         // composing its corresponding frozen 26/30/28 policy; never use a
         // manual profile selector or a wildcard hardware match.
-        var gpu = M195WindowsGpuInventory.RequireUniqueExactGpu(
-            await M195WindowsGpuInventory.EnumerateAsync(token));
+        var gpu = WindowsGpuInventory.RequireUniqueExactGpu(
+            await WindowsGpuInventory.EnumerateAsync(token));
         identifiedDevice?.Report(gpu.Profile.Id switch
         {
             "LegionGo1" => "Lenovo Legion Go 1",
@@ -171,12 +171,12 @@ internal static class Program
             "LegionGo2-Z2Extreme" => "Lenovo Legion Go 2 — Z2 Extreme",
             _ => gpu.Profile.Id
         });
-        string policy = M195FrozenProfileRegistryPolicies.RequireAuthorized(
+        string policy = FrozenProfileRegistryPolicies.RequireAuthorized(
             gpu.Profile);
         string workspace = Path.GetFullPath(sessionRoot);
         Directory.CreateDirectory(workspace);
-        M195PinnedToolBootstrap.Tools tools =
-            await M195PinnedToolBootstrap.EnsureAsync(
+        PinnedToolBootstrap.Tools tools =
+            await PinnedToolBootstrap.EnsureAsync(
                 cacheRoot: Path.Combine(workspace, "Tools"), toolProgress, token);
         var preparer = new WindowsPreparationActions.Settings(
             Path.Combine(workspace, "OriginalDriverBackup"),

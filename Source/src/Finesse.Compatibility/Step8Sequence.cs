@@ -5,7 +5,7 @@ namespace Finesse.Compatibility;
 /// The only production implementation is internal, and no GUI path calls it.
 /// This coordinator never invokes native Windows APIs on its own.
 /// </summary>
-public static class M195Step8Sequence
+public static class Step8Sequence
 {
     public sealed record Context(
         LifecycleSequence.Device Device,
@@ -73,7 +73,7 @@ public static class M195Step8Sequence
             !string.Equals(stage.CatalogSha256, signed.CatalogSha256,
                 StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("M195_STEP8_STAGE_NOT_CONFIRMED");
-        string published = M195WindowsBindIdentity.RequirePublishedOemInf(
+        string published = WindowsBindIdentity.RequirePublishedOemInf(
             stage.PublishedInf);
 
         // BindAsync must implement its own failed-native-call recovery, since

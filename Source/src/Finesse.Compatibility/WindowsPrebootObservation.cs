@@ -5,12 +5,12 @@ namespace Finesse.Compatibility;
 /// A Code 43 here is PROVISIONAL pending one planned reboot, never target
 /// success. Does not change any device state.
 /// </summary>
-public static class M195WindowsPrebootObservation
+public static class WindowsPrebootObservation
 {
     public static LifecycleSequence.PrebootObservation Classify(
         LifecycleSequence.Device expectedDevice,
         LifecycleSequence.BoundDriver expectedBound,
-        M195WindowsGpuInventory.ExactGpu observed)
+        WindowsGpuInventory.ExactGpu observed)
     {
         ArgumentNullException.ThrowIfNull(expectedDevice);
         ArgumentNullException.ThrowIfNull(expectedBound);
@@ -21,9 +21,9 @@ public static class M195WindowsPrebootObservation
             !string.Equals(expectedDevice.InstanceId, observed.Display.InstanceId,
                 StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("M195_PREBOOT_DEVICE_PROFILE_OR_INSTANCE_CHANGED");
-        string expectedInf = M195WindowsBindIdentity.RequirePublishedOemInf(
+        string expectedInf = WindowsBindIdentity.RequirePublishedOemInf(
             expectedBound.PublishedInf);
-        string actualInf = M195WindowsBindIdentity.RequirePublishedOemInf(
+        string actualInf = WindowsBindIdentity.RequirePublishedOemInf(
             observed.Display.PublishedInf);
         bool exactTarget = string.Equals(expectedInf, actualInf,
                 StringComparison.OrdinalIgnoreCase) &&
@@ -48,8 +48,8 @@ public static class M195WindowsPrebootObservation
         LifecycleSequence.BoundDriver expectedBound,
         CancellationToken token = default)
     {
-        var devices = await M195WindowsGpuInventory.EnumerateAsync(token);
-        var selected = M195WindowsGpuInventory.RequireUniqueExactGpu(devices);
+        var devices = await WindowsGpuInventory.EnumerateAsync(token);
+        var selected = WindowsGpuInventory.RequireUniqueExactGpu(devices);
         return Classify(expectedDevice, expectedBound, selected);
     }
 }

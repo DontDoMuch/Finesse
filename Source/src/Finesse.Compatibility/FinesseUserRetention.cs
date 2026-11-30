@@ -32,7 +32,7 @@ internal static class FinesseUserRetention
         {
             errors.Add("AMD cache: " + ex.Message);
         }
-        foreach (var pin in M195PinnedToolBootstrap.FrozenDownloadPins)
+        foreach (var pin in PinnedToolBootstrap.FrozenDownloadPins)
         {
             try
             {

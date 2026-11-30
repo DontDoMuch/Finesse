@@ -7,7 +7,7 @@ namespace Finesse.Compatibility;
 /// Windows Installer fallback decision rules. These pins MUST be replaced
 /// for a newer AMD release, never reused by an automatic updater.
 /// </summary>
-public static class M195AmdSettings26111
+public static class AmdSettings26111
 {
     public const string TargetDriverVersion = "32.0.32015.16001";
     public const string SourceCccRelative = "B026778/ccc2_install.exe";

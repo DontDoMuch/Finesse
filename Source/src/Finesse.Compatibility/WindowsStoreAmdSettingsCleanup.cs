@@ -9,7 +9,7 @@ namespace Finesse.Compatibility;
 /// M141. No wildcard AppX removal, no all-users removal, no GPU mutations.
 /// Store cleanup failure is evidence/warning, not a blocker to authentic MSI.
 /// </summary>
-internal static class M195WindowsStoreAmdSettingsCleanup
+internal static class WindowsStoreAmdSettingsCleanup
 {
     internal sealed record Outcome(string Status, int? ExitCode,
         string EvidenceFile, int Removed, bool RemovalVerified);
