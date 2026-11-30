@@ -16,7 +16,13 @@ internal static class PostbootEvidenceExporter
     internal sealed record ExportResult(
         string ZipFile, string ZipSha256, string Sha256Sidecar,
         int FilesIncluded, string TransactionId,
-        int PrebootFilesIncluded = 0);
+        int PrebootFilesIncluded = 0,
+        int OmittedFiles = 0, bool PrebootSourceAvailable = false,
+        bool PrebootSourceRequested = false)
+    {
+        internal bool IsPartial => OmittedFiles != 0 ||
+            (PrebootSourceRequested && !PrebootSourceAvailable);
+    }
 
     internal static async Task<ExportResult> ExportAsync(
         string sourceReportsDirectory, string transactionId,
@@ -180,6 +186,7 @@ internal static class PostbootEvidenceExporter
                     CreatedUtc = DateTimeOffset.UtcNow,
                     SourceEvidencePreserved = true,
                     PrebootSourceAvailable = prebootAvailable,
+                    PrebootSourceRequested = !string.IsNullOrWhiteSpace(prebootSessionDirectory),
                     PrebootFilesIncluded = prebootIncluded,
                     PostbootFilesIncluded = included.Count - prebootIncluded,
                     NoDriverOrSoftwareMutation = true,
@@ -199,7 +206,9 @@ internal static class PostbootEvidenceExporter
                 zipSha + "  " + Path.GetFileName(finalZip) + "\n",
                 new UTF8Encoding(false), token);
             return new ExportResult(finalZip, zipSha,
-                shaFile, included.Count, transactionId, prebootIncluded);
+                shaFile, included.Count, transactionId, prebootIncluded,
+                omitted.Count, prebootAvailable,
+                !string.IsNullOrWhiteSpace(prebootSessionDirectory));
         }
         finally
         {

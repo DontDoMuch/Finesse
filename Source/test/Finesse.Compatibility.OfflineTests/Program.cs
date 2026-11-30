@@ -1698,7 +1698,8 @@ try
 {
     var m195Archive = await PostbootEvidenceExporter.ExportAsync(
         m195ZipSource, m195ZipTx, m195ZipDest);
-    Check(m195Archive.FilesIncluded == 2 &&
+    Check(m195Archive.FilesIncluded == 2 && !m195Archive.IsPartial &&
+          m195Archive.OmittedFiles == 0 &&
           File.Exists(m195Archive.ZipFile) &&
           File.Exists(m195Archive.Sha256Sidecar) &&
           m195Archive.ZipSha256 ==
@@ -1717,6 +1718,15 @@ try
     using (var large = File.Create(oversized)) large.SetLength(30_000_001);
     var boundedArchive = await PostbootEvidenceExporter.ExportAsync(
         m195ZipSource, m195ZipTx, Path.Combine(m195ZipRoot, "BoundedReports"));
+    Check(boundedArchive.IsPartial && boundedArchive.OmittedFiles == 1 &&
+          !boundedArchive.PrebootSourceRequested,
+        "bounded archive returns accurate partial-export status and omission count");
+    var missingPrebootArchive = await PostbootEvidenceExporter.ExportAsync(
+        m195ZipSource, m195ZipTx, Path.Combine(m195ZipRoot, "MissingPrebootReports"),
+        prebootSessionDirectory: Path.Combine(m195ZipRoot, "NonexistentPreboot"));
+    Check(missingPrebootArchive.IsPartial && missingPrebootArchive.PrebootSourceRequested &&
+          !missingPrebootArchive.PrebootSourceAvailable,
+        "requested but unavailable preboot source returns partial-export status");
     using (var boundedRead = System.IO.Compression.ZipFile.OpenRead(boundedArchive.ZipFile))
     {
         Check(boundedRead.GetEntry("Finesse-EmptyDiagnostic.log")?.Length == 0 &&
@@ -1774,6 +1784,7 @@ try
         prebootSessionDirectory: prebootRoot);
     Check(m195CombinedArchive.FilesIncluded == 5 &&
           m195CombinedArchive.PrebootFilesIncluded == 3 &&
+          m195CombinedArchive.PrebootSourceAvailable && !m195CombinedArchive.IsPartial &&
           File.Exists(m195CombinedArchive.Sha256Sidecar),
         "one user ZIP combines 3 authentic-format preboot receipts and 2 immutable postboot receipts");
     using var m195CombinedRead =

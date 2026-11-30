@@ -186,6 +186,8 @@ internal sealed class WindowsPostbootActions : LifecycleSequence.IPostbootAction
                     Schema = "Finesse.PostbootReportExport.v1",
                     exported.ZipFile, exported.ZipSha256,
                     exported.FilesIncluded, exported.PrebootFilesIncluded,
+                    exported.OmittedFiles, exported.PrebootSourceAvailable,
+                    exported.PrebootSourceRequested, exported.IsPartial,
                     exported.Sha256Sidecar
                 }, CancellationToken.None);
             try

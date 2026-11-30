@@ -19,8 +19,8 @@ internal sealed class PostbootStatusForm : Form
     internal PostbootStatusForm()
     {
         Text = "Finesse — Driver verification";
-        ClientSize = new Size(680, 400);
-        MinimumSize = new Size(610, 380);
+        ClientSize = new Size(680, 430);
+        MinimumSize = new Size(610, 410);
         AutoScaleMode = AutoScaleMode.Dpi;
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Color.FromArgb(19, 16, 29);
@@ -36,7 +36,7 @@ internal sealed class PostbootStatusForm : Form
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 23));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
         Controls.Add(root);
         root.Controls.Add(new Label {
@@ -129,10 +129,15 @@ internal sealed class PostbootStatusForm : Form
             _export = capture.Result;
             _progress.Indeterminate = false;
             _progress.Value = ResultCode == 0 ? 100 : 0;
-            _report.Text = _export is not null
-                ? "Diagnostic report: exported with SHA-256 sidecar. " + _export.FilesIncluded + " files included."
-                : "Diagnostic report: export not confirmed. Available original evidence is retained.";
-            _report.ForeColor = _export is not null
+            _report.Text = _export is null
+                ? "Diagnostic report: export not confirmed. Available original evidence is retained."
+                : _export.IsPartial
+                    ? $"Diagnostic report: partial ZIP exported with SHA-256 sidecar. {_export.FilesIncluded} files included; {_export.OmittedFiles} omitted." +
+                        (_export.PrebootSourceRequested && !_export.PrebootSourceAvailable
+                            ? " Pre-restart evidence directory unavailable." : "") +
+                        " Original evidence retained."
+                    : $"Diagnostic report: ZIP and SHA-256 sidecar exported. {_export.FilesIncluded} eligible files included.";
+            _report.ForeColor = _export is { IsPartial: false }
                 ? Color.FromArgb(151, 216, 175) : Color.FromArgb(243, 191, 139);
             _complete = true;
             _openReports.Enabled = true;
