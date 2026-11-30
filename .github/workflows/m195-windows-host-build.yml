@@ -1,4 +1,4 @@
-name: M195 single-file Windows host compile (NOT a release)
+name: Finesse Windows executable build (not a release)
 
 on:
   workflow_dispatch:
@@ -41,12 +41,12 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $project = 'Source/src/Finesse.WindowsHost/Finesse.WindowsHost.csproj'
-          $dest = Join-Path $env:RUNNER_TEMP 'Finesse-M195-Host-BuildOnly'
+          $dest = Join-Path $env:RUNNER_TEMP 'Finesse-Host-BuildOnly'
           dotnet publish $project --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishReadyToRun=false -p:PublishTrimmed=false -p:DebugType=None --output $dest
-          if ($LASTEXITCODE -ne 0) { throw 'M195 Windows host publish did not compile.' }
+          if ($LASTEXITCODE -ne 0) { throw 'Finesse Windows host publish did not compile.' }
           $exe = Join-Path $dest 'Finesse.exe'
           if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
-            throw 'M195 expected Finesse.exe missing.'
+            throw 'Expected Finesse.exe missing.'
           }
           $unexpected = @(Get-ChildItem -LiteralPath $dest -File -Recurse |
             Where-Object { $_.FullName -ne $exe -and $_.Extension -ne '.pdb' })
@@ -60,20 +60,20 @@ jobs:
           }
           $sha = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
           $signature = Get-AuthenticodeSignature -LiteralPath $exe
-          Write-Host "M195_HOST_SINGLE_EXE_BUILD_PASS size=$($info.Length) SHA256=$sha"
-          Write-Host "M195_HOST_SIGNING_STATUS=$($signature.Status)"
-          Write-Host 'M195_HARDWARE_NOT_TESTED=TRUE'
-          Write-Host 'M195_DRIVER_INSTALL_NOT_EXECUTED=TRUE'
+          Write-Host "FINESSE_HOST_SINGLE_EXE_BUILD_PASS size=$($info.Length) SHA256=$sha"
+          Write-Host "FINESSE_HOST_SIGNING_STATUS=$($signature.Status)"
+          Write-Host 'FINESSE_HARDWARE_NOT_TESTED=TRUE'
+          Write-Host 'FINESSE_DRIVER_INSTALL_NOT_EXECUTED=TRUE'
           # Artifact contains the exact runner-verified EXE and independent
           # checksum, not a signed release or a changed/repacked installer.
           Set-Content -LiteralPath (Join-Path $dest 'Finesse.exe.sha256') -Value ("$sha *Finesse.exe") -Encoding ascii
-      - name: Attach unsigned M195 hardware-test EXE (never a GitHub Release)
+      - name: Attach unsigned Finesse hardware-test EXE (never a GitHub Release)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: Finesse-M195-Hardware-Test-UNSIGNED
+          name: Finesse-26.11.1-Hardware-Test-UNSIGNED-${{ github.sha }}
           path: |
-            ${{ runner.temp }}/Finesse-M195-Host-BuildOnly/Finesse.exe
-            ${{ runner.temp }}/Finesse-M195-Host-BuildOnly/Finesse.exe.sha256
+            ${{ runner.temp }}/Finesse-Host-BuildOnly/Finesse.exe
+            ${{ runner.temp }}/Finesse-Host-BuildOnly/Finesse.exe.sha256
           if-no-files-found: error
           compression-level: 0
           retention-days: 14

@@ -362,9 +362,9 @@ internal sealed class M195InstallForm : Form
                     string reportDir = FinessePaths.ReportsRoot();
                     Directory.CreateDirectory(reportDir);
                     string output = Path.Combine(reportDir,
-                        "Finesse-M195-Failed-" + Path.GetFileName(sessionFolder) + ".txt");
+                        "Finesse-26.11.1-Failed-" + Path.GetFileName(sessionFolder) + ".txt");
                     var report = new System.Text.StringBuilder();
-                    report.AppendLine("Finesse M195 — failed installation evidence");
+                    report.AppendLine("Finesse 26.11.1 — failed installation evidence");
                     report.AppendLine("Timestamp UTC: " + DateTimeOffset.UtcNow.ToString("O"));
                     report.AppendLine("Failed step: " + stepName);
                     report.AppendLine("Original session: " + sessionFolder);

@@ -1509,7 +1509,7 @@ var postbootTicketValid = new L.PendingPostboot(
     "2026-11-23T00:00:00.0000000+00:00");
 M195PostbootTicketContract.RequireValid(postbootTicketValid);
 Check(M195PostbootTicketContract.TaskName(postbootTicketValid.TransactionId) ==
-        "Finesse-M195-Postboot-79b8509e5b1d408ab5a36dd0ba833912",
+        "Finesse-26.11.1-Postboot-79b8509e5b1d408ab5a36dd0ba833912",
     "Step11 ticket keeps exact transaction-id task name");
 Check(M195PostbootTicketContract.IsNewBoot(
         postbootTicketValid.RegisteredBootIdentity,
@@ -1697,7 +1697,7 @@ try
     Check(m195ZipRead.Entries.Count == 3 &&
           m195ZipRead.Entries.Any(e => e.FullName == m195FirstName) &&
           m195ZipRead.Entries.Any(e => e.FullName == "M195-Postboot-Outcome.json") &&
-          m195ZipRead.Entries.Any(e => e.FullName == "M195-Export-Manifest.json") &&
+          m195ZipRead.Entries.Any(e => e.FullName == "Finesse-Export-Manifest.json") &&
           !m195ZipRead.Entries.Any(e => e.FullName == "UserPrivateFile.txt"),
         "ZIP includes immutable first GPU snapshot and outcome but no unrelated files");
     File.WriteAllBytes(Path.Combine(m195ZipSource, "M195-EmptyDiagnostic.log"), []);
@@ -1711,7 +1711,7 @@ try
               boundedRead.GetEntry("M195-OversizedDiagnostic.log") is null &&
               boundedRead.GetEntry(m195FirstName) is not null,
             "evidence exporter retains empty diagnostics and essential snapshot despite oversized log");
-        using var manifestReader = new StreamReader(boundedRead.GetEntry("M195-Export-Manifest.json")!.Open());
+        using var manifestReader = new StreamReader(boundedRead.GetEntry("Finesse-Export-Manifest.json")!.Open());
         Check(manifestReader.ReadToEnd().Contains("M195-OversizedDiagnostic.log", StringComparison.Ordinal),
             "evidence manifest explicitly identifies omitted oversized diagnostic");
     }

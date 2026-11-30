@@ -1,6 +1,6 @@
 # M195: two distinct claims. The vendor-free offline compatibility core can pass
 # while the full public installer source gate remains explicitly incomplete.
-name: M195 offline compatibility checks (NOT the full installer)
+name: Finesse offline compatibility checks (not installer validation)
 
 on:
   workflow_dispatch:
@@ -53,7 +53,7 @@ jobs:
           if ($rows.Count -ne 194) {
             throw "Expected 194 original AMD name/hash entries, got $($rows.Count)."
           }
-          Write-Host 'M195_PUBLIC_ORIGINAL_SOURCE_METADATA_194_PRESENT'
+          Write-Host 'FINESSE_PUBLIC_ORIGINAL_SOURCE_METADATA_194_PRESENT'
       - name: Run vendor-independent profile and DAT payload tests
         shell: powershell
         run: |
@@ -73,7 +73,7 @@ jobs:
       - name: Compile the new self-contained Finesse.exe (build only, never run)
         shell: powershell
         run: |
-          $dest = Join-Path $env:RUNNER_TEMP 'M195-Finesse-Host-BuildOnly'
+          $dest = Join-Path $env:RUNNER_TEMP 'Finesse-Host-BuildOnly'
           dotnet publish 'Source/src/Finesse.WindowsHost/Finesse.WindowsHost.csproj' --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishReadyToRun=false -p:PublishTrimmed=false -p:DebugType=None --output $dest
           if ($LASTEXITCODE -ne 0) { throw 'WinForms Finesse.exe did not compile.' }
           $exe = Join-Path $dest 'Finesse.exe'
@@ -83,8 +83,8 @@ jobs:
           $size = (Get-Item -LiteralPath $exe).Length
           if ($size -lt 10000000) { throw "Output is not self-contained: bytes=$size" }
           $sha = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
-          Write-Host "M195_SINGLE_FILE_WINFORMS_BUILD_PASS bytes=$size sha256=$sha"
-          Write-Host 'M195_SOURCE_BUILD_NO_LIVE_DRIVER_INSTALL=TRUE'
+          Write-Host "FINESSE_SINGLE_FILE_WINFORMS_BUILD_PASS bytes=$size sha256=$sha"
+          Write-Host 'FINESSE_SOURCE_BUILD_NO_LIVE_DRIVER_INSTALL=TRUE'
 
   public-installer-source-gate:
     # This MUST NOT make every offline-source commit look like a failed CI

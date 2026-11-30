@@ -132,7 +132,7 @@ internal static class M195PostbootEvidenceExporter
             FinessePaths.ReportsRoot());
         RejectReparseAncestors(reports);
         Directory.CreateDirectory(reports);
-        string archiveBaseName = "Finesse-M195-Postboot-" + transactionId;
+        string archiveBaseName = "Finesse-26.11.1-Postboot-" + transactionId;
         string finalZip = Path.Combine(reports, archiveBaseName + ".zip");
         string shaFile = Path.Combine(reports, archiveBaseName + ".zip.sha256");
         string temporary = Path.Combine(reports, "." + archiveBaseName +
@@ -173,10 +173,10 @@ internal static class M195PostbootEvidenceExporter
                     inventory.Add(new { File = item.Entry, Bytes = count, Sha256 = hash });
                 }
                 ZipArchiveEntry manifest = archive.CreateEntry(
-                    "M195-Export-Manifest.json", CompressionLevel.Optimal);
+                    "Finesse-Export-Manifest.json", CompressionLevel.Optimal);
                 await using Stream outStream = manifest.Open();
                 byte[] json = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new {
-                    Schema = "Finesse.M195.PostbootEvidenceZip.v1",
+                    Schema = "Finesse.PostbootEvidenceZip.v1",
                     TransactionId = transactionId,
                     CreatedUtc = DateTimeOffset.UtcNow,
                     SourceEvidencePreserved = true,

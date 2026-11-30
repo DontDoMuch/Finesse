@@ -38,7 +38,7 @@ internal static class FinesseRuntimeCleanup
                 throw new InvalidDataException("FINESSE_CLEANUP_ARCHIVE_CHANGED");
             stream.Position = 0;
             using var zip = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
-            using var manifest = JsonDocument.Parse((zip.GetEntry("M195-Export-Manifest.json")
+            using var manifest = JsonDocument.Parse((zip.GetEntry("Finesse-Export-Manifest.json")
                 ?? throw new InvalidDataException("FINESSE_CLEANUP_EXPORT_MANIFEST_MISSING")).Open());
             if (manifest.RootElement.GetProperty("TransactionId").GetString() != exported.TransactionId ||
                 manifest.RootElement.GetProperty("OmittedFiles").GetArrayLength() != 0 ||
