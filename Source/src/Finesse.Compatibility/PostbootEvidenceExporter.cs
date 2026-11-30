@@ -45,8 +45,7 @@ internal static class PostbootEvidenceExporter
                 !(name.StartsWith("Finesse-", StringComparison.Ordinal) || name.StartsWith("M195-", StringComparison.Ordinal)))
                 continue;
             included.Add((path, name));
-            firstFound |= name.StartsWith("Finesse-FirstPostboot-",
-                StringComparison.Ordinal) &&
+            firstFound |= IsFirstSnapshot(name) &&
                 name.EndsWith(".json", StringComparison.OrdinalIgnoreCase);
         }
         if (!firstFound)

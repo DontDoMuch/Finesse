@@ -1636,7 +1636,7 @@ Check(PostbootDispatch.IsExactResumeCommand(
       !PostbootDispatch.IsExactResumeCommand([]) &&
       !PostbootDispatch.IsExactResumeCommand(
         [PostbootTicketContract.ResumeArgument, "--extra"]) &&
-      !PostbootDispatch.IsExactResumeCommand(["--Finesse-postboot"]) &&
+      !PostbootDispatch.IsExactResumeCommand(["--M195-postboot"]) &&
       !PostbootDispatch.IsExactResumeCommand(["--install"]),
     "postboot dispatch only accepts a single exact resume argument");
 int? m195NoCommand = await PostbootDispatch.TryHandleAsync(
@@ -1727,6 +1727,24 @@ try
         Check(manifestReader.ReadToEnd().Contains("Finesse-OversizedDiagnostic.log", StringComparison.Ordinal),
             "evidence manifest explicitly identifies omitted oversized diagnostic");
     }
+    string legacySource = Path.Combine(m195ZipRoot, "LegacyReceipts");
+    Directory.CreateDirectory(legacySource);
+    string legacyFirst = "M195-FirstPostboot-" + m195ZipTx + ".json";
+    File.WriteAllText(Path.Combine(legacySource, legacyFirst), "{\"FirstProblemCode\":0}");
+    File.WriteAllText(Path.Combine(legacySource, "M195-Postboot-Outcome.json"), "{\"TargetDriverConfirmed\":true}");
+    var legacyArchive = await PostbootEvidenceExporter.ExportAsync(
+        legacySource, m195ZipTx, Path.Combine(m195ZipRoot, "LegacyReports"));
+    using (var legacyRead = System.IO.Compression.ZipFile.OpenRead(legacyArchive.ZipFile))
+    {
+        Check(legacyArchive.FilesIncluded == 2 &&
+              legacyRead.GetEntry(legacyFirst) is not null &&
+              legacyRead.GetEntry("M195-Postboot-Outcome.json") is not null,
+            "legacy-only evidence directory exports both original receipt names");
+    }
+    File.WriteAllText(Path.Combine(legacySource, legacyFirst), "");
+    Reject(() => PostbootEvidenceExporter.ExportAsync(legacySource, m195ZipTx,
+        Path.Combine(m195ZipRoot, "EmptyLegacyReports")).GetAwaiter().GetResult(),
+        "legacy empty first snapshot cannot satisfy evidence export");
     File.Delete(oversized);
     File.Delete(Path.Combine(m195ZipSource, "Finesse-EmptyDiagnostic.log"));
     // A complete run carries the preboot workspace root in the durable
