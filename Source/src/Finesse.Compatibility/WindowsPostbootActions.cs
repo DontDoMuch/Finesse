@@ -10,21 +10,21 @@ namespace Finesse.Compatibility;
 /// not called by any GUI or startup route until the completed EXE has a
 /// verified --m195-postboot dispatch. No automatic reboot here.
 /// </summary>
-internal sealed class M195WindowsPostbootActions : M195LifecycleSequence.IPostbootActions
+internal sealed class WindowsPostbootActions : M195LifecycleSequence.IPostbootActions
 {
-    private readonly M195WindowsPostbootRegistration.DurableState _state;
+    private readonly WindowsPostbootRegistration.DurableState _state;
     private readonly string _reports;
     private string? _firstFile;
     private M195LifecycleSequence.PostbootObservation? _first;
     private M195WindowsGpuInventory.ExactGpu? _observed;
     private string? _inventoryError;
 
-    internal M195WindowsPostbootActions(
-        M195WindowsPostbootRegistration.DurableState state,
+    internal WindowsPostbootActions(
+        WindowsPostbootRegistration.DurableState state,
         string reports)
     {
         ArgumentNullException.ThrowIfNull(state);
-        M195PostbootTicketContract.RequireValid(state.Pending);
+        PostbootTicketContract.RequireValid(state.Pending);
         if (!state.TaskReadbackVerified)
             throw new InvalidDataException("M195_STEP12_UNREGISTERED_POSTBOOT_STATE");
         _state = state;
@@ -40,7 +40,7 @@ internal sealed class M195WindowsPostbootActions : M195LifecycleSequence.IPostbo
             throw new UnauthorizedAccessException("FINESSE_POSTBOOT_ADMIN_REQUIRED");
         // The staged SHA-verified executable and exact SID/state are checked
         // BEFORE any Windows PnP or software-state observation.
-        var state = await M195WindowsPostbootRegistration.ReadStagedStateAsync(
+        var state = await WindowsPostbootRegistration.ReadStagedStateAsync(
             executingFinesseExe, token);
         var folder = Path.GetDirectoryName(Path.GetFullPath(
             executingFinesseExe)) ??
@@ -59,13 +59,13 @@ internal sealed class M195WindowsPostbootActions : M195LifecycleSequence.IPostbo
             // scheduler did not remove the one-shot task, a later logon may
             // retry TASK CLEANUP ONLY. Never repeat GPU recovery or rewrite
             // the immutable first observation.
-            var cleanupOnly = new M195WindowsPostbootActions(state, reports);
+            var cleanupOnly = new WindowsPostbootActions(state, reports);
             try { await cleanupOnly.UnregisterTaskAsync(CancellationToken.None); }
             catch (Exception cleanupError)
             {
                 try
                 {
-                    await M195WindowsPostbootRegistration.WriteNewAsync(
+                    await WindowsPostbootRegistration.WriteNewAsync(
                         Path.Combine(reports, "M195-Postboot-ReplayCleanup-" +
                             Guid.NewGuid().ToString("N") + ".json"), new {
                             Schema = "Finesse.M195.PostbootReplayCleanup.v1",
@@ -79,21 +79,21 @@ internal sealed class M195WindowsPostbootActions : M195LifecycleSequence.IPostbo
             throw new InvalidOperationException("M195_STEP12_ALREADY_COMPLETED_NO_REPEAT_RECOVERY");
         }
         // A same-boot invocation must not consume the first observation.
-        if (!M195PostbootTicketContract.IsNewBoot(state.Pending.RegisteredBootIdentity,
-                M195PostbootTicketContract.CurrentBootUtc()))
+        if (!PostbootTicketContract.IsNewBoot(state.Pending.RegisteredBootIdentity,
+                PostbootTicketContract.CurrentBootUtc()))
             throw new InvalidOperationException("FINESSE_POSTBOOT_REBOOT_NOT_OBSERVED");
         // An interrupted validation may already have called native recovery.
         // Preserve all evidence and do not automatically replay that mutation.
         if (Directory.EnumerateFiles(reports, "M195-FirstPostboot-*.json").Any() ||
             File.Exists(Path.Combine(reports, "M195-Postboot-Recovery.json")))
             throw new InvalidOperationException("FINESSE_POSTBOOT_INTERRUPTED_REVIEW_REQUIRED");
-        var native = new M195WindowsPostbootActions(state, reports);
+        var native = new WindowsPostbootActions(state, reports);
         M195LifecycleSequence.PostbootOutcome outcome;
         try
         {
             outcome = await M195LifecycleSequence.RunPostbootAsync(
                 state.Pending, native, token: token);
-            await M195WindowsPostbootRegistration.WriteNewAsync(
+            await WindowsPostbootRegistration.WriteNewAsync(
                 Path.Combine(reports, "M195-Postboot-Outcome.json"), new {
                     Schema = "Finesse.M195.PostbootOutcome.v1",
                     RecordedUtc = DateTimeOffset.UtcNow, Outcome = outcome,
@@ -106,7 +106,7 @@ internal sealed class M195WindowsPostbootActions : M195LifecycleSequence.IPostbo
         {
             try
             {
-                await M195WindowsPostbootRegistration.WriteNewAsync(
+                await WindowsPostbootRegistration.WriteNewAsync(
                     Path.Combine(reports, "M195-Postboot-Failure-" +
                         Guid.NewGuid().ToString("N") + ".json"), new {
                         Schema = "Finesse.M195.PostbootError.v1",
@@ -123,7 +123,7 @@ internal sealed class M195WindowsPostbootActions : M195LifecycleSequence.IPostbo
             // every future logon. A same-boot launch keeps the task because
             // no valid postboot transaction has occurred yet.
             if (native._first is not null && native._firstFile is not null &&
-                M195PostbootTicketContract.IsNewBoot(
+                PostbootTicketContract.IsNewBoot(
                     state.Pending.RegisteredBootIdentity, native._first.BootIdentity))
             {
                 try { await native.UnregisterTaskAsync(CancellationToken.None); }
@@ -131,7 +131,7 @@ internal sealed class M195WindowsPostbootActions : M195LifecycleSequence.IPostbo
                 {
                     try
                     {
-                        await M195WindowsPostbootRegistration.WriteNewAsync(
+                        await WindowsPostbootRegistration.WriteNewAsync(
                             Path.Combine(reports, "M195-Postboot-FailedCleanupWarning.json"), new {
                                 Schema = "Finesse.M195.PostbootFailedCleanupWarning.v1",
                                 TaskName = state.TaskName,
@@ -162,7 +162,7 @@ internal sealed class M195WindowsPostbootActions : M195LifecycleSequence.IPostbo
         try { await native.UnregisterTaskAsync(CancellationToken.None); }
         catch (Exception error)
         {
-            await M195WindowsPostbootRegistration.WriteNewAsync(
+            await WindowsPostbootRegistration.WriteNewAsync(
                 Path.Combine(reports, "M195-Postboot-CleanupWarning.json"), new {
                     Schema = "Finesse.M195.PostbootCleanupWarning.v1",
                     Warning = error.ToString(), TaskName = state.TaskName
@@ -178,7 +178,7 @@ internal sealed class M195WindowsPostbootActions : M195LifecycleSequence.IPostbo
                     reports, state.Pending.TransactionId,
                     token: CancellationToken.None,
                     prebootSessionDirectory: state.SourceSessionWorkspace);
-            await M195WindowsPostbootRegistration.WriteNewAsync(
+            await WindowsPostbootRegistration.WriteNewAsync(
                 Path.Combine(reports, "M195-ReportExport.json"), new {
                     Schema = "Finesse.M195.PostbootReportExport.v1",
                     exported.ZipFile, exported.ZipSha256,
@@ -191,7 +191,7 @@ internal sealed class M195WindowsPostbootActions : M195LifecycleSequence.IPostbo
                     ? FinesseRuntimeCleanup.RemoveDisposableExtractions(
                         state.SourceSessionWorkspace, exported)
                     : new FinesseRuntimeCleanup.Result([], ["Target not confirmed; all extraction data retained"]);
-                await M195WindowsPostbootRegistration.WriteNewAsync(
+                await WindowsPostbootRegistration.WriteNewAsync(
                     Path.Combine(reports, "Finesse-CleanupInventory.json"), new {
                         state.Pending.TransactionId, inventory.Removed,
                         inventory.Warnings, DeletionPerformed = inventory.Removed.Length > 0,
@@ -204,7 +204,7 @@ internal sealed class M195WindowsPostbootActions : M195LifecycleSequence.IPostbo
             {
                 try
                 {
-                    await M195WindowsPostbootRegistration.WriteNewAsync(
+                    await WindowsPostbootRegistration.WriteNewAsync(
                         Path.Combine(reports, "Finesse-CleanupInventoryWarning.json"), new {
                             Warning = cleanupError.Message, DeletionCompleted = false
                         }, CancellationToken.None);
@@ -216,7 +216,7 @@ internal sealed class M195WindowsPostbootActions : M195LifecycleSequence.IPostbo
         {
             try
             {
-                await M195WindowsPostbootRegistration.WriteNewAsync(
+                await WindowsPostbootRegistration.WriteNewAsync(
                     Path.Combine(reports, "M195-ReportExportWarning.json"), new {
                         Schema = "Finesse.M195.PostbootReportExportWarning.v1",
                         Failure = reportError.GetType().Name + ": " + reportError.Message,
@@ -235,7 +235,7 @@ internal sealed class M195WindowsPostbootActions : M195LifecycleSequence.IPostbo
         if (pending != _state.Pending || _first is not null)
             throw new InvalidDataException("M195_STEP12_FIRST_CAPTURE_WRONG_TRANSACTION");
         token.ThrowIfCancellationRequested();
-        string boot = M195PostbootTicketContract.CurrentBootUtc();
+        string boot = PostbootTicketContract.CurrentBootUtc();
         IReadOnlyList<M195WindowsGpuInventory.ObservedDisplay> inventory = [];
         try
         {
@@ -261,13 +261,13 @@ internal sealed class M195WindowsPostbootActions : M195LifecycleSequence.IPostbo
             Guid.NewGuid().ToString("N") + ".json");
         // The first snapshot is immutable. Do not rewrite the same file after
         // rollback; keep separate recovery and outcome receipts.
-        await M195WindowsPostbootRegistration.WriteNewAsync(evidence, new {
+        await WindowsPostbootRegistration.WriteNewAsync(evidence, new {
             Schema = "Finesse.M195.M191.FirstPostbootSnapshot.v1",
             TimestampUtc = DateTimeOffset.UtcNow,
             TransactionId = pending.TransactionId,
             OriginalBootUtc = pending.RegisteredBootIdentity,
             FirstObservedBootUtc = boot,
-            ActuallyRebooted = M195PostbootTicketContract.IsNewBoot(
+            ActuallyRebooted = PostbootTicketContract.IsNewBoot(
                 pending.RegisteredBootIdentity, boot),
             FirstGpu = first,
             FirstService = _observed?.Display.Service,
@@ -294,7 +294,7 @@ internal sealed class M195WindowsPostbootActions : M195LifecycleSequence.IPostbo
     {
         if (pending != _state.Pending || _first is null || first != _first ||
             _firstFile is null || !File.Exists(_firstFile) ||
-            !M195PostbootTicketContract.IsNewBoot(
+            !PostbootTicketContract.IsNewBoot(
                 pending.RegisteredBootIdentity, first.BootIdentity))
             throw new InvalidDataException("M195_STEP12_NO_IMMUTABLE_FIRST_REBOOT_SNAPSHOT");
         token.ThrowIfCancellationRequested();
@@ -349,7 +349,7 @@ internal sealed class M195WindowsPostbootActions : M195LifecycleSequence.IPostbo
             status = "RECOVERY_EXCEPTION_UNVERIFIED:" +
                 error.GetType().Name + ": " + error.Message;
         }
-        await M195WindowsPostbootRegistration.WriteNewAsync(
+        await WindowsPostbootRegistration.WriteNewAsync(
             Path.Combine(_reports, "M195-Postboot-Recovery.json"), new {
                 Schema = "Finesse.M195.PostbootRecovery.v1",
                 Status = status, FirstEvidenceFile = _firstFile,
@@ -365,6 +365,6 @@ internal sealed class M195WindowsPostbootActions : M195LifecycleSequence.IPostbo
     }
 
     private Task UnregisterTaskAsync(CancellationToken token) =>
-        M195WindowsPostbootRegistration.UnregisterVerifiedTaskAsync(_state, token);
+        WindowsPostbootRegistration.UnregisterVerifiedTaskAsync(_state, token);
 
 }

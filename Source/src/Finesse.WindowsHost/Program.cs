@@ -15,7 +15,7 @@ internal static class Program
             throw new PlatformNotSupportedException("Finesse supports Windows only.");
         if (args.Length > 1 ||
             (args.Length == 1 &&
-             !M195PostbootDispatch.IsExactResumeCommand(args) && args[0] != "--postboot-consent"))
+             !PostbootDispatch.IsExactResumeCommand(args) && args[0] != "--postboot-consent"))
             return 2;
 
         Application.EnableVisualStyles();
@@ -32,10 +32,10 @@ internal static class Program
                 try
                 {
                     string exe = Environment.ProcessPath ?? throw new IOException("Executable unavailable.");
-                    var state = M195WindowsPostbootRegistration.ReadStagedStateAsync(
+                    var state = WindowsPostbootRegistration.ReadStagedStateAsync(
                         exe, CancellationToken.None).GetAwaiter().GetResult();
-                    if (!M195PostbootTicketContract.IsNewBoot(state.Pending.RegisteredBootIdentity,
-                            M195PostbootTicketContract.CurrentBootUtc()))
+                    if (!PostbootTicketContract.IsNewBoot(state.Pending.RegisteredBootIdentity,
+                            PostbootTicketContract.CurrentBootUtc()))
                         return 21;
                     string transactionFolder = Path.GetDirectoryName(exe)!;
                     if (File.Exists(Path.Combine(transactionFolder, "Reports", "M195-Postboot-Outcome.json")))
@@ -61,13 +61,13 @@ internal static class Program
                         "Finesse requires administrator permission to perform one final validation check and confirm your installation was successful. Would you like to proceed?",
                         "Finesse — Final installation verification", MessageBoxButtons.YesNo,
                         MessageBoxIcon.Question) == DialogResult.Yes;
-                    if (accepted && RequestElevation(M195PostbootTicketContract.ResumeArgument))
+                    if (accepted && RequestElevation(PostbootTicketContract.ResumeArgument))
                         return 0;
                     bool taskRemoved = false;
                     string? cleanupWarning = null;
                     try
                     {
-                        M195WindowsPostbootRegistration.UnregisterVerifiedTaskAsync(
+                        WindowsPostbootRegistration.UnregisterVerifiedTaskAsync(
                             state, CancellationToken.None).GetAwaiter().GetResult();
                         taskRemoved = true;
                     }

@@ -10,7 +10,7 @@ namespace Finesse.Compatibility;
 /// Frozen M182 / M155 postboot one-shot registration. Internal only, NOT
 /// invoked by the public GUI. No restart occurs during RegisterAsync.
 /// </summary>
-internal static class M195WindowsPostbootRegistration
+internal static class WindowsPostbootRegistration
 {
     internal sealed record DurableState(
         M195LifecycleSequence.PendingPostboot Pending,
@@ -32,7 +32,7 @@ internal static class M195WindowsPostbootRegistration
     {
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("Step 11 requires Windows.");
-        M195PostbootTicketContract.RequireValid(pending);
+        PostbootTicketContract.RequireValid(pending);
         ArgumentNullException.ThrowIfNull(original);
         ArgumentNullException.ThrowIfNull(baseline);
         if (pending.OriginalPublishedInf != original.PublishedInf ||
@@ -54,7 +54,7 @@ internal static class M195WindowsPostbootRegistration
         string running = Environment.ProcessPath ??
             throw new InvalidDataException("M195_STEP11_CURRENT_EXECUTABLE_UNKNOWN");
         running = Path.GetFullPath(running);
-        M195PostbootTicketContract.RequireFinesseHostPath(running);
+        PostbootTicketContract.RequireFinesseHostPath(running);
         RequireNoReparse(running);
         if (!File.Exists(running) ||
             !string.Equals(Path.GetExtension(running), ".exe",
@@ -66,7 +66,7 @@ internal static class M195WindowsPostbootRegistration
         RequireNoReparse(Path.GetDirectoryName(root)!);
         if (Directory.Exists(root) || File.Exists(root))
             throw new IOException("M195_STEP11_TRANSACTION_ALREADY_STAGED");
-        string task = M195PostbootTicketContract.TaskName(pending.TransactionId);
+        string task = PostbootTicketContract.TaskName(pending.TransactionId);
         string evidenceFolder = Path.GetFullPath(evidenceRoot);
         RequireNoReparse(Path.GetDirectoryName(evidenceFolder)!);
         string sessionWorkspace = Path.GetDirectoryName(evidenceFolder) ??
@@ -81,8 +81,8 @@ internal static class M195WindowsPostbootRegistration
             throw new IOException("M195_STEP11_EVIDENCE_ALREADY_EXISTS");
         Directory.CreateDirectory(evidenceFolder);
         Directory.CreateDirectory(root);
-        string stagedExe = Path.Combine(root, M195PostbootTicketContract.ExecutableName);
-        string stateFile = Path.Combine(root, M195PostbootTicketContract.StateFileName);
+        string stagedExe = Path.Combine(root, PostbootTicketContract.ExecutableName);
+        string stateFile = Path.Combine(root, PostbootTicketContract.StateFileName);
         string receiptFile = Path.Combine(evidenceFolder, "M195-Step11-Registration.json");
         string status = "STAGING";
         string stdout = "", stderr = "";
@@ -234,11 +234,11 @@ internal static class M195WindowsPostbootRegistration
         string root = Path.GetFullPath(Path.Combine(
             FinessePaths.RuntimeRoot(), "Postboot")) + Path.DirectorySeparatorChar;
         if (!exe.StartsWith(root, StringComparison.OrdinalIgnoreCase) ||
-            Path.GetFileName(exe) != M195PostbootTicketContract.ExecutableName)
+            Path.GetFileName(exe) != PostbootTicketContract.ExecutableName)
             throw new InvalidDataException("M195_STEP12_NOT_STAGED_EXECUTABLE");
         string statePath = Path.Combine(directory,
-            M195PostbootTicketContract.StateFileName);
-        string legacyPath = Path.Combine(directory, M195PostbootTicketContract.LegacyStateFileName);
+            PostbootTicketContract.StateFileName);
+        string legacyPath = Path.Combine(directory, PostbootTicketContract.LegacyStateFileName);
         bool currentExists = File.Exists(statePath);
         bool legacyExists = File.Exists(legacyPath);
         if (currentExists == legacyExists)
@@ -248,14 +248,14 @@ internal static class M195WindowsPostbootRegistration
         var state = JsonSerializer.Deserialize<DurableState>(
             await File.ReadAllTextAsync(statePath, token)) ??
             throw new InvalidDataException("M195_STEP12_STATE_EMPTY");
-        M195PostbootTicketContract.RequireValid(state.Pending);
+        PostbootTicketContract.RequireValid(state.Pending);
         string sid = WindowsIdentity.GetCurrent().User?.Value ??
             throw new InvalidDataException("M195_STEP12_NO_USER_SID");
         if (!state.TaskReadbackVerified ||
-            !M195PostbootTicketContract.MatchesTaskName(state.TaskName, state.Pending.TransactionId, legacyExists) ||
+            !PostbootTicketContract.MatchesTaskName(state.TaskName, state.Pending.TransactionId, legacyExists) ||
             !state.StagedExecutablePath.Equals(exe, StringComparison.OrdinalIgnoreCase) ||
             !state.RegisteredPrincipalSid.Equals(sid, StringComparison.Ordinal) ||
-            !M195PostbootTicketContract.IsSha(state.ExecutableSha256) ||
+            !PostbootTicketContract.IsSha(state.ExecutableSha256) ||
             !string.Equals(Hash(exe), state.ExecutableSha256,
                 StringComparison.Ordinal))
             throw new InvalidDataException("M195_STEP12_BINARY_OR_TASK_IDENTITY_CHANGED");

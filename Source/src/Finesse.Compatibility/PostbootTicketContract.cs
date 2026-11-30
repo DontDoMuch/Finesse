@@ -6,7 +6,7 @@ namespace Finesse.Compatibility;
 /// Frozen M182/M191 one-reboot ticket identity. This is pure and testable
 /// without installing, rebooting or observing a GPU.
 /// </summary>
-public static class M195PostbootTicketContract
+public static class PostbootTicketContract
 {
     public const string ResumeArgument = "--postboot";
     internal const string LegacyResumeArgument = "--m195-postboot";

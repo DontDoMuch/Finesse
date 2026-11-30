@@ -106,7 +106,7 @@ internal sealed class M195WindowsFullLifecycleActions :
             {
                 string folder = Path.GetFullPath(_settings.FreshScopedCleanupEvidenceRoot);
                 Directory.CreateDirectory(folder);
-                await M195WindowsPostbootRegistration.WriteNewAsync(
+                await WindowsPostbootRegistration.WriteNewAsync(
                     Path.Combine(folder, "M195-ScopedCleanup-Warning-" +
                         Guid.NewGuid().ToString("N") + ".json"), new {
                         Schema = "Finesse.M195.M192.CleanupWarning.v1",
@@ -257,7 +257,7 @@ internal sealed class M195WindowsFullLifecycleActions :
             pending.ExpectedMainCatalogSha256 != _bound.MainSignedCatalogSha256 ||
             pending.ExpectedInstallerSha256 != _amd.Sha256)
             throw new InvalidDataException("M195_FULL_POSTBOOT_TICKET_NOT_ACTUAL_BOUND_DEVICE");
-        M195PostbootTicketContract.RequireValid(pending);
+        PostbootTicketContract.RequireValid(pending);
         return _preparation.RegisterPostbootAsync(pending, original, baseline, token);
     }
 
@@ -292,7 +292,7 @@ internal sealed class M195WindowsFullLifecycleActions :
             try
             {
                 Directory.CreateDirectory(root);
-                await M195WindowsPostbootRegistration.WriteNewAsync(
+                await WindowsPostbootRegistration.WriteNewAsync(
                     Path.Combine(root, "M195-Preboot-Recovery-" +
                         recoveryId + "-" + phase + ".json"),
                     data, CancellationToken.None);

@@ -819,7 +819,7 @@ Check(signBlocked && softwareBlocked && rebootBlocked,
 if (OperatingSystem.IsWindows())
 {
     string identity = await realPrepOnly.ReadPreRebootBootIdentityAsync(CancellationToken.None);
-    Check(M195PostbootTicketContract.IsNewBoot(identity,
+    Check(PostbootTicketContract.IsNewBoot(identity,
           DateTimeOffset.Parse(identity).AddMinutes(5).ToString("O")),
         "Step11 adapter returns a real parseable read-only Windows boot identity");
 }
@@ -1507,58 +1507,58 @@ var postbootTicketValid = new L.PendingPostboot(
     new string('A', 64), "oem3.inf", "32.0.32015.7029",
     "FAKE_BUT_VERIFIED_EXPORT", true,
     "2026-11-23T00:00:00.0000000+00:00");
-M195PostbootTicketContract.RequireValid(postbootTicketValid);
-Check(M195PostbootTicketContract.TaskName(postbootTicketValid.TransactionId) ==
+PostbootTicketContract.RequireValid(postbootTicketValid);
+Check(PostbootTicketContract.TaskName(postbootTicketValid.TransactionId) ==
         "Finesse-26.11.1-Postboot-79b8509e5b1d408ab5a36dd0ba833912",
     "Step11 ticket keeps exact transaction-id task name");
-Check(M195PostbootTicketContract.MatchesTaskName(
+Check(PostbootTicketContract.MatchesTaskName(
         "Finesse-M195-Postboot-" + postbootTicketValid.TransactionId,
         postbootTicketValid.TransactionId, true) &&
-      !M195PostbootTicketContract.MatchesTaskName(
+      !PostbootTicketContract.MatchesTaskName(
         "Finesse-M195-Postboot-" + postbootTicketValid.TransactionId,
         postbootTicketValid.TransactionId, false) &&
-      !M195PostbootTicketContract.MatchesTaskName(
-        M195PostbootTicketContract.TaskName(postbootTicketValid.TransactionId),
+      !PostbootTicketContract.MatchesTaskName(
+        PostbootTicketContract.TaskName(postbootTicketValid.TransactionId),
         postbootTicketValid.TransactionId, true),
     "Legacy and current task names match only their corresponding state format");
-Check(M195PostbootTicketContract.IsNewBoot(
+Check(PostbootTicketContract.IsNewBoot(
         postbootTicketValid.RegisteredBootIdentity,
         "2026-11-23T01:00:00.0000000+00:00") &&
-      !M195PostbootTicketContract.IsNewBoot(
+      !PostbootTicketContract.IsNewBoot(
         postbootTicketValid.RegisteredBootIdentity,
         postbootTicketValid.RegisteredBootIdentity) &&
-      !M195PostbootTicketContract.IsNewBoot(
+      !PostbootTicketContract.IsNewBoot(
         postbootTicketValid.RegisteredBootIdentity,
         "2026-11-23T00:00:10.0000000+00:00") &&
-      !M195PostbootTicketContract.IsNewBoot(
+      !PostbootTicketContract.IsNewBoot(
         postbootTicketValid.RegisteredBootIdentity, "INVALID_BOOT_TIME"),
     "Step12 recovery cannot run on same boot, jitter or unparsable identity");
-Reject(() => M195PostbootTicketContract.RequireValid(
+Reject(() => PostbootTicketContract.RequireValid(
     postbootTicketValid with { OriginalDriverVersion = "" }),
     "postboot recovery must preserve original driver version");
-M195PostbootTicketContract.RequireValid(postbootTicketValid with { VerifiedBackupDirectory = null });
-M195PostbootTicketContract.RequireValid(postbootTicketValid with {
+PostbootTicketContract.RequireValid(postbootTicketValid with { VerifiedBackupDirectory = null });
+PostbootTicketContract.RequireValid(postbootTicketValid with {
     VerifiedBackupDirectory = null, OriginalPublishedInf = "basicdisplay.inf"
 });
-Reject(() => M195PostbootTicketContract.RequireValid(postbootTicketValid with {
+Reject(() => PostbootTicketContract.RequireValid(postbootTicketValid with {
     OriginalPublishedInf = "basicdisplay.inf"
 }), "BasicDisplay cannot claim verified OEM backup");
-Reject(() => M195PostbootTicketContract.RequireValid(
+Reject(() => PostbootTicketContract.RequireValid(
     postbootTicketValid with { ExpectedPublishedInf = "outside.inf" }),
     "postboot ticket rejects invalid signed OEM INF");
-Reject(() => M195PostbootTicketContract.RequireValid(
+Reject(() => PostbootTicketContract.RequireValid(
     postbootTicketValid with { ExpectedDriverVersion = "0.0.0.0" }),
     "postboot ticket refuses wrong AMD driver release");
-Reject(() => M195PostbootTicketContract.RequireValid(
+Reject(() => PostbootTicketContract.RequireValid(
     postbootTicketValid with { TransactionId = "not-a-guid" }),
     "postboot task refuses unscoped transaction ID");
-Reject(() => M195PostbootTicketContract.RequireValid(
+Reject(() => PostbootTicketContract.RequireValid(
     postbootTicketValid with { ExpectedInstallerSha256 = new string('B', 64) }),
     "postboot ticket refuses wrong signed AMD installer source SHA");
-Reject(() => M195PostbootTicketContract.RequireValid(
+Reject(() => PostbootTicketContract.RequireValid(
     postbootTicketValid with { ExactHardwareId = "PCI\\FAKE" }),
     "postboot ticket refuses ambiguous hardware profile");
-Reject(() => M195PostbootTicketContract.RequireValid(
+Reject(() => PostbootTicketContract.RequireValid(
     postbootTicketValid with { RegisteredBootIdentity = "boot-A" }),
     "postboot ticket refuses non-roundtrip UTC boot identity");
 var noRealBoot = new FakeM195Lifecycle {
@@ -1629,26 +1629,26 @@ Check(incompleteOutcome.Status == L.PostbootState.TargetFailedRecoveryUnverified
 // No native GPU, MSI, trust, task, or reboot operations are attempted.
 Check(!typeof(M195WindowsFullLifecycleActions).IsPublic,
     "M195 full Windows installer adapter remains INTERNAL, not a public entrypoint");
-Check(M195PostbootDispatch.IsExactResumeCommand(
-        [M195PostbootTicketContract.ResumeArgument]) &&
-      M195PostbootDispatch.IsExactResumeCommand(["--m195-postboot"]) &&
-      !M195PostbootDispatch.IsExactResumeCommand(["--POSTBOOT"]) &&
-      !M195PostbootDispatch.IsExactResumeCommand([]) &&
-      !M195PostbootDispatch.IsExactResumeCommand(
-        [M195PostbootTicketContract.ResumeArgument, "--extra"]) &&
-      !M195PostbootDispatch.IsExactResumeCommand(["--M195-postboot"]) &&
-      !M195PostbootDispatch.IsExactResumeCommand(["--install"]),
+Check(PostbootDispatch.IsExactResumeCommand(
+        [PostbootTicketContract.ResumeArgument]) &&
+      PostbootDispatch.IsExactResumeCommand(["--m195-postboot"]) &&
+      !PostbootDispatch.IsExactResumeCommand(["--POSTBOOT"]) &&
+      !PostbootDispatch.IsExactResumeCommand([]) &&
+      !PostbootDispatch.IsExactResumeCommand(
+        [PostbootTicketContract.ResumeArgument, "--extra"]) &&
+      !PostbootDispatch.IsExactResumeCommand(["--M195-postboot"]) &&
+      !PostbootDispatch.IsExactResumeCommand(["--install"]),
     "postboot dispatch only accepts a single exact resume argument");
-int? m195NoCommand = await M195PostbootDispatch.TryHandleAsync(
+int? m195NoCommand = await PostbootDispatch.TryHandleAsync(
     ["--unrelated"], CancellationToken.None);
 Check(m195NoCommand is null,
     "non-postboot argument never starts GPU, MSI or postboot recovery actions");
-M195PostbootTicketContract.RequireFinesseHostPath(
+PostbootTicketContract.RequireFinesseHostPath(
     Path.Combine("C:", "Program Files", "Finesse", "Finesse.exe"));
 Check(true, "one-shot task host accepts exact single Finesse.exe name");
-Reject(() => M195PostbootTicketContract.RequireFinesseHostPath("dotnet.exe"),
+Reject(() => PostbootTicketContract.RequireFinesseHostPath("dotnet.exe"),
     "one-shot boot task refuses developer dotnet.exe as fake Finesse host");
-Reject(() => M195PostbootTicketContract.RequireFinesseHostPath("other.exe"),
+Reject(() => PostbootTicketContract.RequireFinesseHostPath("other.exe"),
     "one-shot boot task refuses foreign executable name");
 
 var m195FullPrepSettings = new M195WindowsPreparationActions.Settings(

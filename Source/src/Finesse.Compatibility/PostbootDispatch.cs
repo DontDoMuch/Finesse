@@ -6,13 +6,13 @@ namespace Finesse.Compatibility;
 /// entrypoints invoke it. The future product host must explicitly call
 /// TryHandleAsync(args) at process startup.
 /// </summary>
-internal static class M195PostbootDispatch
+internal static class PostbootDispatch
 {
     internal static bool IsExactResumeCommand(IReadOnlyList<string>? args) =>
         args is { Count: 1 } &&
-        (string.Equals(args[0], M195PostbootTicketContract.ResumeArgument,
+        (string.Equals(args[0], PostbootTicketContract.ResumeArgument,
             StringComparison.Ordinal) ||
-         string.Equals(args[0], M195PostbootTicketContract.LegacyResumeArgument,
+         string.Equals(args[0], PostbootTicketContract.LegacyResumeArgument,
             StringComparison.Ordinal));
 
     /// <returns>
@@ -28,9 +28,9 @@ internal static class M195PostbootDispatch
             throw new PlatformNotSupportedException("Postboot resume requires Windows.");
         string host = Environment.ProcessPath ??
             throw new InvalidDataException("M195_POSTBOOT_RUNNING_EXE_UNAVAILABLE");
-        M195PostbootTicketContract.RequireFinesseHostPath(host);
+        PostbootTicketContract.RequireFinesseHostPath(host);
 
-        var outcome = await M195WindowsPostbootActions.ResumeAsync(host, token);
+        var outcome = await WindowsPostbootActions.ResumeAsync(host, token);
         // Only the exact target driver Code0 + verified AMD Software may be
         // represented by zero. A recovered baseline is NOT target success.
         return outcome.Status switch

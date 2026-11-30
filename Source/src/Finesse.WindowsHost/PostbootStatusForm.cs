@@ -65,8 +65,8 @@ internal sealed class PostbootStatusForm : Form
         try
         {
             int? code = await Task.Run(() =>
-                M195PostbootDispatch.TryHandleAsync(
-                    [M195PostbootTicketContract.ResumeArgument]));
+                PostbootDispatch.TryHandleAsync(
+                    [PostbootTicketContract.ResumeArgument]));
             ResultCode = code ?? 21;
             switch (ResultCode)
             {

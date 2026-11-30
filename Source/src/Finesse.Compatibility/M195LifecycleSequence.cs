@@ -272,12 +272,12 @@ public static class M195LifecycleSequence
         ArgumentNullException.ThrowIfNull(actions);
         progress?.Invoke(Step.VerifyPostboot, "Verifying the GPU after restart");
 
-        M195PostbootTicketContract.RequireValid(pending);
+        PostbootTicketContract.RequireValid(pending);
         // Capture and persist the FIRST GPU state before any rollback or
         // mutation. A same-boot logon/task launch cannot authorize recovery.
         var first = await actions.CaptureFirstObservationAsync(pending, token);
         if (first is null ||
-            !M195PostbootTicketContract.IsNewBoot(
+            !PostbootTicketContract.IsNewBoot(
                 pending.RegisteredBootIdentity, first.BootIdentity))
             throw new InvalidDataException("M195_LIFECYCLE_REAL_REBOOT_NOT_CONFIRMED");
 
