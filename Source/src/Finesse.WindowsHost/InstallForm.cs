@@ -19,12 +19,14 @@ internal sealed class InstallForm : Form
     private static readonly Color Bright = Color.FromArgb(244, 239, 251);
     private static readonly Color Good = Color.FromArgb(151, 216, 175);
     private static readonly Color Warn = Color.FromArgb(243, 191, 139);
-    private readonly Button _action = new();
+    private readonly FinesseActionButton _action = new();
     private readonly Label _status = new();
     private readonly Label _headline = new();
     private readonly Label _device = new();
     private readonly Label _percent = new();
-    private readonly ProgressBar _progress = new();
+    private readonly PurpleProgress _progress = new();
+    private readonly PurpleProgress _operation = new();
+    private readonly Label _operationLabel = new();
     private readonly Label[] _rowLabels = new Label[12];
     private readonly string[] _stepTitles = [
         "Identify handheld", "Inspect graphics driver", "Preserve current driver",
@@ -147,7 +149,7 @@ internal sealed class InstallForm : Form
         left.Controls.Add(steps, 0, 1);
 
         var right = new TableLayoutPanel {
-            ColumnCount = 1, RowCount = 6,
+            ColumnCount = 1, RowCount = 8,
             Dock = DockStyle.Fill, BackColor = Surface,
             Padding = new Padding(22, 21, 22, 21),
             Margin = new Padding(9, 0, 0, 0)
@@ -161,6 +163,8 @@ internal sealed class InstallForm : Form
         right.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         foreach (int h in new[] {31, 63, 54}) right.RowStyles.Add(new RowStyle(SizeType.Absolute, h));
         right.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        right.RowStyles.Add(new RowStyle(SizeType.Absolute, 29));
+        right.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
         right.RowStyles.Add(new RowStyle(SizeType.Absolute, 29));
         right.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
         right.Controls.Add(deviceHeading, 0, 0);
@@ -183,19 +187,21 @@ internal sealed class InstallForm : Form
         _status.Dock = DockStyle.Fill;
         _status.AutoEllipsis = false;
         right.Controls.Add(_status, 0, 3);
-        _percent.Text = "0%";
+        _percent.Text = "Overall • 0 of 12 steps";
         _percent.ForeColor = Accent;
         _percent.Dock = DockStyle.Top;
         _percent.Height = 29;
         _percent.TextAlign = ContentAlignment.MiddleRight;
         right.Controls.Add(_percent, 0, 4);
-        _progress.Minimum = 0;
-        _progress.Maximum = 100;
-        _progress.Value = 0;
-        _progress.Style = ProgressBarStyle.Continuous;
-        _progress.Dock = DockStyle.Top;
-        _progress.Height = 20;
+        _progress.Dock = DockStyle.Fill;
         right.Controls.Add(_progress, 0, 5);
+        _operationLabel.Text = "Current operation • Ready";
+        _operationLabel.ForeColor = Accent;
+        _operationLabel.Dock = DockStyle.Fill;
+        _operationLabel.TextAlign = ContentAlignment.MiddleRight;
+        right.Controls.Add(_operationLabel, 0, 6);
+        _operation.Dock = DockStyle.Fill;
+        right.Controls.Add(_operation, 0, 7);
     }
 
     private void UpdateStep(LifecycleSequence.Step step, string message)
@@ -215,13 +221,20 @@ internal sealed class InstallForm : Form
                 i == selected ? "●  " : "○  ") + _stepTitles[i];
             _rowLabels[i].ForeColor = i < selected ? Good :
                 i == selected ? Bright : Secondary;
+            if (i == 9 && !_installAdrenalin && i < selected)
+            {
+                _rowLabels[i].Text = "—  " + _stepTitles[i];
+                _rowLabels[i].ForeColor = Secondary;
+            }
         }
         _headline.Text = _stepTitles[selected];
         _status.Text = message;
-        // The last 9% belongs ONLY to the real postboot verification.
-        int value = Math.Min(91, selected * 8 + 2);
-        _progress.Value = value;
-        _percent.Text = value + "%";
+        // Overall measures completed lifecycle steps, not elapsed time.
+        _progress.Value = selected * 100 / 12;
+        _percent.Text = $"Overall • {selected} of 12 steps";
+        _operation.Value = 0;
+        _operation.Indeterminate = true;
+        _operationLabel.Text = "Current operation • Working…";
     }
 
     private void UpdateDownload((long Copied, long Total) p)
@@ -234,8 +247,9 @@ internal sealed class InstallForm : Form
         int pct = (int)Math.Clamp(100.0 * p.Copied / p.Total, 0, 100);
         _status.Text = $"Downloading official AMD package\n{p.Copied / 1048576.0:F1} / {p.Total / 1048576.0:F1} MiB ({pct}%)\n{rate / 1048576.0:F1} MiB/s" +
             (rate > 0 ? $" — {Math.Max(0, (p.Total - p.Copied) / rate):F0} seconds remaining" : "");
-        _progress.Value = Math.Min(33, 26 + pct * 7 / 100);
-        _percent.Text = _progress.Value + "% overall";
+        _operation.Indeterminate = false;
+        _operation.Value = pct;
+        _operationLabel.Text = $"Current operation • {pct}%";
     }
 
     private void UpdateTool(string text)
@@ -281,6 +295,8 @@ internal sealed class InstallForm : Form
         _busy = true;
         _action.Enabled = false;
         _action.Text = "Detecting device…";
+        _operation.Indeterminate = true;
+        _operationLabel.Text = "Current operation • Detecting…";
         _headline.Text = "Identify handheld";
         _status.Text = "Checking the exact supported graphics adapter. No installation changes have been made.";
         WindowsGpuInventory.ExactGpu detected;
@@ -295,12 +311,17 @@ internal sealed class InstallForm : Form
             _headline.Text = "Device detection could not finish";
             _status.Text = error.GetBaseException().Message;
             _action.Text = "Retry device detection";
+            _operation.Indeterminate = false;
+            _operationLabel.Text = "Current operation • Stopped";
             _action.Enabled = true;
             _busy = false;
             ResultCode = 1;
             return;
         }
         _device.Text = Program.DeviceLabel(detected.Profile);
+        _operation.Indeterminate = false;
+        _operation.Value = 100;
+        _operationLabel.Text = "Current operation • Device detected";
         _rowLabels[0].Text = "✓  " + _stepTitles[0];
         _rowLabels[0].ForeColor = Good;
         _headline.Text = "Choose installation mode";
@@ -311,6 +332,8 @@ internal sealed class InstallForm : Form
             _headline.Text = "Ready to install";
             _status.Text = "Installation cancelled before any driver or software changes.";
             _action.Text = "Install AMD Driver";
+            _operation.Value = 0;
+            _operationLabel.Text = "Current operation • Ready";
             _action.Enabled = true;
             _busy = false;
             return;
@@ -319,6 +342,9 @@ internal sealed class InstallForm : Form
         _stepTitles[9] = _installAdrenalin ? "Install AMD Software" : "AMD Software — Skipped by user";
         _action.Text = "Installing…";
         _headline.Text = "Verifying prerequisites";
+        _operation.Value = 0;
+        _operation.Indeterminate = true;
+        _operationLabel.Text = "Current operation • Preparing…";
         _status.Text = "Checking the selected handheld and trusted driver tools.";
         ResultCode = 1;
         _sessionRoot = Program.NewSessionRoot();
@@ -344,8 +370,11 @@ internal sealed class InstallForm : Form
             _status.Text = pending.InstallAdrenalin
                 ? "AMD Software is installed. Windows will restart once. Finesse will verify the graphics driver after you sign in."
                 : "Driver-only installation completed. AMD Software was skipped by request. Windows will restart once for driver verification.";
-            _progress.Value = 91;
-            _percent.Text = "91%";
+            _progress.Value = 11 * 100 / 12;
+            _percent.Text = "Overall • 11 of 12 steps";
+            _operation.Indeterminate = false;
+            _operation.Value = 100;
+            _operationLabel.Text = "Current operation • Restart scheduled";
             _action.Text = "Restart scheduled";
             _rowLabels[10].Text = "✓  " + _stepTitles[10];
             _rowLabels[10].ForeColor = Good;
@@ -359,6 +388,8 @@ internal sealed class InstallForm : Form
             _headline.Text = "Installation could not finish";
             _headline.ForeColor = Warn;
             _action.Text = "Installation stopped";
+            _operation.Indeterminate = false;
+            _operationLabel.Text = "Current operation • Stopped";
             string stepName = _activeStep is LifecycleSequence.Step stage
                 ? _stepTitles[(int)stage - 1] : "Checking prerequisites";
             string summary = ex.GetBaseException().Message;
