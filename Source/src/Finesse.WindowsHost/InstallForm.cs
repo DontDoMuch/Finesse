@@ -282,15 +282,48 @@ internal sealed class InstallForm : Form
     private async Task InstallAsync()
     {
         if (_busy) return;
-        bool? selection = SelectInstallationMode();
-        if (selection is null) return;
-        _installAdrenalin = selection.Value;
-        _stepTitles[9] = _installAdrenalin ? "Install AMD Software" : "AMD Software — Skipped by user";
         _busy = true;
         _action.Enabled = false;
+        _action.Text = "Detecting device…";
+        _headline.Text = "Identify handheld";
+        _status.Text = "Checking the exact supported graphics adapter. No installation changes have been made.";
+        WindowsGpuInventory.ExactGpu detected;
+        try
+        {
+            detected = await Task.Run(async () => WindowsGpuInventory.RequireUniqueExactGpu(
+                await WindowsGpuInventory.EnumerateAsync(CancellationToken.None)));
+        }
+        catch (Exception error)
+        {
+            _device.Text = "No supported device confirmed";
+            _headline.Text = "Device detection could not finish";
+            _status.Text = error.GetBaseException().Message;
+            _action.Text = "Retry device detection";
+            _action.Enabled = true;
+            _busy = false;
+            ResultCode = 1;
+            return;
+        }
+        _device.Text = Program.DeviceLabel(detected.Profile);
+        _rowLabels[0].Text = "✓  " + _stepTitles[0];
+        _rowLabels[0].ForeColor = Good;
+        _headline.Text = "Choose installation mode";
+        _status.Text = "Supported handheld confirmed. Choose whether to install AMD Software.";
+        bool? selection = SelectInstallationMode();
+        if (selection is null)
+        {
+            _headline.Text = "Ready to install";
+            _status.Text = "Installation cancelled before any driver or software changes.";
+            _action.Text = "Install AMD Driver";
+            _action.Enabled = true;
+            _busy = false;
+            return;
+        }
+        _installAdrenalin = selection.Value;
+        _stepTitles[9] = _installAdrenalin ? "Install AMD Software" : "AMD Software — Skipped by user";
         _action.Text = "Installing…";
         _headline.Text = "Verifying prerequisites";
-        _status.Text = "Checking the exact handheld model and trusted driver tools.";
+        _status.Text = "Checking the selected handheld and trusted driver tools.";
         ResultCode = 1;
         _sessionRoot = Program.NewSessionRoot();
         try
@@ -305,7 +338,8 @@ internal sealed class InstallForm : Form
                     WindowsFullLifecycleActions actions =
                         await Program.CreateActionsAsync(
                             _sessionRoot, toolsProgress, deviceProgress,
-                            CancellationToken.None, downloadProgress, _installAdrenalin);
+                            CancellationToken.None, downloadProgress, _installAdrenalin,
+                            detected.Display.InstanceId, detected.Profile.Id);
                     return await LifecycleSequence.RunPrebootAsync(
                         actions, UpdateStep, CancellationToken.None);
                 });

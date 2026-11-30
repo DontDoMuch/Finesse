@@ -157,20 +157,18 @@ internal static class Program
         string sessionRoot, IProgress<string>? toolProgress,
         IProgress<string>? identifiedDevice, CancellationToken token,
         IProgress<(long Copied, long Total)>? downloadProgress = null,
-        bool installAdrenalin = true)
+        bool installAdrenalin = true, string? expectedDeviceInstance = null, string? expectedProfile = null)
     {
         // The exact physical display adapter is read-only inspected before
         // composing its corresponding frozen 26/30/28 policy; never use a
         // manual profile selector or a wildcard hardware match.
         var gpu = WindowsGpuInventory.RequireUniqueExactGpu(
             await WindowsGpuInventory.EnumerateAsync(token));
-        identifiedDevice?.Report(gpu.Profile.Id switch
-        {
-            "LegionGo1" => "Lenovo Legion Go 1",
-            "LegionGoS-Z1Extreme" => "Lenovo Legion Go S — Z1 Extreme",
-            "LegionGo2-Z2Extreme" => "Lenovo Legion Go 2 — Z2 Extreme",
-            _ => gpu.Profile.Id
-        });
+        if (expectedDeviceInstance is not null &&
+            (!string.Equals(gpu.Display.InstanceId, expectedDeviceInstance, StringComparison.OrdinalIgnoreCase) ||
+             !string.Equals(gpu.Profile.Id, expectedProfile, StringComparison.Ordinal)))
+            throw new InvalidDataException("FINESSE_DEVICE_CHANGED_AFTER_SELECTION");
+        identifiedDevice?.Report(DeviceLabel(gpu.Profile));
         string policy = FrozenProfileRegistryPolicies.RequireAuthorized(
             gpu.Profile);
         string workspace = Path.GetFullPath(sessionRoot);
@@ -201,6 +199,17 @@ internal static class Program
             Path.Combine(workspace, "PrebootRecoveryEvidence"),
             Path.Combine(workspace, "ScopedCleanupEvidence"), installAdrenalin);
         return new WindowsFullLifecycleActions(settings);
+    }
+
+    internal static string DeviceLabel(HandheldProfile profile)
+    {
+        return profile.Id switch
+        {
+            "LegionGo1" => "Lenovo Legion Go 1",
+            "LegionGoS-Z1Extreme" => "Lenovo Legion Go S — Z1 Extreme",
+            "LegionGo2-Z2Extreme" => "Lenovo Legion Go 2 — Z2 Extreme",
+            _ => profile.Id
+        };
     }
 
     internal static string NewSessionRoot() =>
