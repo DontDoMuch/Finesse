@@ -1696,7 +1696,7 @@ File.WriteAllText(Path.Combine(m195ZipSource, "UserPrivateFile.txt"),
     "This unrelated file MUST NOT be archived.");
 try
 {
-    var m195Archive = await M195PostbootEvidenceExporter.ExportAsync(
+    var m195Archive = await PostbootEvidenceExporter.ExportAsync(
         m195ZipSource, m195ZipTx, m195ZipDest);
     Check(m195Archive.FilesIncluded == 2 &&
           File.Exists(m195Archive.ZipFile) &&
@@ -1715,7 +1715,7 @@ try
     File.WriteAllBytes(Path.Combine(m195ZipSource, "M195-EmptyDiagnostic.log"), []);
     string oversized = Path.Combine(m195ZipSource, "M195-OversizedDiagnostic.log");
     using (var large = File.Create(oversized)) large.SetLength(30_000_001);
-    var boundedArchive = await M195PostbootEvidenceExporter.ExportAsync(
+    var boundedArchive = await PostbootEvidenceExporter.ExportAsync(
         m195ZipSource, m195ZipTx, Path.Combine(m195ZipRoot, "BoundedReports"));
     using (var boundedRead = System.IO.Compression.ZipFile.OpenRead(boundedArchive.ZipFile))
     {
@@ -1751,7 +1751,7 @@ try
         "PRIVATE AMD DLL MUST NEVER ENTER ARCHIVE");
     File.WriteAllText(Path.Combine(prebootSign, "unrelated-personal-note.txt"),
         "NO PERSONAL FILES");
-    var m195CombinedArchive = await M195PostbootEvidenceExporter.ExportAsync(
+    var m195CombinedArchive = await PostbootEvidenceExporter.ExportAsync(
         m195ZipSource, m195ZipTx, Path.Combine(m195ZipRoot, "FullEvidenceReports"),
         prebootSessionDirectory: prebootRoot);
     Check(m195CombinedArchive.FilesIncluded == 5 &&
@@ -1776,12 +1776,12 @@ try
             e.FullName.Contains("personal", StringComparison.OrdinalIgnoreCase)),
         "final ZIP contains scoped diagnostics but no driver binaries or unrelated user files");
     bool m195ZipRefusesOverwrite = false;
-    try { _ = await M195PostbootEvidenceExporter.ExportAsync(
+    try { _ = await PostbootEvidenceExporter.ExportAsync(
         m195ZipSource, m195ZipTx, m195ZipDest); }
     catch (IOException) { m195ZipRefusesOverwrite = true; }
     Check(m195ZipRefusesOverwrite,
         "same transaction cannot silently overwrite an existing evidence ZIP");
-    Reject(() => M195PostbootEvidenceExporter.ExportAsync(
+    Reject(() => PostbootEvidenceExporter.ExportAsync(
         m195ZipSource, "not-a-transaction", m195ZipDest).GetAwaiter().GetResult(),
         "evidence archive refuses non-GUID transaction identity");
 }

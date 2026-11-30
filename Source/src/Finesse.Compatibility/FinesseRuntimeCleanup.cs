@@ -18,7 +18,7 @@ internal static class FinesseRuntimeCleanup
 
     [SupportedOSPlatform("windows")]
     internal static Result RemoveDisposableExtractions(string? session,
-        M195PostbootEvidenceExporter.ExportResult exported)
+        PostbootEvidenceExporter.ExportResult exported)
     {
         if (session is null) return new([], ["Session unavailable"]);
         string root = Path.GetFullPath(session);

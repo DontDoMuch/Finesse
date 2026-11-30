@@ -147,7 +147,7 @@ internal sealed class WindowsPostbootActions : M195LifecycleSequence.IPostbootAc
             {
                 try
                 {
-                    _ = await M195PostbootEvidenceExporter.ExportAsync(
+                    _ = await PostbootEvidenceExporter.ExportAsync(
                         reports, state.Pending.TransactionId,
                         token: CancellationToken.None,
                         prebootSessionDirectory: state.SourceSessionWorkspace);
@@ -173,8 +173,8 @@ internal sealed class WindowsPostbootActions : M195LifecycleSequence.IPostbootAc
         // redirected, protected or unavailable; report export is diagnostic.
         try
         {
-            M195PostbootEvidenceExporter.ExportResult exported =
-                await M195PostbootEvidenceExporter.ExportAsync(
+            PostbootEvidenceExporter.ExportResult exported =
+                await PostbootEvidenceExporter.ExportAsync(
                     reports, state.Pending.TransactionId,
                     token: CancellationToken.None,
                     prebootSessionDirectory: state.SourceSessionWorkspace);

@@ -11,7 +11,7 @@ namespace Finesse.Compatibility;
 /// Downloads/Finesse/Reports without altering any evidence source, GPU,
 /// Windows trust, MSI installation, scheduled task, or reboot decision.
 /// </summary>
-internal static class M195PostbootEvidenceExporter
+internal static class PostbootEvidenceExporter
 {
     internal sealed record ExportResult(
         string ZipFile, string ZipSha256, string Sha256Sidecar,
