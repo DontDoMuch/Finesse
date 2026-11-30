@@ -6,13 +6,13 @@ on:
     branches: [m195-public-build-ci-foundation]
     paths:
       - 'Source/**'
-      - '.github/workflows/m195-windows-host-build.yml'
+      - '.github/workflows/windows-host-build.yml'
       - 'global.json'
       - 'verify-public-source.ps1'
   pull_request:
     paths:
       - 'Source/**'
-      - '.github/workflows/m195-windows-host-build.yml'
+      - '.github/workflows/windows-host-build.yml'
       - 'global.json'
       - 'verify-public-source.ps1'
 

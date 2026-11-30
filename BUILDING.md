@@ -19,6 +19,6 @@ dotnet publish Source/src/Finesse.WindowsHost/Finesse.WindowsHost.csproj --confi
 Get-FileHash -Algorithm SHA256 -LiteralPath '.\dist\Finesse.exe'
 ```
 
-Stop if any command fails. For exact CI configuration consult [.github/workflows/m195-windows-host-build.yml](.github/workflows/m195-windows-host-build.yml). Checkout the actual release source commit when reproducing a release, not the moving development branch. Matching hashes are not guaranteed across different SDKs, dependency versions, build paths or configurations. Compare unsigned hashes separately from signed release hashes; no project private signing key is required or distributed for independent builds.
+Stop if any command fails. For exact CI configuration consult [.github/workflows/windows-host-build.yml](.github/workflows/windows-host-build.yml). Checkout the actual release source commit when reproducing a release, not the moving development branch. Matching hashes are not guaranteed across different SDKs, dependency versions, build paths or configurations. Compare unsigned hashes separately from signed release hashes; no project private signing key is required or distributed for independent builds.
 
 Compilation and offline tests do not prove successful installation on physical hardware. The resulting executable is an unsigned development build, not an official release. Historical engineering notes remain in docs/; they describe their respective checkpoints, not necessarily current implementation status. See [VERIFYING.md](VERIFYING.md) for the planned signing and release policy.
