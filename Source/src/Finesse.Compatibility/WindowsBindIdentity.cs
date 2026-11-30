@@ -23,11 +23,11 @@ public static class WindowsBindIdentity
         ArgumentNullException.ThrowIfNull(observed);
         ArgumentNullException.ThrowIfNull(candidateInf);
         if (string.IsNullOrWhiteSpace(candidateInf) || candidateInf.Length > 5_000_000)
-            throw new InvalidDataException("M195_BIND_INVALID_INF_TEXT");
+            throw new InvalidDataException("FINESSE_BIND_INVALID_INF_TEXT");
         if (observed.Display.ClassGuid != WindowsGpuInventory.DisplayClass ||
             observed.Profile != HandheldProfiles.Resolve(observed.Profile.HardwareId) ||
             string.IsNullOrWhiteSpace(observed.Display.InstanceId))
-            throw new InvalidDataException("M195_BIND_UNVERIFIED_GPU_PROFILE");
+            throw new InvalidDataException("FINESSE_BIND_UNVERIFIED_GPU_PROFILE");
 
         string expected = observed.Profile.HardwareId;
         string installSection = observed.Profile.InstallSection;
@@ -40,7 +40,7 @@ public static class WindowsBindIdentity
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
             TimeSpan.FromSeconds(2));
         if (lines.Count != 1)
-            throw new InvalidDataException("M195_BIND_TARGET_INF_MAPPING_NOT_UNIQUE");
+            throw new InvalidDataException("FINESSE_BIND_TARGET_INF_MAPPING_NOT_UNIQUE");
 
         // Frozen M179 chooses a real HardwareIds member whose exact bytes
         // appear in the new INF, preferring the longest matching identity.
@@ -57,7 +57,7 @@ public static class WindowsBindIdentity
             .OrderByDescending(id => id.Length)
             .ToArray();
         if (applicable.Length == 0)
-            throw new InvalidDataException("M195_BIND_NO_EXACT_HARDWARE_ID_IN_INF");
+            throw new InvalidDataException("FINESSE_BIND_NO_EXACT_HARDWARE_ID_IN_INF");
         return new ProposedBind(observed.Display.InstanceId,
             applicable[0], installSection, observed.Profile);
     }
@@ -71,7 +71,7 @@ public static class WindowsBindIdentity
         if (string.IsNullOrWhiteSpace(publishedInf) ||
             Path.GetFileName(publishedInf) != publishedInf ||
             !PublishedOemInf.IsMatch(publishedInf))
-            throw new InvalidDataException("M195_BIND_INVALID_PUBLISHED_INF");
+            throw new InvalidDataException("FINESSE_BIND_INVALID_PUBLISHED_INF");
         return publishedInf.ToLowerInvariant();
     }
 }

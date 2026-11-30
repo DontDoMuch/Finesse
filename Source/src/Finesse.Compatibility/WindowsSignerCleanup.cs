@@ -15,10 +15,10 @@ internal static class WindowsSignerCleanup
         ArgumentNullException.ThrowIfNull(signer);
         if (stageApiReportedSuccess)
             throw new InvalidOperationException(
-                "M195_SIGN_CANNOT_REMOVE_TRUST_FOR_STAGED_PACKAGE");
+                "FINESSE_SIGN_CANNOT_REMOVE_TRUST_FOR_STAGED_PACKAGE");
         if (!LiveSigningPreflight.IsOwnedSigner(
                 signer.SignerThumbprint, signer.SignerSubject))
-            throw new InvalidDataException("M195_SIGN_CLEANUP_REQUIRES_OWNED_IDENTITY");
+            throw new InvalidDataException("FINESSE_SIGN_CLEANUP_REQUIRES_OWNED_IDENTITY");
         foreach (StoreName name in new[] {
             StoreName.TrustedPublisher, StoreName.Root, StoreName.My })
         {
@@ -32,7 +32,7 @@ internal static class WindowsSignerCleanup
                 if (!string.Equals(item.Subject, signer.SignerSubject,
                         StringComparison.Ordinal))
                     throw new InvalidDataException(
-                        "M195_SIGN_CLEANUP_SUBJECT_DIFFERED_FROM_RECEIPT");
+                        "FINESSE_SIGN_CLEANUP_SUBJECT_DIFFERED_FROM_RECEIPT");
                 store.Remove(item);
             }
         }

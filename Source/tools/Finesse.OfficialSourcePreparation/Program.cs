@@ -49,7 +49,7 @@ try
     string policy = await File.ReadAllTextAsync(policyPath, Encoding.Latin1);
     var phase1 = await Amd26111ArchiveExtraction.ExtractAsync(
         installer, extractor, Path.Combine(output, "OfficialOriginal"), manifest);
-    Console.WriteLine("M195_VERIFIED_AMD_ORIGINAL_EXTRACTED");
+    Console.WriteLine("FINESSE_VERIFIED_AMD_ORIGINAL_EXTRACTED");
     Console.WriteLine("OriginalInventorySha256=" + phase1.SourceManifestSha256);
     Console.WriteLine("OriginalFilesVerified=" + phase1.OriginalFilesVerified);
     Console.WriteLine("VerifiedExtractorExit=" + phase1.ExtractorExit);
@@ -73,7 +73,7 @@ try
         Console.WriteLine("UnsignedCatalogHasSigners=" + generated.CatalogContainsSigners);
     }
 
-    Console.WriteLine("M195_SOURCE_FIRST_UNSIGNED_PREPARATION_PASS");
+    Console.WriteLine("FINESSE_SOURCE_FIRST_UNSIGNED_PREPARATION_PASS");
     Console.WriteLine("Profile=" + phase2.Candidate.Profile.Id);
     Console.WriteLine("InstallerSHA256=" + phase2.Installer.Sha256);
     Console.WriteLine("PreparedInfSHA256=" + phase2.Candidate.InfSha256);
@@ -86,7 +86,7 @@ try
 }
 catch (Exception ex)
 {
-    Console.Error.WriteLine("M195_OFFICIAL_SOURCE_PREPARATION_FAILED: " +
+    Console.Error.WriteLine("FINESSE_OFFICIAL_SOURCE_PREPARATION_FAILED: " +
         ex.GetType().Name + ": " + ex.Message);
     Console.Error.WriteLine("NO driver installation or Windows trust changes were attempted.");
     return 1;

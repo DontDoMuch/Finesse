@@ -53,7 +53,7 @@ internal static class WindowsDriverStoreStage
             HashFile(signed.CatalogPath) != signed.SignedCatalogSha256 ||
             HashFile(preflight.OriginalAmdCatalog) !=
                 LiveSigningPreflight.PinnedOriginalAmdMainCatalogSha256)
-            throw new InvalidDataException("M195_STAGE_SIGNER_OR_CATALOG_NOT_VERIFIED");
+            throw new InvalidDataException("FINESSE_STAGE_SIGNER_OR_CATALOG_NOT_VERIFIED");
 
         // Re-identify the unique present device immediately before native
         // staging; never trust an earlier device selection alone.
@@ -64,7 +64,7 @@ internal static class WindowsDriverStoreStage
             observed.Profile != expectedDevice.Profile ||
             !string.Equals(observed.Profile.HardwareId,
                 expectedDevice.ExactHardwareId, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("M195_STAGE_DEVICE_CHANGED");
+            throw new InvalidDataException("FINESSE_STAGE_DEVICE_CHANGED");
 
         if (WindowsGpuInventory.EligibleForRecoveryExport(observed.Display) &&
             !recovery.Verified)
@@ -75,12 +75,12 @@ internal static class WindowsDriverStoreStage
             WindowsBindIdentity.InspectProposedBind(observed, infContents);
         if (proposed.Profile != expectedDevice.Profile ||
             proposed.InstanceId != expectedDevice.InstanceId)
-            throw new InvalidDataException("M195_STAGE_BIND_PREFLIGHT_MISMATCH");
+            throw new InvalidDataException("FINESSE_STAGE_BIND_PREFLIGHT_MISMATCH");
 
         string evidence = Path.Combine(preflight.EvidenceDirectory,
             "M195-Native-StageOnly-Receipt.json");
         if (File.Exists(evidence))
-            throw new IOException("M195_STAGE_ALREADY_ATTEMPTED");
+            throw new IOException("FINESSE_STAGE_ALREADY_ATTEMPTED");
         var buffer = new StringBuilder(1024);
         bool staged = SetupCopyOEMInfW(preflight.PreparedInf, IntPtr.Zero, 0, 0,
             buffer, checked((uint)buffer.Capacity), out uint required, IntPtr.Zero);
@@ -125,7 +125,7 @@ internal static class WindowsDriverStoreStage
         if (!File.Exists(stagedInf) ||
             HashFile(stagedInf) != HashFile(preflight.PreparedInf))
             throw new InvalidDataException(
-                "M195_STAGE_PUBLISHED_INF_HASH_NOT_EQUAL_AFTER_SUCCESS");
+                "FINESSE_STAGE_PUBLISHED_INF_HASH_NOT_EQUAL_AFTER_SUCCESS");
         await File.WriteAllTextAsync(evidence, JsonSerializer.Serialize(new {
             Schema = "Finesse.M195.NativeDriverStoreStage.v1",
             Phase = "STAGED_NOT_BOUND",

@@ -38,7 +38,7 @@ public static class DualCatalogCoverage
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(snapshot.Files);
         if (snapshot.Files.Count != 14)
-            throw new InvalidDataException("M195_DUAL_TRUST_EXACTLY_14_TARGETS_REQUIRED");
+            throw new InvalidDataException("FINESSE_DUAL_TRUST_EXACTLY_14_TARGETS_REQUIRED");
 
         var expected = AmdDualTrustTargets.For26111.ToDictionary(
             t => t.Relative, t => t.OriginalSha256,
@@ -52,7 +52,7 @@ public static class DualCatalogCoverage
                 !expected.TryGetValue(file.RelativePath, out string? hash) ||
                 !string.Equals(hash, file.Sha256, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException(
-                    "M195_DUAL_TRUST_UNEXPECTED_DUPLICATE_OR_MUTATED_MEMBER: " + file.RelativePath);
+                    "FINESSE_DUAL_TRUST_UNEXPECTED_DUPLICATE_OR_MUTATED_MEMBER: " + file.RelativePath);
             if (file.OriginalCatalogMemberVerified) originals++;
             else errors.Add("ORIGINAL_CAT_MEMBER_MISSING:" + file.RelativePath);
             if (file.LocalCatalogMemberVerified) locals++;
@@ -63,7 +63,7 @@ public static class DualCatalogCoverage
             else errors.Add("LOCAL_CATALOG_NOT_REGISTERED:" + file.RelativePath);
         }
         if (seen.Count != expected.Count)
-            throw new InvalidDataException("M195_DUAL_TRUST_INCOMPLETE_TARGET_IDENTITY");
+            throw new InvalidDataException("FINESSE_DUAL_TRUST_INCOMPLETE_TARGET_IDENTITY");
 
         if (!snapshot.DriverStoreInfMatches) errors.Add("DRIVERSTORE_INF_HASH_NOT_MATCHED");
         if (!snapshot.DriverStoreLocalCatalogMatches) errors.Add("DRIVERSTORE_CATALOG_HASH_NOT_MATCHED");

@@ -50,7 +50,7 @@ internal static class WindowsScopedCleanup
             ? ("15BF", "380C17AA", "GoS") :
             profile == HandheldProfiles.Go2
             ? ("150E", "381C17AA", "Go2") :
-            throw new InvalidDataException("M195_M192_UNSUPPORTED_HARDWARE_PROFILE");
+            throw new InvalidDataException("FINESSE_M192_UNSUPPORTED_HARDWARE_PROFILE");
         return infText.Contains("DEV_" + deviceId,
                 StringComparison.OrdinalIgnoreCase) &&
             infText.Contains("SUBSYS_" + subsystem,
@@ -76,7 +76,7 @@ internal static class WindowsScopedCleanup
         string root = Path.GetFullPath(evidenceDirectory);
         RejectReparseAncestors(root);
         if (Directory.Exists(root) || File.Exists(root))
-            throw new IOException("M195_M192_FRESH_EVIDENCE_DIRECTORY_REQUIRED");
+            throw new IOException("FINESSE_M192_FRESH_EVIDENCE_DIRECTORY_REQUIRED");
         Directory.CreateDirectory(root);
         string receipt = Path.Combine(root, "M195-ScopedCleanup.json");
         string status = "STARTED";
@@ -99,14 +99,14 @@ internal static class WindowsScopedCleanup
                 if (device.Profile != HandheldProfiles.Resolve(device.ExactHardwareId) ||
                     !string.Equals(baseline.RecoveryInf, original.PublishedInf,
                         StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException("M195_M192_PROFILE_OR_BACKUP_INVALID");
+                    throw new InvalidDataException("FINESSE_M192_PROFILE_OR_BACKUP_INVALID");
 
                 using (WindowsIdentity identity = WindowsIdentity.GetCurrent())
                 {
                     if (!new WindowsPrincipal(identity).IsInRole(
                             WindowsBuiltInRole.Administrator))
                         throw new UnauthorizedAccessException(
-                            "M195_M192_REQUIRES_EXISTING_ELEVATED_INSTALLER");
+                            "FINESSE_M192_REQUIRES_EXISTING_ELEVATED_INSTALLER");
                 }
                 string baselineInf = WindowsBindIdentity.RequirePublishedOemInf(
                     original.PublishedInf);
@@ -160,7 +160,7 @@ internal static class WindowsScopedCleanup
                         device, original, baselinePath, baselineHash, token);
                     if (!File.Exists(file) ||
                         !string.Equals(Hash(file), hash, StringComparison.Ordinal))
-                        throw new InvalidDataException("M195_M192_CANDIDATE_CHANGED");
+                        throw new InvalidDataException("FINESSE_M192_CANDIDATE_CHANGED");
 
                     var processResult = await DeleteUnusedPackageAsync(
                         pnputil, published, token);
@@ -230,7 +230,7 @@ internal static class WindowsScopedCleanup
         start.ArgumentList.Add("/delete-driver");
         start.ArgumentList.Add(inf);
         using Process process = Process.Start(start) ??
-            throw new IOException("M195_M192_PNPUTIL_NOT_STARTED");
+            throw new IOException("FINESSE_M192_PNPUTIL_NOT_STARTED");
         using var bounded = CancellationTokenSource.CreateLinkedTokenSource(token);
         bounded.CancelAfter(TimeSpan.FromMinutes(3));
         Task<string> stdout = process.StandardOutput.ReadToEndAsync(bounded.Token);
@@ -302,7 +302,7 @@ internal static class WindowsScopedCleanup
             !File.Exists(originalInfPath) ||
             !string.Equals(Hash(originalInfPath), expectedHash,
                 StringComparison.Ordinal))
-            throw new InvalidDataException("M195_M192_ACTIVE_BASELINE_CHANGED");
+            throw new InvalidDataException("FINESSE_M192_ACTIVE_BASELINE_CHANGED");
     }
 
     private static string Hash(string file)
@@ -318,7 +318,7 @@ internal static class WindowsScopedCleanup
         {
             if ((Directory.Exists(cursor) || File.Exists(cursor)) &&
                 (File.GetAttributes(cursor) & FileAttributes.ReparsePoint) != 0)
-                throw new InvalidDataException("M195_M192_REPARSE_PATH_REFUSED");
+                throw new InvalidDataException("FINESSE_M192_REPARSE_PATH_REFUSED");
             string? parent = Path.GetDirectoryName(cursor);
             if (string.Equals(parent, cursor, StringComparison.OrdinalIgnoreCase))
                 break;

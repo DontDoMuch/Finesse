@@ -41,7 +41,7 @@ public static class Amd26111UnsignedCatalogGenerator
             staged.CandidateInventorySha256 != expected || staged.VerifiedFiles != 194 ||
             staged.SignedOrInstallable ||
             Amd26111SourceInventory.CandidateManifestSha256(sourceProofs, candidate) != expected)
-            throw new InvalidDataException("M195_INF2CAT_UNVERIFIED_STAGE");
+            throw new InvalidDataException("FINESSE_INF2CAT_UNVERIFIED_STAGE");
 
         string root = Path.GetFullPath(staged.PackageRoot);
         string originalCat = Path.GetFullPath(staged.PreservedOriginalCatalog);
@@ -51,9 +51,9 @@ public static class Amd26111UnsignedCatalogGenerator
         RejectReparseAncestors(tool);
         if (!Directory.Exists(root) || !File.Exists(originalCat) ||
             !File.Exists(tool) || ShaFile(tool) != PinnedInf2CatSha256)
-            throw new InvalidDataException("M195_INF2CAT_MISSING_OR_UNPINNED");
+            throw new InvalidDataException("FINESSE_INF2CAT_MISSING_OR_UNPINNED");
         if (ShaFile(originalCat) != staged.OriginalCatalogSha256)
-            throw new InvalidDataException("M195_INF2CAT_ORIGINAL_AMD_CATALOG_CHANGED");
+            throw new InvalidDataException("FINESSE_INF2CAT_ORIGINAL_AMD_CATALOG_CHANGED");
 
         string infPath = Path.Combine(root, "u0206030.inf");
         string datPath = Path.Combine(root, "B026778", "amdgcf.dat");
@@ -62,17 +62,17 @@ public static class Amd26111UnsignedCatalogGenerator
             ShaFile(datPath) != candidate.DatSha256 ||
             Convert.ToHexString(SHA256.HashData(candidate.InfBytes)) != candidate.InfSha256 ||
             Convert.ToHexString(SHA256.HashData(candidate.DatBytes)) != candidate.DatSha256)
-            throw new InvalidDataException("M195_INF2CAT_INF_DAT_CHANGED");
+            throw new InvalidDataException("FINESSE_INF2CAT_INF_DAT_CHANGED");
         string target = Path.Combine(root, "u0206030.cat");
         if (File.Exists(target))
-            throw new InvalidDataException("M195_INF2CAT_MAIN_CATALOG_ALREADY_EXISTS");
+            throw new InvalidDataException("FINESSE_INF2CAT_MAIN_CATALOG_ALREADY_EXISTS");
 
         // Manifest entry values for all 194 candidate files, including the
         // 192 unchanged originals. Do not trust a prepared folder only because
         // its two edited files match.
         var before = Directory.GetFiles(root, "*", SearchOption.AllDirectories);
         if (before.Length != 194)
-            throw new InvalidDataException("M195_INF2CAT_FILE_COUNT_NOT_194");
+            throw new InvalidDataException("FINESSE_INF2CAT_FILE_COUNT_NOT_194");
         var beforeMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (string file in before)
         {
@@ -81,12 +81,12 @@ public static class Amd26111UnsignedCatalogGenerator
             string relative = Path.GetRelativePath(root, file).Replace('\\', '/');
             Amd26111SourceInventory.ValidateRelative(relative);
             if (!beforeMap.TryAdd(relative, ShaFile(file)))
-                throw new InvalidDataException("M195_INF2CAT_CASE_COLLISION");
+                throw new InvalidDataException("FINESSE_INF2CAT_CASE_COLLISION");
         }
         // Match every filename and SHA to the separately pinned authentic AMD
         // original, allowing ONLY the two known candidate replacements.
         if (beforeMap.Count != sourceProofs.Entries.Count)
-            throw new InvalidDataException("M195_INF2CAT_UNEXPECTED_FILESET");
+            throw new InvalidDataException("FINESSE_INF2CAT_UNEXPECTED_FILESET");
         foreach (AmdSourceFileProof file in sourceProofs.Entries)
         {
             string hash = file.Relative.Equals("u0206030.inf",
@@ -95,16 +95,16 @@ public static class Amd26111UnsignedCatalogGenerator
                 StringComparison.OrdinalIgnoreCase) ? candidate.DatSha256 : file.Sha256;
             if (!beforeMap.TryGetValue(file.Relative, out string? actualHash) ||
                 actualHash != hash)
-                throw new InvalidDataException("M195_INF2CAT_SOURCE_HASH_MISMATCH: " + file.Relative);
+                throw new InvalidDataException("FINESSE_INF2CAT_SOURCE_HASH_MISMATCH: " + file.Relative);
         }
 
         string evidenceDir = Path.GetDirectoryName(staged.EvidencePath) ??
-            throw new InvalidDataException("M195_INF2CAT_NO_EVIDENCE_FOLDER");
+            throw new InvalidDataException("FINESSE_INF2CAT_NO_EVIDENCE_FOLDER");
         Directory.CreateDirectory(evidenceDir);
         string stdout = Path.Combine(evidenceDir, "M195-Inf2Cat-stdout.txt");
         string stderr = Path.Combine(evidenceDir, "M195-Inf2Cat-stderr.txt");
         if (File.Exists(stdout) || File.Exists(stderr))
-            throw new IOException("M195_INF2CAT_LOGS_ALREADY_EXIST");
+            throw new IOException("FINESSE_INF2CAT_LOGS_ALREADY_EXIST");
         string scratch = Path.Combine(evidenceDir, "CatalogWork-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(scratch);
         try
@@ -132,7 +132,7 @@ public static class Amd26111UnsignedCatalogGenerator
         start.ArgumentList.Add("/verbose");
 
         using Process process = Process.Start(start) ??
-            throw new IOException("M195_INF2CAT_COULD_NOT_START");
+            throw new IOException("FINESSE_INF2CAT_COULD_NOT_START");
         string stdoutText;
         string stderrText;
         try
@@ -156,23 +156,23 @@ public static class Amd26111UnsignedCatalogGenerator
         await File.WriteAllTextAsync(stdout, stdoutText, token);
         await File.WriteAllTextAsync(stderr, stderrText, token);
         if (process.ExitCode != 0)
-            throw new InvalidDataException("M195_INF2CAT_FAILED_EXIT_" + process.ExitCode);
+            throw new InvalidDataException("FINESSE_INF2CAT_FAILED_EXIT_" + process.ExitCode);
         string generated = Path.Combine(scratch, "u0206030.cat");
         if (!File.Exists(generated) || new FileInfo(generated).Length < 128)
-            throw new InvalidDataException("M195_INF2CAT_CATALOG_MISSING");
+            throw new InvalidDataException("FINESSE_INF2CAT_CATALOG_MISSING");
 
         // A generated catalog is SignedData with ZERO SignerInfos. This is
         // NOT the live Finesse-signed catalog and is not installable.
         int count = CountCmsSigners(generated);
         if (count != 0)
-            throw new InvalidDataException("M195_INF2CAT_UNEXPECTEDLY_SIGNED");
+            throw new InvalidDataException("FINESSE_INF2CAT_UNEXPECTEDLY_SIGNED");
         foreach ((string relative, string expectedHash) in beforeMap)
         {
             token.ThrowIfCancellationRequested();
             string file = Path.Combine(root,
                 relative.Replace('/', Path.DirectorySeparatorChar));
             if (!File.Exists(file) || ShaFile(file) != expectedHash)
-                throw new InvalidDataException("M195_INF2CAT_MODIFIED_CANDIDATE_FILE: " + relative);
+                throw new InvalidDataException("FINESSE_INF2CAT_MODIFIED_CANDIDATE_FILE: " + relative);
         }
         // Component catalogs can be regenerated in scratch, but no generated
         // component catalog is ever copied into the installable candidate.
@@ -195,9 +195,9 @@ public static class Amd26111UnsignedCatalogGenerator
         if (afterFiles.Length != 195 ||
             afterFiles.Count(file => !beforeMap.ContainsKey(
                 Path.GetRelativePath(root, file).Replace('\\', '/'))) != 1)
-            throw new InvalidDataException("M195_INF2CAT_UNEXPECTED_FILE_MUTATION");
+            throw new InvalidDataException("FINESSE_INF2CAT_UNEXPECTED_FILE_MUTATION");
         if (ShaFile(originalCat) != staged.OriginalCatalogSha256)
-            throw new InvalidDataException("M195_INF2CAT_ORIGINAL_CATALOG_MUTATED");
+            throw new InvalidDataException("FINESSE_INF2CAT_ORIGINAL_CATALOG_MUTATED");
 
         return new Result(target, ShaFile(target), 194, false,
             stdout, stderr, process.ExitCode);
@@ -213,7 +213,7 @@ public static class Amd26111UnsignedCatalogGenerator
         var cms = new AsnReader(File.ReadAllBytes(path), AsnEncodingRules.BER);
         var content = cms.ReadSequence();
         if (content.ReadObjectIdentifier() != "1.2.840.113549.1.7.2")
-            throw new InvalidDataException("M195_INF2CAT_NOT_PKCS7_SIGNEDDATA");
+            throw new InvalidDataException("FINESSE_INF2CAT_NOT_PKCS7_SIGNEDDATA");
         var wrapper = content.ReadSequence(new Asn1Tag(
             TagClass.ContextSpecific, 0, true));
         var signed = wrapper.ReadSequence();
@@ -251,7 +251,7 @@ public static class Amd26111UnsignedCatalogGenerator
         {
             if ((File.Exists(current) || Directory.Exists(current)) &&
                 (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
-                throw new InvalidDataException("M195_INF2CAT_REPARSE_PATH_REJECTED");
+                throw new InvalidDataException("FINESSE_INF2CAT_REPARSE_PATH_REJECTED");
             string? parent = Path.GetDirectoryName(current);
             if (string.Equals(parent, current, StringComparison.OrdinalIgnoreCase))
                 break;

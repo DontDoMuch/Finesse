@@ -20,7 +20,7 @@ public static class WindowsPrebootObservation
                 observed.Profile.HardwareId, StringComparison.OrdinalIgnoreCase) ||
             !string.Equals(expectedDevice.InstanceId, observed.Display.InstanceId,
                 StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("M195_PREBOOT_DEVICE_PROFILE_OR_INSTANCE_CHANGED");
+            throw new InvalidDataException("FINESSE_PREBOOT_DEVICE_PROFILE_OR_INSTANCE_CHANGED");
         string expectedInf = WindowsBindIdentity.RequirePublishedOemInf(
             expectedBound.PublishedInf);
         string actualInf = WindowsBindIdentity.RequirePublishedOemInf(

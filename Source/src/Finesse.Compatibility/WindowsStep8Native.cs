@@ -39,12 +39,12 @@ internal static class WindowsStep8Native
         if (prepared.Candidate.Profile != device.Profile ||
             prepared.Installer.Sha256 !=
                 OfficialAmd26111SourceContract.VerifiedFrozenM194.InstallerSha256)
-            throw new InvalidDataException("M195_STEP8_PREPARED_RECEIPT_WRONG_PROFILE_OR_RELEASE");
+            throw new InvalidDataException("FINESSE_STEP8_PREPARED_RECEIPT_WRONG_PROFILE_OR_RELEASE");
 
         string receipt = Path.Combine(preflight.EvidenceDirectory,
             "M195-Step8-Transaction.json");
         if (File.Exists(receipt))
-            throw new IOException("M195_STEP8_TRANSACTION_ALREADY_PRESENT");
+            throw new IOException("FINESSE_STEP8_TRANSACTION_ALREADY_PRESENT");
         var adapter = new WindowsPhases(preflight, device, original, baseline);
         try
         {
@@ -131,7 +131,7 @@ internal static class WindowsStep8Native
             CancellationToken token)
         {
             if (_signer is not null)
-                throw new InvalidOperationException("M195_STEP8_SIGNER_ALREADY_CREATED");
+                throw new InvalidOperationException("FINESSE_STEP8_SIGNER_ALREADY_CREATED");
             _signer = await LiveCatalogSigner.SignAsync(_verified, token);
             return new(_signer.SignedCatalogSha256, true, _signer.TrustRetained);
         }
@@ -142,7 +142,7 @@ internal static class WindowsStep8Native
             if (_signer is null || _stage is not null ||
                 !signed.CatalogSha256.Equals(_signer.SignedCatalogSha256,
                     StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("M195_STEP8_SIGN_STAGE_SEQUENCE_INVALID");
+                throw new InvalidOperationException("FINESSE_STEP8_SIGN_STAGE_SEQUENCE_INVALID");
             _stage = await WindowsDriverStoreStage.StageOnlyAsync(
                 _verified, _signer, _device, _baseline, token);
             _ = WindowsDriverStoreLocator.RequireFinesse26111Package(
@@ -157,7 +157,7 @@ internal static class WindowsStep8Native
             if (_stage is null || _signer is null || _bind is not null ||
                 !string.Equals(staged.PublishedInf, _stage.PublishedInf,
                     StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("M195_STEP8_STAGE_BIND_SEQUENCE_INVALID");
+                throw new InvalidOperationException("FINESSE_STEP8_STAGE_BIND_SEQUENCE_INVALID");
             // BindAsync internally attempts and records recovery if a native
             // call fails or the assigned active GPU does not match.
             _bind = await WindowsNativeBind.BindAsync(
@@ -172,7 +172,7 @@ internal static class WindowsStep8Native
                 Step8Sequence.BoundAssignment bound, CancellationToken token)
         {
             if (_bind is null || _stage is null || _signer is null)
-                throw new InvalidOperationException("M195_STEP8_AUDIT_BEFORE_BIND");
+                throw new InvalidOperationException("FINESSE_STEP8_AUDIT_BEFORE_BIND");
             string folder = _verified.EvidenceDirectory;
             string beforePath = Path.Combine(folder,
                 "M195-Step8-DualCatalog-Initial.json");
@@ -224,7 +224,7 @@ internal static class WindowsStep8Native
             Step8Sequence.BoundAssignment bound, Exception originalError)
         {
             if (_bind is null)
-                throw new InvalidOperationException("M195_STEP8_RECOVERY_WITHOUT_BOUND_GPU");
+                throw new InvalidOperationException("FINESSE_STEP8_RECOVERY_WITHOUT_BOUND_GPU");
             var restored = await WindowsNativeBind.RestoreAfterStep8FailureAsync(
                 _bind, _original, _baseline);
             RecoveryEvidence = new {
@@ -238,7 +238,7 @@ internal static class WindowsStep8Native
             // when NewDev reported that the request was accepted.
             if (!restored.ConfirmedCode0)
                 throw new InvalidDataException(
-                    "M195_STEP8_RECOVERY_UNVERIFIED:" + restored.Status);
+                    "FINESSE_STEP8_RECOVERY_UNVERIFIED:" + restored.Status);
         }
 
         private static Step8Sequence.TrustEvidence MapAssessment(
@@ -279,16 +279,16 @@ internal static class WindowsStep8Native
             if (error is FileNotFoundException) return true;
             if (error is not InvalidDataException) return false;
             string s = error.Message;
-            return s.StartsWith("M195_DUAL_TRUST_", StringComparison.Ordinal) ||
-                s.StartsWith("M195_AUDIT_CATALOG_IDENTITIES_COLLIDE", StringComparison.Ordinal) ||
-                s.StartsWith("M195_AUDIT_GRAPHICS_HASH_MISMATCH", StringComparison.Ordinal) ||
-                s.StartsWith("M195_AUDIT_MEMBER_ESCAPED_DRIVERSTORE", StringComparison.Ordinal) ||
-                s.StartsWith("M195_DRIVERSTORE_", StringComparison.Ordinal) ||
-                s.StartsWith("M195_AUDIT_CATALOG_OR_SIGNTOOL_SHA_FAILED", StringComparison.Ordinal) ||
-                s.StartsWith("M195_AUDIT_PUBLISHED_INF_NOT_ASSIGNED_TO_TARGET_GPU", StringComparison.Ordinal) ||
-                s.StartsWith("M195_REGISTRATION_SOURCE_CAT_CHANGED", StringComparison.Ordinal) ||
-                s.StartsWith("M195_REGISTRATION_INSTALLED_CAT_HASH_MISMATCH", StringComparison.Ordinal) ||
-                s.StartsWith("M195_REGISTRATION_MANAGED_NAME_COLLISION", StringComparison.Ordinal);
+            return s.StartsWith("FINESSE_DUAL_TRUST_", StringComparison.Ordinal) ||
+                s.StartsWith("FINESSE_AUDIT_CATALOG_IDENTITIES_COLLIDE", StringComparison.Ordinal) ||
+                s.StartsWith("FINESSE_AUDIT_GRAPHICS_HASH_MISMATCH", StringComparison.Ordinal) ||
+                s.StartsWith("FINESSE_AUDIT_MEMBER_ESCAPED_DRIVERSTORE", StringComparison.Ordinal) ||
+                s.StartsWith("FINESSE_DRIVERSTORE_", StringComparison.Ordinal) ||
+                s.StartsWith("FINESSE_AUDIT_CATALOG_OR_SIGNTOOL_SHA_FAILED", StringComparison.Ordinal) ||
+                s.StartsWith("FINESSE_AUDIT_PUBLISHED_INF_NOT_ASSIGNED_TO_TARGET_GPU", StringComparison.Ordinal) ||
+                s.StartsWith("FINESSE_REGISTRATION_SOURCE_CAT_CHANGED", StringComparison.Ordinal) ||
+                s.StartsWith("FINESSE_REGISTRATION_INSTALLED_CAT_HASH_MISMATCH", StringComparison.Ordinal) ||
+                s.StartsWith("FINESSE_REGISTRATION_MANAGED_NAME_COLLISION", StringComparison.Ordinal);
         }
     }
 

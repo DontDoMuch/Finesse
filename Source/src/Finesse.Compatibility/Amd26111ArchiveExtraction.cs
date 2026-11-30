@@ -44,26 +44,26 @@ public static class Amd26111ArchiveExtraction
         string extractor = Path.GetFullPath(original7zrExecutable);
         if (!string.Equals(Path.GetFileName(extractor), "7zr.exe",
                 StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("M195_UNAPPROVED_EXTRACTOR_NAME");
+            throw new InvalidDataException("FINESSE_UNAPPROVED_EXTRACTOR_NAME");
         RequireNoReparseAncestors(extractor);
         if (!File.Exists(extractor) ||
             new FileInfo(extractor).Length != Pinned7zrBytes ||
             await HashFileAsync(extractor, cancellationToken) != Pinned7zrSha256)
-            throw new InvalidDataException("M195_7ZR_PINNED_BYTES_FAILED");
+            throw new InvalidDataException("FINESSE_7ZR_PINNED_BYTES_FAILED");
 
         string workspace = Path.GetFullPath(newWorkspace);
         if (Directory.Exists(workspace) || File.Exists(workspace))
-            throw new IOException("M195_WORKSPACE_ALREADY_EXISTS");
+            throw new IOException("FINESSE_WORKSPACE_ALREADY_EXISTS");
         // The fresh workspace may share a parent folder with the official
         // installer or tool (for example Downloads/Finesse). New filenames,
         // the no-overwrite rule, and the isolated temporary folder prevent
         // modification of those existing inputs.
         string parent = Path.GetDirectoryName(workspace) ??
-            throw new InvalidDataException("M195_NO_WORKSPACE_PARENT");
+            throw new InvalidDataException("FINESSE_NO_WORKSPACE_PARENT");
         RequireNoReparseAncestors(parent);
         var drive = new DriveInfo(Path.GetPathRoot(workspace)!);
         if (drive.AvailableFreeSpace < MinimumFreeBytes)
-            throw new IOException("M195_SOURCE_EXTRACTION_NEEDS_8GB_FREE");
+            throw new IOException("FINESSE_SOURCE_EXTRACTION_NEEDS_8GB_FREE");
 
         // The only extraction list is derived from the pinned original SHA
         // manifest and exactly one original AMD main catalog path.
@@ -97,7 +97,7 @@ public static class Amd26111ArchiveExtraction
             start.ArgumentList.Add("-i@" + listFile);
             start.ArgumentList.Add(verified.FullPath);
             using var process = Process.Start(start) ??
-                throw new InvalidOperationException("M195_7ZR_PROCESS_NOT_STARTED");
+                throw new InvalidOperationException("FINESSE_7ZR_PROCESS_NOT_STARTED");
             try
             {
                 await using var stdoutFile = new FileStream(stdout, FileMode.CreateNew);
@@ -121,12 +121,12 @@ public static class Amd26111ArchiveExtraction
             // Frozen M194 accepted 7zr exit 1 only after independent, complete
             // file-level validation. Exit 1 alone is NEVER treated as success.
             if (code is not (0 or 1))
-                throw new InvalidDataException("M195_7ZR_PROCESS_FAILED: " + code);
+                throw new InvalidDataException("FINESSE_7ZR_PROCESS_FAILED: " + code);
 
             string display = Path.Combine(output,
                 archiveRoot.Replace('/', Path.DirectorySeparatorChar));
             if (!Directory.Exists(display))
-                throw new InvalidDataException("M195_OFFICIAL_DISPLAY_ROOT_MISSING");
+                throw new InvalidDataException("FINESSE_OFFICIAL_DISPLAY_ROOT_MISSING");
             RequireNoReparseAncestors(display);
 
             foreach (AmdSourceFileProof item in inventory.Entries)
@@ -138,17 +138,17 @@ public static class Amd26111ArchiveExtraction
                 if (!File.Exists(path) ||
                     await HashFileAsync(path, cancellationToken) != item.Sha256)
                     throw new InvalidDataException(
-                        "M195_EXTRACTED_ORIGINAL_SHA_FAILED: " + item.Relative);
+                        "FINESSE_EXTRACTED_ORIGINAL_SHA_FAILED: " + item.Relative);
             }
             string catalogPath = Path.Combine(display,
                 OfficialAmd26111SourceContract.VerifiedFrozenM194.OriginalMainCatalogRelative);
             RequireNoReparseAncestors(catalogPath);
             if (!File.Exists(catalogPath))
-                throw new InvalidDataException("M195_EXTRACTED_ORIGINAL_CAT_MISSING");
+                throw new InvalidDataException("FINESSE_EXTRACTED_ORIGINAL_CAT_MISSING");
             string catalogHash = await HashFileAsync(catalogPath, cancellationToken);
             string[] files = Directory.GetFiles(display, "*", SearchOption.AllDirectories);
             if (files.Length != 195)
-                throw new InvalidDataException("M195_EXTRACTED_FILE_CLOSURE_NOT_195");
+                throw new InvalidDataException("FINESSE_EXTRACTED_FILE_CLOSURE_NOT_195");
             foreach (string file in files)
                 RequireNoReparseAncestors(file);
 
@@ -205,7 +205,7 @@ public static class Amd26111ArchiveExtraction
             .ToArray();
         if (selected.Length != 195 || selected.Distinct(
                 StringComparer.OrdinalIgnoreCase).Count() != 195)
-            throw new InvalidDataException("M195_ORIGINAL_SELECTION_CLOSURE_NOT_195");
+            throw new InvalidDataException("FINESSE_ORIGINAL_SELECTION_CLOSURE_NOT_195");
         return selected;
     }
 
@@ -224,7 +224,7 @@ public static class Amd26111ArchiveExtraction
         {
             if ((File.Exists(current) || Directory.Exists(current)) &&
                 (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
-                throw new InvalidDataException("M195_SOURCE_PATH_REPARSE_POINT");
+                throw new InvalidDataException("FINESSE_SOURCE_PATH_REPARSE_POINT");
             string? parent = Path.GetDirectoryName(current);
             if (string.Equals(current, parent, StringComparison.OrdinalIgnoreCase))
                 break;

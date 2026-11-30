@@ -36,30 +36,30 @@ if (-not (Test-Path -LiteralPath $dotnetExe -PathType Leaf)) {
     throw 'System dotnet CLI could not be resolved to an executable.'
 }
 if (-not (Test-Path -LiteralPath $sourceRoot -PathType Container)) {
-    throw 'M195_PUBLIC_SOURCE_NOT_PUBLISHED: Source directory is missing. The repository is not yet publicly buildable. No EXE was produced.'
+    throw 'FINESSE_PUBLIC_SOURCE_NOT_PUBLISHED: Source directory is missing. The repository is not yet publicly buildable. No EXE was produced.'
 }
 if (-not (Test-Path -LiteralPath $guiProject -PathType Leaf) -or
     -not (Test-Path -LiteralPath $programFile -PathType Leaf)) {
-    throw 'M195_INCOMPLETE_SOURCE: Full public Finesse.Gui project and Program.cs are required. No EXE was produced.'
+    throw 'FINESSE_INCOMPLETE_SOURCE: Full public Finesse.Gui project and Program.cs are required. No EXE was produced.'
 }
 
 Push-Location $sourceRoot
 try {
     $sdk = (& $dotnetExe --version | Select-Object -Last 1).Trim()
     if ($LASTEXITCODE -ne 0 -or $sdk -notmatch '^10\.') {
-        throw ("M195_REQUIRE_SYSTEM_NET10: dotnet selected SDK '{0}', expected .NET 10. Install the Microsoft .NET 10 SDK globally and ensure dotnet is on PATH." -f $sdk)
+        throw ("FINESSE_REQUIRE_SYSTEM_NET10: dotnet selected SDK '{0}', expected .NET 10. Install the Microsoft .NET 10 SDK globally and ensure dotnet is on PATH." -f $sdk)
     }
     Write-Host ("[M195] Selected .NET SDK: {0}" -f $sdk)
     $guiContent = Get-Content -LiteralPath $guiProject -Raw
     $entryContent = Get-Content -LiteralPath $programFile -Raw
     if ($guiContent -match 'M79-26111-PRIVATE-RECIPE-INPUT\.zip|M147/GoS-u0206030\.inf|M193-Go1-amdgcf\.dat') {
-        throw 'M195_PRIVATE_AMD_ASSET_REFERENCES: Remove proprietary embedded resources and replace with a verified official AMD source acquisition path before public build.'
+        throw 'FINESSE_PRIVATE_AMD_ASSET_REFERENCES: Remove proprietary embedded resources and replace with a verified official AMD source acquisition path before public build.'
     }
     if ($entryContent -match 'M182 private lifecycle test only\.|FINESSE_PRIVATE_LAB_ONLY_FOR_INSTALL') {
-        throw 'M195_PRIVATE_INSTALLER_GATE: Normal public Finesse launch path is not yet functional.'
+        throw 'FINESSE_PRIVATE_INSTALLER_GATE: Normal public Finesse launch path is not yet functional.'
     }
     if (Test-Path -LiteralPath (Join-Path $sourceRoot 'src\Finesse.Gui\PrivateM80\Assets\M79-26111-PRIVATE-RECIPE-INPUT.zip')) {
-        throw 'M195_PRIVATE_AMD_PAYLOAD_PRESENT: Do not compile or publish this private AMD-derived recipe archive.'
+        throw 'FINESSE_PRIVATE_AMD_PAYLOAD_PRESENT: Do not compile or publish this private AMD-derived recipe archive.'
     }
 
     Write-Host '[M195] Restoring GUI dependencies using system dotnet...'
@@ -83,7 +83,7 @@ try {
     foreach ($name in $requiredHarnesses) {
         $harness = Join-Path $sourceRoot ("test\{0}\{0}.csproj" -f $name)
         if (-not (Test-Path -LiteralPath $harness -PathType Leaf)) {
-            throw ("M195_MISSING_MANDATORY_TEST: {0}" -f $name)
+            throw ("FINESSE_MISSING_MANDATORY_TEST: {0}" -f $name)
         }
         Write-Host ("[M195] Testing {0}..." -f $name)
         Invoke-Dotnet -ArgsToRun @('run', '--project', $harness, '--configuration',
@@ -94,7 +94,7 @@ try {
     # AMD source assets are shipped and compilation does not alter Windows trust.
     $datTool = Join-Path $sourceRoot 'tools\Finesse.DatVerifier\Finesse.DatVerifier.csproj'
     if (-not (Test-Path -LiteralPath $datTool -PathType Leaf)) {
-        throw 'M195_MISSING_OFFLINE_DAT_VERIFIER'
+        throw 'FINESSE_MISSING_OFFLINE_DAT_VERIFIER'
     }
     Invoke-Dotnet -ArgsToRun @('build', $datTool, '--configuration', $Configuration)
 
@@ -110,13 +110,13 @@ try {
 
     $exe = Join-Path $dist 'Finesse.exe'
     if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
-        throw 'M195_NO_EXE: .NET publish did not produce dist\Finesse.exe.'
+        throw 'FINESSE_NO_EXE: .NET publish did not produce dist\Finesse.exe.'
     }
     $hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToUpperInvariant()
     $manifest = Join-Path $dist 'SHA256SUMS.txt'
     [System.IO.File]::WriteAllText($manifest, ($hash + '  Finesse.exe' + [Environment]::NewLine),
         (New-Object System.Text.UTF8Encoding($false)))
-    Write-Host ("M195_PUBLIC_BUILD_PASS SHA256={0}" -f $hash)
+    Write-Host ("FINESSE_PUBLIC_BUILD_PASS SHA256={0}" -f $hash)
     Write-Host ("Output: {0}" -f $exe)
 }
 finally {

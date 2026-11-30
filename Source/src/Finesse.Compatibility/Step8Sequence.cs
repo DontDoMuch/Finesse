@@ -61,18 +61,18 @@ public static class Step8Sequence
              (string.IsNullOrWhiteSpace(context.Baseline.VerifiedExportDirectory) ||
               !string.Equals(context.Baseline.RecoveryInf,
                   context.Original.PublishedInf, StringComparison.OrdinalIgnoreCase))))
-            throw new InvalidDataException("M195_STEP8_BASELINE_POLICY_NOT_SATISFIED");
+            throw new InvalidDataException("FINESSE_STEP8_BASELINE_POLICY_NOT_SATISFIED");
 
         SignedPackage signed = await actions.SignOnceAsync(token);
         if (signed is null || !signed.SignedOnce || !signed.TrustRetained ||
             !HasSha(signed.CatalogSha256))
-            throw new InvalidDataException("M195_STEP8_SIGNING_NOT_CONFIRMED");
+            throw new InvalidDataException("FINESSE_STEP8_SIGNING_NOT_CONFIRMED");
 
         StagedPackage stage = await actions.StageAsync(signed, token);
         if (stage is null || !stage.PublishedInfAndCatalogVerified ||
             !string.Equals(stage.CatalogSha256, signed.CatalogSha256,
                 StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("M195_STEP8_STAGE_NOT_CONFIRMED");
+            throw new InvalidDataException("FINESSE_STEP8_STAGE_NOT_CONFIRMED");
         string published = WindowsBindIdentity.RequirePublishedOemInf(
             stage.PublishedInf);
 
@@ -80,7 +80,7 @@ public static class Step8Sequence
         // a throwing NewDev call may still have changed the active assignment.
         BoundAssignment assignment = await actions.BindAsync(stage, token);
         if (assignment is null)
-            throw new InvalidDataException("M195_STEP8_BIND_NO_OBSERVATION");
+            throw new InvalidDataException("FINESSE_STEP8_BIND_NO_OBSERVATION");
         try
         {
             if (!assignment.NativeAccepted ||
@@ -90,7 +90,7 @@ public static class Step8Sequence
                     OfficialAmd26111SourceContract.VerifiedFrozenM194.DriverVersion,
                     StringComparison.Ordinal) ||
                 assignment.ProblemCode is not (0 or 43))
-                throw new InvalidDataException("M195_STEP8_BIND_ASSIGNMENT_NOT_VERIFIED");
+                throw new InvalidDataException("FINESSE_STEP8_BIND_ASSIGNMENT_NOT_VERIFIED");
 
             TrustEvidence trust = await actions.AuditAndRegisterOriginalAsync(
                 assignment, token);
@@ -101,7 +101,7 @@ public static class Step8Sequence
                   trust.RegisteredOriginalCoverage != 14 ||
                   trust.RegisteredLocalCoverage != 14 ||
                   !trust.OriginalWhcpVerified)))
-                throw new InvalidDataException("M195_STEP8_DUAL_AUDIT_RECEIPT_INVALID");
+                throw new InvalidDataException("FINESSE_STEP8_DUAL_AUDIT_RECEIPT_INVALID");
 
             // Represent *fully* verified dual trust only. A missing check is
             // evidence INCOMPLETE, not evidence that every AMD file failed.
@@ -121,7 +121,7 @@ public static class Step8Sequence
             catch (Exception recoveryError)
             {
                 throw new AggregateException(
-                    "M195_STEP8_FAILURE_AND_RECOVERY_EXCEPTION",
+                    "FINESSE_STEP8_FAILURE_AND_RECOVERY_EXCEPTION",
                     failure, recoveryError);
             }
             throw;

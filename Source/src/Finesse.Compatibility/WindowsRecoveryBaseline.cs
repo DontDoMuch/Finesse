@@ -31,16 +31,16 @@ public static class WindowsRecoveryBaseline
             throw new PlatformNotSupportedException("pnputil export requires Windows");
         if (WindowsGpuInventory.RequireUniqueExactGpu([target.Display]).Profile != target.Profile ||
             !WindowsGpuInventory.EligibleForRecoveryExport(target.Display))
-            throw new InvalidDataException("M195_RECOVERY_ACTIVE_GPU_INELIGIBLE");
+            throw new InvalidDataException("FINESSE_RECOVERY_ACTIVE_GPU_INELIGIBLE");
         string inf = target.Display.PublishedInf;
         if (!ExactOemInf.IsMatch(inf) || Path.GetFileName(inf) != inf)
-            throw new InvalidDataException("M195_RECOVERY_EXACT_OEM_INF_REQUIRED");
+            throw new InvalidDataException("FINESSE_RECOVERY_EXACT_OEM_INF_REQUIRED");
         ArgumentException.ThrowIfNullOrWhiteSpace(freshRecoveryRoot);
         string outputRoot = Path.GetFullPath(freshRecoveryRoot);
         if (Directory.Exists(outputRoot) || File.Exists(outputRoot))
-            throw new IOException("M195_RECOVERY_ROOT_MUST_BE_NEW");
+            throw new IOException("FINESSE_RECOVERY_ROOT_MUST_BE_NEW");
         string parent = Path.GetDirectoryName(outputRoot) ??
-            throw new InvalidDataException("M195_RECOVERY_PARENT_MISSING");
+            throw new InvalidDataException("FINESSE_RECOVERY_PARENT_MISSING");
         RequireNoReparseAncestors(parent);
 
         string systemPnpUtil = Path.Combine(
@@ -70,7 +70,7 @@ public static class WindowsRecoveryBaseline
             start.ArgumentList.Add(inf);
             start.ArgumentList.Add(exported);
             using Process process = Process.Start(start) ??
-                throw new IOException("M195_RECOVERY_PNPUTIL_NOT_STARTED");
+                throw new IOException("FINESSE_RECOVERY_PNPUTIL_NOT_STARTED");
             string stdout, stderr;
             using var limited = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             limited.CancelAfter(TimeSpan.FromMinutes(3));
@@ -97,13 +97,13 @@ public static class WindowsRecoveryBaseline
             await File.WriteAllTextAsync(Path.Combine(temp, "PnPUtil-stderr.txt"), stderr,
                 new UTF8Encoding(false), cancellationToken);
             if (process.ExitCode != 0)
-                throw new InvalidDataException("M195_RECOVERY_PNPUTIL_EXIT_" + process.ExitCode);
+                throw new InvalidDataException("FINESSE_RECOVERY_PNPUTIL_EXIT_" + process.ExitCode);
 
             string[] files = Directory.GetFiles(exported, "*",
                 SearchOption.AllDirectories);
             if (files.Length is < 1 or > 2000 ||
                 !files.Any(path => path.EndsWith(".inf", StringComparison.OrdinalIgnoreCase)))
-                throw new InvalidDataException("M195_RECOVERY_EXPORT_MISSING_DRIVER_INF");
+                throw new InvalidDataException("FINESSE_RECOVERY_EXPORT_MISSING_DRIVER_INF");
 
             // Hash every exported file, detect traversal/reparse/duplicate
             // paths, and verify each byte by rehashing before final publish.
@@ -117,7 +117,7 @@ public static class WindowsRecoveryBaseline
                     .Replace('\\', '/');
                 Amd26111SourceInventory.ValidateRelative(relative);
                 if (!manifest.TryAdd(relative, FileHash(file)))
-                    throw new InvalidDataException("M195_RECOVERY_DUPLICATE_EXPORT_FILE");
+                    throw new InvalidDataException("FINESSE_RECOVERY_DUPLICATE_EXPORT_FILE");
             }
             string manifestPath = Path.Combine(temp, "SHA256SUMS.txt");
             await File.WriteAllTextAsync(manifestPath, string.Concat(manifest
@@ -128,7 +128,7 @@ public static class WindowsRecoveryBaseline
                 string file = Path.Combine(exported,
                     item.Key.Replace('/', Path.DirectorySeparatorChar));
                 if (FileHash(file) != item.Value)
-                    throw new InvalidDataException("M195_RECOVERY_POSTEXPORT_SHA_MISMATCH");
+                    throw new InvalidDataException("FINESSE_RECOVERY_POSTEXPORT_SHA_MISMATCH");
             }
             string evidence = Path.Combine(temp, "M195-RecoveryBaseline.json");
             await File.WriteAllTextAsync(evidence, JsonSerializer.Serialize(new
@@ -174,7 +174,7 @@ public static class WindowsRecoveryBaseline
         {
             if ((File.Exists(cursor) || Directory.Exists(cursor)) &&
                 (File.GetAttributes(cursor) & FileAttributes.ReparsePoint) != 0)
-                throw new InvalidDataException("M195_RECOVERY_REPARSE_POINT_FORBIDDEN");
+                throw new InvalidDataException("FINESSE_RECOVERY_REPARSE_POINT_FORBIDDEN");
             string? parent = Path.GetDirectoryName(cursor);
             if (parent == cursor)
                 break;

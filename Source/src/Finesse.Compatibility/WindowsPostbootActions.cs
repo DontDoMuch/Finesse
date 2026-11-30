@@ -26,7 +26,7 @@ internal sealed class WindowsPostbootActions : LifecycleSequence.IPostbootAction
         ArgumentNullException.ThrowIfNull(state);
         PostbootTicketContract.RequireValid(state.Pending);
         if (!state.TaskReadbackVerified)
-            throw new InvalidDataException("M195_STEP12_UNREGISTERED_POSTBOOT_STATE");
+            throw new InvalidDataException("FINESSE_STEP12_UNREGISTERED_POSTBOOT_STATE");
         _state = state;
         _reports = Path.GetFullPath(reports);
     }
@@ -44,7 +44,7 @@ internal sealed class WindowsPostbootActions : LifecycleSequence.IPostbootAction
             executingFinesseExe, token);
         var folder = Path.GetDirectoryName(Path.GetFullPath(
             executingFinesseExe)) ??
-            throw new InvalidDataException("M195_STEP12_STAGED_DIRECTORY_MISSING");
+            throw new InvalidDataException("FINESSE_STEP12_STAGED_DIRECTORY_MISSING");
         string reports = Path.Combine(folder, "Reports");
         Directory.CreateDirectory(reports);
         // Do not allow simultaneous elevated resume processes to observe or
@@ -76,7 +76,7 @@ internal sealed class WindowsPostbootActions : LifecycleSequence.IPostbootAction
                 }
                 catch { /* do not hide completed-outcome status */ }
             }
-            throw new InvalidOperationException("M195_STEP12_ALREADY_COMPLETED_NO_REPEAT_RECOVERY");
+            throw new InvalidOperationException("FINESSE_STEP12_ALREADY_COMPLETED_NO_REPEAT_RECOVERY");
         }
         // A same-boot invocation must not consume the first observation.
         if (!PostbootTicketContract.IsNewBoot(state.Pending.RegisteredBootIdentity,
@@ -233,7 +233,7 @@ internal sealed class WindowsPostbootActions : LifecycleSequence.IPostbootAction
             LifecycleSequence.PendingPostboot pending, CancellationToken token)
     {
         if (pending != _state.Pending || _first is not null)
-            throw new InvalidDataException("M195_STEP12_FIRST_CAPTURE_WRONG_TRANSACTION");
+            throw new InvalidDataException("FINESSE_STEP12_FIRST_CAPTURE_WRONG_TRANSACTION");
         token.ThrowIfCancellationRequested();
         string boot = PostbootTicketContract.CurrentBootUtc();
         IReadOnlyList<WindowsGpuInventory.ObservedDisplay> inventory = [];
@@ -296,7 +296,7 @@ internal sealed class WindowsPostbootActions : LifecycleSequence.IPostbootAction
             _firstFile is null || !File.Exists(_firstFile) ||
             !PostbootTicketContract.IsNewBoot(
                 pending.RegisteredBootIdentity, first.BootIdentity))
-            throw new InvalidDataException("M195_STEP12_NO_IMMUTABLE_FIRST_REBOOT_SNAPSHOT");
+            throw new InvalidDataException("FINESSE_STEP12_NO_IMMUTABLE_FIRST_REBOOT_SNAPSHOT");
         token.ThrowIfCancellationRequested();
         string status = "RECOVERY_NOT_STARTED";
         bool restored = false;

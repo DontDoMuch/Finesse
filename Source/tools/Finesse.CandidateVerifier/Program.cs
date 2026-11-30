@@ -91,7 +91,7 @@ try
         if (Directory.Exists(temp))
             Directory.Delete(temp, recursive: true);
     }
-    Console.WriteLine("M195_OFFLINE_SOURCE_REBUILD_PASS");
+    Console.WriteLine("FINESSE_OFFLINE_SOURCE_REBUILD_PASS");
     Console.WriteLine("Profile=" + profile.Id);
     Console.WriteLine("INF_SHA256=" + verified.InfSha256);
     Console.WriteLine("DAT_SHA256=" + datHash);
@@ -100,7 +100,7 @@ try
 }
 catch (Exception ex)
 {
-    Console.Error.WriteLine("M195_OFFLINE_SOURCE_REBUILD_FAILED: " +
+    Console.Error.WriteLine("FINESSE_OFFLINE_SOURCE_REBUILD_FAILED: " +
         ex.GetType().Name + ": " + ex.Message);
     return 1;
 }

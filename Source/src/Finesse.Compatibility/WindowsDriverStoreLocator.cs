@@ -31,19 +31,19 @@ public static class WindowsDriverStoreLocator
         if (!SetupGetInfDriverStoreLocationW(published, IntPtr.Zero, IntPtr.Zero,
                 buffer, (uint)buffer.Capacity, out uint required))
             throw new Win32Exception(Marshal.GetLastWin32Error(),
-                "M195_SETUPAPI_DRIVERSTORE_MAPPING_FAILED");
+                "FINESSE_SETUPAPI_DRIVERSTORE_MAPPING_FAILED");
         if (required > buffer.Capacity)
-            throw new InvalidDataException("M195_SETUPAPI_MAPPING_BUFFER_TRUNCATED");
+            throw new InvalidDataException("FINESSE_SETUPAPI_MAPPING_BUFFER_TRUNCATED");
         string mapped = Path.GetFullPath(buffer.ToString());
         string prefix = Path.GetFullPath(Path.Combine(windows, "System32",
             "DriverStore", "FileRepository")).TrimEnd(Path.DirectorySeparatorChar) +
             Path.DirectorySeparatorChar;
         if (!mapped.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ||
             !File.Exists(mapped))
-            throw new InvalidDataException("M195_SETUPAPI_MAPPING_OUTSIDE_DRIVERSTORE");
+            throw new InvalidDataException("FINESSE_SETUPAPI_MAPPING_OUTSIDE_DRIVERSTORE");
         RejectReparseAncestors(mapped);
         string dir = Path.GetDirectoryName(mapped) ??
-            throw new InvalidDataException("M195_SETUPAPI_DRIVERSTORE_NO_PARENT");
+            throw new InvalidDataException("FINESSE_SETUPAPI_DRIVERSTORE_NO_PARENT");
         return new LocatedPackage(name, published, mapped, dir, Sha(mapped));
     }
 
@@ -62,13 +62,13 @@ public static class WindowsDriverStoreLocator
         var located = Locate(publishedInf);
         if (!string.Equals(Path.GetFileName(located.DriverStoreInfPath),
                 "u0206030.inf", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("M195_DRIVERSTORE_NOT_PINNED_26111_INF");
+            throw new InvalidDataException("FINESSE_DRIVERSTORE_NOT_PINNED_26111_INF");
         RejectReparseAncestors(preparedOriginalInf);
         RejectReparseAncestors(signedCatalog);
         if (!File.Exists(preparedOriginalInf) ||
             Sha(preparedOriginalInf) != located.InfSha256 ||
             Sha(located.PublishedInfPath) != located.InfSha256)
-            throw new InvalidDataException("M195_DRIVERSTORE_INF_NOT_SOURCE_IDENTICAL");
+            throw new InvalidDataException("FINESSE_DRIVERSTORE_INF_NOT_SOURCE_IDENTICAL");
         string cat = Path.Combine(located.DriverStoreRoot, "u0206030.cat");
         RejectReparseAncestors(cat);
         if (!File.Exists(cat) ||
@@ -77,7 +77,7 @@ public static class WindowsDriverStoreLocator
             !File.Exists(signedCatalog) ||
             !string.Equals(Sha(signedCatalog), signedCatalogSha256,
                 StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("M195_DRIVERSTORE_SIGNED_CAT_NOT_IDENTICAL");
+            throw new InvalidDataException("FINESSE_DRIVERSTORE_SIGNED_CAT_NOT_IDENTICAL");
         return located;
     }
 
@@ -94,7 +94,7 @@ public static class WindowsDriverStoreLocator
         {
             if ((File.Exists(current) || Directory.Exists(current)) &&
                 (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
-                throw new InvalidDataException("M195_SETUPAPI_REPARSE_PATH");
+                throw new InvalidDataException("FINESSE_SETUPAPI_REPARSE_PATH");
             string? parent = Path.GetDirectoryName(current);
             if (parent == current) break;
             current = parent;

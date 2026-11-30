@@ -51,12 +51,12 @@ jobs:
               $_.FullName.StartsWith($prefix,[StringComparison]::OrdinalIgnoreCase) -and
               $_.Name -match '(?i)^(Inf2Cat|Microsoft\.UniversalStore\.HardwareWorkflow|Microsoft\.Kits\.Logger|WindowsProtectedFiles)'
             })
-            Write-Host "M195_PINNED_INF2CAT_MEMBER_COUNT=$($entries.Count)"
+            Write-Host "FINESSE_PINNED_INF2CAT_MEMBER_COUNT=$($entries.Count)"
             foreach ($entry in $entries) {
               $target=Join-Path $folder $entry.Name
               [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry,$target,$false)
               $hash=(Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash
-              Write-Host "M195_INF2CAT_MEMBER $($entry.FullName) BYTES=$($entry.Length) SHA256=$hash"
+              Write-Host "FINESSE_INF2CAT_MEMBER $($entry.FullName) BYTES=$($entry.Length) SHA256=$hash"
             }
           } finally { $archive.Dispose() }
           $exe=Join-Path $folder 'Inf2Cat.exe'
@@ -64,16 +64,16 @@ jobs:
           $out=Join-Path $folder 'probe.stdout.txt'
           $err=Join-Path $folder 'probe.stderr.txt'
           $p0=Start-Process -FilePath $exe -ArgumentList '/?' -PassThru -Wait -NoNewWindow -RedirectStandardOutput $out -RedirectStandardError $err
-          Write-Host "M195_INF2CAT_HELP_EXIT=$($p0.ExitCode)"
-          Write-Host 'M195_INF2CAT_HELP_STDOUT_BEGIN'
+          Write-Host "FINESSE_INF2CAT_HELP_EXIT=$($p0.ExitCode)"
+          Write-Host 'FINESSE_INF2CAT_HELP_STDOUT_BEGIN'
           Get-Content -LiteralPath $out -TotalCount 60
-          Write-Host 'M195_INF2CAT_HELP_STDOUT_END'
-          Write-Host 'M195_INF2CAT_HELP_STDERR_BEGIN'
+          Write-Host 'FINESSE_INF2CAT_HELP_STDOUT_END'
+          Write-Host 'FINESSE_INF2CAT_HELP_STDERR_BEGIN'
           Get-Content -LiteralPath $err -TotalCount 40
-          Write-Host 'M195_INF2CAT_HELP_STDERR_END'
+          Write-Host 'FINESSE_INF2CAT_HELP_STDERR_END'
           $message=@(Get-Content -LiteralPath $out,$err -Raw) -join [Environment]::NewLine
           if ($message -match 'Could not load file or assembly|system cannot find the file specified|FileNotFoundException') { throw 'Portable Inf2Cat has an unresolved dependency' }
-          Write-Host 'M195_PORTABLE_INF2CAT_DEPENDENCY_BOOT_PASS'
+          Write-Host 'FINESSE_PORTABLE_INF2CAT_DEPENDENCY_BOOT_PASS'
       - name: Run actual Finesse portable tool bootstrap on clean Windows runner
         shell: pwsh
         run: |
@@ -86,7 +86,7 @@ jobs:
           Copy-Item -LiteralPath $src -Destination $dst
           dotnet run --project 'Source/test/Finesse.Compatibility.OfflineTests/Finesse.Compatibility.OfflineTests.csproj' --configuration Release -- --pinned-tool-runtime-probe
           if ($LASTEXITCODE -ne 0) { throw "Finesse full portable bootstrap failed: $LASTEXITCODE" }
-          Write-Host 'M195_CLEAN_WINDOWS_REAL_BOOTSTRAP_SMOKE_PASS'
+          Write-Host 'FINESSE_CLEAN_WINDOWS_REAL_BOOTSTRAP_SMOKE_PASS'
       - name: Exercise actual portable Inf2Cat on a synthetic non-installing INF package
         shell: pwsh
         run: |
@@ -125,12 +125,12 @@ jobs:
           $inf2cat = Join-Path $env:LOCALAPPDATA 'Finesse\portable-cache\m8-toolchain\extracted-tools\WDK-28000\x86\Inf2Cat.exe'
           $output = & $inf2cat "/driver:$path" '/os:10_GE_X64' '/verbose' 2>&1 | Out-String
           $exit = $LASTEXITCODE
-          Write-Host "M195_INF2CAT_SYNTHETIC_EXIT=$exit"
+          Write-Host "FINESSE_INF2CAT_SYNTHETIC_EXIT=$exit"
           Write-Host $output
           if ($exit -ne 0 -or -not (Test-Path (Join-Path $path 'finesseprobe.cat'))) {
             throw 'Full pinned Inf2Cat could not create a catalog from synthetic INF'
           }
-          Write-Host 'M195_PINNED_INF2CAT_SYNTHETIC_CATALOG_PASS'
+          Write-Host 'FINESSE_PINNED_INF2CAT_SYNTHETIC_CATALOG_PASS'
       - name: Probe pinned Windows SignTool help on the same clean runner
         shell: pwsh
         run: |
@@ -138,9 +138,9 @@ jobs:
           $tool = Join-Path $env:LOCALAPPDATA 'Finesse\portable-cache\m8-toolchain\extracted-tools\SDK-28000\x64\signtool.exe'
           $out = & $tool '/?' 2>&1 | Out-String
           $exit = $LASTEXITCODE
-          Write-Host "M195_PINNED_SIGNTOOL_HELP_EXIT=$exit"
+          Write-Host "FINESSE_PINNED_SIGNTOOL_HELP_EXIT=$exit"
           Write-Host ($out.Substring(0,[Math]::Min(1200,$out.Length)))
           if ($exit -ne 0 -or $out -match 'Could not load file or assembly|The code execution cannot proceed') {
             throw 'Pinned portable SignTool missing a runtime dependency'
           }
-          Write-Host 'M195_PINNED_SIGNTOOL_HELP_PASS'
+          Write-Host 'FINESSE_PINNED_SIGNTOOL_HELP_PASS'

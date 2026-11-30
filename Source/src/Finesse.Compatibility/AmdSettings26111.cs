@@ -83,15 +83,15 @@ public static class AmdSettings26111
         if (codes.Count is < 1 or > 10 ||
             relatedProducts.Select(x => x.Code).Distinct(
                 StringComparer.OrdinalIgnoreCase).Count() != relatedProducts.Count)
-            throw new InvalidDataException("M195_M184_AMBIGUOUS_OR_EMPTY_BLOCKER_INVENTORY");
+            throw new InvalidDataException("FINESSE_AMBIGUOUS_OR_EMPTY_BLOCKER_INVENTORY");
         var output = new List<RegisteredProduct>();
         foreach (string code in codes)
         {
             if (!Guid.TryParseExact(code, "B", out Guid value))
-                throw new InvalidDataException("M195_M184_LOG_BLOCKER_GUID_INVALID");
+                throw new InvalidDataException("FINESSE_LOG_BLOCKER_GUID_INVALID");
             string normalized = value.ToString("B").ToUpperInvariant();
             if (normalized.Equals(ProductCode, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("M195_M184_CANNOT_REMOVE_TARGET_MSI");
+                throw new InvalidDataException("FINESSE_CANNOT_REMOVE_TARGET_MSI");
             var matches = relatedProducts.Where(p =>
                 string.Equals(p.Code, normalized, StringComparison.OrdinalIgnoreCase)).ToArray();
             if (matches.Length != 1 || !matches[0].Installed ||
@@ -100,12 +100,12 @@ public static class AmdSettings26111
                 !matches[0].Publisher.Contains(PublisherContains,
                     StringComparison.OrdinalIgnoreCase) ||
                 string.IsNullOrWhiteSpace(matches[0].Version))
-                throw new InvalidDataException("M195_M184_LOG_BLOCKER_NOT_VERIFIED_AMD_SETTINGS");
+                throw new InvalidDataException("FINESSE_LOG_BLOCKER_NOT_VERIFIED_AMD_SETTINGS");
             output.Add(matches[0]);
         }
         if (output.Select(p => p.Code).Distinct(StringComparer.OrdinalIgnoreCase).Count() !=
             codes.Count)
-            throw new InvalidDataException("M195_M184_DUPLICATE_BLOCKER_IN_LOG");
+            throw new InvalidDataException("FINESSE_DUPLICATE_BLOCKER_IN_LOG");
         return output.AsReadOnly();
     }
 
@@ -121,13 +121,13 @@ public static class AmdSettings26111
         ArgumentException.ThrowIfNullOrWhiteSpace(newVerboseLog);
         if (!newVerboseLog.EndsWith(".log", StringComparison.OrdinalIgnoreCase) ||
             (install && !target.EndsWith(".msi", StringComparison.OrdinalIgnoreCase)))
-            throw new InvalidDataException("M195_MSI_INVALID_TARGET_OR_LOG");
+            throw new InvalidDataException("FINESSE_MSI_INVALID_TARGET_OR_LOG");
         if (!install)
         {
             if (!Guid.TryParseExact(target, "B", out Guid product) ||
                 string.Equals(product.ToString("B"), ProductCode,
                     StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("M195_MSI_UNINSTALL_MUST_BE_RELATED_BLOCKER_NOT_TARGET");
+                throw new InvalidDataException("FINESSE_MSI_UNINSTALL_MUST_BE_RELATED_BLOCKER_NOT_TARGET");
         }
         return [install ? "/i" : "/x", target,
             "/qn", "/norestart", "/L*V", newVerboseLog];

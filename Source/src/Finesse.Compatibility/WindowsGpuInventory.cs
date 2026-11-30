@@ -42,14 +42,14 @@ public static class WindowsGpuInventory
                 .Where(x => x is not null).Cast<HandheldProfile>()
                 .Distinct().ToArray();
             if (profileHits.Length > 1)
-                throw new InvalidDataException("M195_MULTIPLE_COMPETING_HARDWARE_PROFILES");
+                throw new InvalidDataException("FINESSE_MULTIPLE_COMPETING_HARDWARE_PROFILES");
             if (profileHits.Length == 1)
                 matches.Add(new ExactGpu(device, profileHits[0]));
         }
         if (matches.Count != 1)
-            throw new InvalidDataException("M195_EXACT_DISPLAY_GPU_MATCH_COUNT_" + matches.Count);
+            throw new InvalidDataException("FINESSE_EXACT_DISPLAY_GPU_MATCH_COUNT_" + matches.Count);
         if (string.IsNullOrWhiteSpace(matches[0].Display.InstanceId))
-            throw new InvalidDataException("M195_GPU_INSTANCE_ID_MISSING");
+            throw new InvalidDataException("FINESSE_GPU_INSTANCE_ID_MISSING");
         return matches[0];
     }
 
@@ -90,7 +90,7 @@ public static class WindowsGpuInventory
         Guid display = DisplayClass;
         IntPtr handle = SetupDiGetClassDevsW(ref display, null, IntPtr.Zero, DigcfPresent);
         if (handle == new IntPtr(-1))
-            throw new InvalidOperationException("M195_SETUPDI_GET_CLASS_DEVS_FAILED_" +
+            throw new InvalidOperationException("FINESSE_SETUPDI_GET_CLASS_DEVS_FAILED_" +
                 Marshal.GetLastWin32Error());
         try
         {
@@ -108,7 +108,7 @@ public static class WindowsGpuInventory
                     if (error == ErrorNoMoreItems)
                         break;
                     throw new InvalidOperationException(
-                        "M195_SETUPDI_ENUM_DEVICE_FAILED_" + error);
+                        "FINESSE_SETUPDI_ENUM_DEVICE_FAILED_" + error);
                 }
                 IReadOnlyList<string> ids = GetMultiString(handle, ref info, KeyHardwareIds);
                 if (ids.Count == 0)
@@ -116,7 +116,7 @@ public static class WindowsGpuInventory
                 uint status = 0, problem = 0;
                 uint cmStatus = CmGetDevNodeStatus(out status, out problem, info.DevInst, 0);
                 if (cmStatus != 0)
-                    throw new InvalidOperationException("M195_CFGMGR_DEVNODE_FAILED_" + cmStatus);
+                    throw new InvalidOperationException("FINESSE_CFGMGR_DEVNODE_FAILED_" + cmStatus);
                 result.Add(new ObservedDisplay(
                     GetString(handle, ref info, KeyInstanceId),
                     ids, info.ClassGuid,
@@ -131,7 +131,7 @@ public static class WindowsGpuInventory
         finally
         {
             if (!SetupDiDestroyDeviceInfoList(handle))
-                throw new InvalidOperationException("M195_SETUPDI_DESTROY_LIST_FAILED");
+                throw new InvalidOperationException("FINESSE_SETUPDI_DESTROY_LIST_FAILED");
         }
     }
 
@@ -143,11 +143,11 @@ public static class WindowsGpuInventory
         if (needed == 0)
             return [];
         if (needed > 131072)
-            throw new InvalidDataException("M195_DEVICE_PROPERTY_TOO_LARGE");
+            throw new InvalidDataException("FINESSE_DEVICE_PROPERTY_TOO_LARGE");
         var buffer = new byte[needed];
         if (!SetupDiGetDevicePropertyW(set, ref info, ref key, out propertyType,
                 buffer, (uint)buffer.Length, out needed, 0))
-            throw new InvalidOperationException("M195_DEVICE_PROPERTY_READ_FAILED_" +
+            throw new InvalidOperationException("FINESSE_DEVICE_PROPERTY_READ_FAILED_" +
                 Marshal.GetLastWin32Error());
         return buffer;
     }

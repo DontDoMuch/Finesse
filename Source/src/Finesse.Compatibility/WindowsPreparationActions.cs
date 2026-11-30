@@ -102,7 +102,7 @@ public sealed class WindowsPreparationActions :
         var gpu = RequireObservedGpu(device);
         if (string.IsNullOrWhiteSpace(gpu.Display.PublishedInf) ||
             string.IsNullOrWhiteSpace(gpu.Display.Version))
-            throw new InvalidDataException("M195_NATIVE_ASSIGNED_DRIVER_IDENTITY_MISSING");
+            throw new InvalidDataException("FINESSE_NATIVE_ASSIGNED_DRIVER_IDENTITY_MISSING");
         bool eligible = WindowsGpuInventory.EligibleForRecoveryExport(gpu.Display);
         return Task.FromResult(new LifecycleSequence.AssignedDriver(
             gpu.Display.PublishedInf, gpu.Display.Version,
@@ -119,7 +119,7 @@ public sealed class WindowsPreparationActions :
         var gpu = RequireObservedGpu(device);
         if (!string.Equals(gpu.Display.PublishedInf, assigned.PublishedInf,
                 StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("M195_RECOVERY_ASSIGNED_INF_CHANGED");
+            throw new InvalidDataException("FINESSE_RECOVERY_ASSIGNED_INF_CHANGED");
         if (!assigned.BackupEligible)
         {
             return new LifecycleSequence.Baseline(null, false, null);
@@ -131,7 +131,7 @@ public sealed class WindowsPreparationActions :
             !string.Equals(exported.OriginalInf, assigned.PublishedInf,
                 StringComparison.OrdinalIgnoreCase) ||
             !File.Exists(exported.ManifestPath))
-            throw new InvalidDataException("M195_RECOVERY_EXPORT_RECEIPT_FAILED");
+            throw new InvalidDataException("FINESSE_RECOVERY_EXPORT_RECEIPT_FAILED");
         return new LifecycleSequence.Baseline(
             exported.PackageDirectory, true, assigned.PublishedInf);
     }
@@ -156,7 +156,7 @@ public sealed class WindowsPreparationActions :
         ArgumentNullException.ThrowIfNull(source);
         if (source.Sha256 !=
             OfficialAmd26111SourceContract.VerifiedFrozenM194.InstallerSha256)
-            throw new InvalidDataException("M195_EXTRACT_RECEIPT_NOT_AMD26111");
+            throw new InvalidDataException("FINESSE_EXTRACT_RECEIPT_NOT_AMD26111");
         return Amd26111ArchiveExtraction.ExtractAsync(
             source.FullPath, _settings.Pinned7zrExePath,
             _settings.FreshOriginalExtractionRoot,
@@ -176,7 +176,7 @@ public sealed class WindowsPreparationActions :
             extracted.OriginalFilesVerified != 194 ||
             extracted.SourceManifestSha256 !=
                 Amd26111SourceInventory.PinnedOriginalManifestSha256)
-            throw new InvalidDataException("M195_PREPARE_SOURCE_RECEIPT_INVALID");
+            throw new InvalidDataException("FINESSE_PREPARE_SOURCE_RECEIPT_INVALID");
         return Amd26111TwoPhasePreparation.VerifyAndStageAsync(
             source.FullPath, extracted.DisplayRoot,
             _settings.Original194ManifestText, _settings.AuthorizedProfilePolicyRows,
@@ -200,13 +200,13 @@ public sealed class WindowsPreparationActions :
     {
         ArgumentNullException.ThrowIfNull(device);
         WindowsGpuInventory.ExactGpu match = _observed ??
-            throw new InvalidOperationException("M195_NATIVE_DEVICE_HAS_NOT_BEEN_IDENTIFIED");
+            throw new InvalidOperationException("FINESSE_NATIVE_DEVICE_HAS_NOT_BEEN_IDENTIFIED");
         if (!string.Equals(device.InstanceId, match.Display.InstanceId,
                 StringComparison.OrdinalIgnoreCase) ||
             !string.Equals(device.ExactHardwareId, match.Profile.HardwareId,
                 StringComparison.OrdinalIgnoreCase) ||
             device.Profile != match.Profile)
-            throw new InvalidDataException("M195_NATIVE_DEVICE_PROFILE_CROSSOVER");
+            throw new InvalidDataException("FINESSE_NATIVE_DEVICE_PROFILE_CROSSOVER");
         return match;
     }
 
@@ -218,7 +218,7 @@ public sealed class WindowsPreparationActions :
         Amd26111TwoPhasePreparation.PreparationReceipt prepared,
         LifecycleSequence.GeneratedCatalog generated,
         LifecycleSequence.Baseline baseline, CancellationToken token) =>
-        throw new NotSupportedException("M195_NATIVE_SIGN_BIND_DUAL_TRUST_NOT_YET_PORTED");
+        throw new NotSupportedException("FINESSE_NATIVE_SIGN_BIND_DUAL_TRUST_NOT_YET_PORTED");
 
     public Task<LifecycleSequence.PrebootObservation> ObservePrebootAsync(
         LifecycleSequence.Device device, LifecycleSequence.BoundDriver bound,
@@ -228,7 +228,7 @@ public sealed class WindowsPreparationActions :
     public Task<LifecycleSequence.SoftwareResult> InstallVerifiedAmdSoftwareAsync(
         OfficialAmdInstallerVerifier.VerifiedSource source,
         LifecycleSequence.BoundDriver bound, CancellationToken token) =>
-        throw new NotSupportedException("M195_NATIVE_ADRENALIN_INSTALL_NOT_YET_PORTED");
+        throw new NotSupportedException("FINESSE_NATIVE_ADRENALIN_INSTALL_NOT_YET_PORTED");
 
     public async Task<LifecycleSequence.RegisteredPostboot> RegisterPostbootAsync(
         LifecycleSequence.PendingPostboot pending,
@@ -236,9 +236,9 @@ public sealed class WindowsPreparationActions :
         LifecycleSequence.Baseline baseline, CancellationToken token)
     {
         if (_registeredPostboot is not null)
-            throw new InvalidOperationException("M195_STEP11_ALREADY_REGISTERED");
+            throw new InvalidOperationException("FINESSE_STEP11_ALREADY_REGISTERED");
         if (string.IsNullOrWhiteSpace(_settings.FreshPostbootEvidenceRoot))
-            throw new NotSupportedException("M195_STEP11_FRESH_EVIDENCE_ROOT_NOT_CONFIGURED");
+            throw new NotSupportedException("FINESSE_STEP11_FRESH_EVIDENCE_ROOT_NOT_CONFIGURED");
         WindowsPostbootRegistration.Registration result =
             await WindowsPostbootRegistration.RegisterAsync(
                 pending, original, baseline,
@@ -259,7 +259,7 @@ public sealed class WindowsPreparationActions :
         if (_registeredPostboot is null ||
             registration.TransactionId != _registeredPostboot.Result.TransactionId ||
             !registration.RegistrationVerified)
-            throw new InvalidDataException("M195_STEP11_RESTART_WITHOUT_VERIFIED_REGISTRATION");
+            throw new InvalidDataException("FINESSE_STEP11_RESTART_WITHOUT_VERIFIED_REGISTRATION");
         return WindowsPostbootRegistration.RequestSingleRestartAsync(
             _registeredPostboot, token);
     }
@@ -268,5 +268,5 @@ public sealed class WindowsPreparationActions :
         LifecycleSequence.Device device,
         LifecycleSequence.AssignedDriver original,
         LifecycleSequence.Baseline baseline, CancellationToken token) =>
-        throw new NotSupportedException("M195_NATIVE_PREBOOT_ROLLBACK_NOT_YET_PORTED");
+        throw new NotSupportedException("FINESSE_NATIVE_PREBOOT_ROLLBACK_NOT_YET_PORTED");
 }

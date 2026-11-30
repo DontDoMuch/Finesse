@@ -113,7 +113,7 @@ public static class LifecycleSequence
         void Advance(Step step, string message)
         {
             if ((int)step != priorStep + 1)
-                throw new InvalidOperationException("M195_LIFECYCLE_STEP_ORDER_INVALID");
+                throw new InvalidOperationException("FINESSE_LIFECYCLE_STEP_ORDER_INVALID");
             priorStep = (int)step;
             progress?.Invoke(step, message);
         }
@@ -125,13 +125,13 @@ public static class LifecycleSequence
             if (device is null || device.Profile is null ||
                 device.Profile != HandheldProfiles.Resolve(device.ExactHardwareId) ||
                 string.IsNullOrWhiteSpace(device.InstanceId))
-                throw new InvalidDataException("M195_LIFECYCLE_EXACT_DEVICE_REQUIRED");
+                throw new InvalidDataException("FINESSE_LIFECYCLE_EXACT_DEVICE_REQUIRED");
 
             Advance(Step.InspectDriver, "Inspecting current graphics driver");
             assigned = await actions.InspectAssignedDriverAsync(device, token);
             if (assigned is null || string.IsNullOrWhiteSpace(assigned.PublishedInf) ||
                 string.IsNullOrWhiteSpace(assigned.Version))
-                throw new InvalidDataException("M195_LIFECYCLE_ORIGINAL_DRIVER_IDENTITY_MISSING");
+                throw new InvalidDataException("FINESSE_LIFECYCLE_ORIGINAL_DRIVER_IDENTITY_MISSING");
 
             Advance(Step.BackupDriver, "Preserving the current driver");
             baseline = await actions.ExportBaselineAsync(device, assigned, token);
@@ -139,7 +139,7 @@ public static class LifecycleSequence
                 (assigned.BackupEligible && !baseline.Verified) ||
                 (baseline.Verified && string.IsNullOrWhiteSpace(baseline.VerifiedExportDirectory)) ||
                 (!baseline.Verified && baseline.VerifiedExportDirectory is not null))
-                throw new InvalidDataException("M195_LIFECYCLE_TESTER_RECOVERY_BACKUP_REQUIRED");
+                throw new InvalidDataException("FINESSE_LIFECYCLE_TESTER_RECOVERY_BACKUP_REQUIRED");
 
             Advance(Step.AcquireAmdDriver, "Verifying the official AMD installer");
             var source = await actions.AcquireVerifiedAmdInstallerAsync(token);
@@ -147,14 +147,14 @@ public static class LifecycleSequence
                 source.Sha256 != OfficialAmd26111SourceContract.VerifiedFrozenM194.InstallerSha256 ||
                 source.Bytes != OfficialAmd26111SourceContract.VerifiedFrozenM194.ExactInstallerBytes ||
                 string.IsNullOrWhiteSpace(source.SignerThumbprint))
-                throw new InvalidDataException("M195_LIFECYCLE_AMD_SOURCE_RECEIPT_MISMATCH");
+                throw new InvalidDataException("FINESSE_LIFECYCLE_AMD_SOURCE_RECEIPT_MISMATCH");
 
             Advance(Step.ExtractAmdDriver, "Checking the original AMD graphics files");
             var extracted = await actions.ExtractOriginalAmdAsync(source, token);
             if (extracted is null || extracted.OriginalFilesVerified != 194 ||
                 extracted.SourceManifestSha256 != Amd26111SourceInventory.PinnedOriginalManifestSha256 ||
                 string.IsNullOrWhiteSpace(extracted.OriginalCatalogSha256))
-                throw new InvalidDataException("M195_LIFECYCLE_ORIGINAL_194_FILES_UNVERIFIED");
+                throw new InvalidDataException("FINESSE_LIFECYCLE_ORIGINAL_194_FILES_UNVERIFIED");
 
             Advance(Step.PrepareDeviceDriver, "Preparing your graphics-driver profile");
             var prepared = await actions.BuildUnsignedCandidateAsync(
@@ -166,14 +166,14 @@ public static class LifecycleSequence
                 prepared.UnsignedStage.CandidateInventorySha256 !=
                     Amd26111SourceInventory.PinnedCandidateManifestHash(device.Profile) ||
                 prepared.Installer.Sha256 != source.Sha256)
-                throw new InvalidDataException("M195_LIFECYCLE_UNSIGNED_CANDIDATE_IDENTITY_FAILED");
+                throw new InvalidDataException("FINESSE_LIFECYCLE_UNSIGNED_CANDIDATE_IDENTITY_FAILED");
 
             Advance(Step.GenerateCatalog, "Generating the new driver catalog");
             var generated = await actions.GenerateUnsignedCatalogAsync(prepared, token);
             if (generated is null || generated.VerifiedDriverFiles != 194 ||
                 generated.CatalogContainsSigners ||
                 string.IsNullOrWhiteSpace(generated.Sha256))
-                throw new InvalidDataException("M195_LIFECYCLE_UNSIGNED_CATALOG_MISSING");
+                throw new InvalidDataException("FINESSE_LIFECYCLE_UNSIGNED_CATALOG_MISSING");
 
             Advance(Step.SignStageBindAndValidate, "Installing and validating the signed driver");
             bound = await actions.SignOnceStageBindAndVerifyDualTrustAsync(
@@ -189,7 +189,7 @@ public static class LifecycleSequence
                     OfficialAmd26111SourceContract.VerifiedFrozenM194.DriverVersion ||
                 string.IsNullOrWhiteSpace(bound.PublishedInf) ||
                 string.IsNullOrWhiteSpace(bound.MainSignedCatalogSha256))
-                throw new InvalidDataException("M195_LIFECYCLE_SIGN_BIND_CORE_IDENTITY_INCOMPLETE");
+                throw new InvalidDataException("FINESSE_LIFECYCLE_SIGN_BIND_CORE_IDENTITY_INCOMPLETE");
 
             Advance(Step.VerifyPreboot, "Checking your GPU before restart");
             var preboot = await actions.ObservePrebootAsync(device, bound, token);
@@ -201,7 +201,7 @@ public static class LifecycleSequence
                 (preboot.ProblemCode == 43 && preboot.Classification != PrebootState.Code43AwaitingPostboot) ||
                 (preboot.ProblemCode == 0 && preboot.Classification != PrebootState.Code0AwaitingPostboot) ||
                 preboot.ProblemCode is not (0 or 43))
-                throw new InvalidDataException("M195_LIFECYCLE_PREBOOT_GPU_IDENTITY_REJECTED");
+                throw new InvalidDataException("FINESSE_LIFECYCLE_PREBOOT_GPU_IDENTITY_REJECTED");
 
             // M194 invariant: AMD Software MUST be verified before any request
             // to register/schedule a Windows reboot. Provisional Code 43 is
@@ -219,7 +219,7 @@ public static class LifecycleSequence
             Advance(Step.RegisterAndRequestRestart, "Preparing one restart and postboot verification");
             string bootIdentity = await actions.ReadPreRebootBootIdentityAsync(token);
             if (string.IsNullOrWhiteSpace(bootIdentity))
-                throw new InvalidDataException("M195_LIFECYCLE_BOOT_IDENTITY_MISSING");
+                throw new InvalidDataException("FINESSE_LIFECYCLE_BOOT_IDENTITY_MISSING");
             // Persist exactly the ticket which the future postboot process
             // will read. Registration MUST not rebuild it from incomplete inputs.
             var pending = new PendingPostboot(Guid.NewGuid().ToString("N"),
@@ -233,7 +233,7 @@ public static class LifecycleSequence
             if (registration is null || !registration.RegistrationVerified ||
                 !string.Equals(registration.TransactionId, pending.TransactionId,
                     StringComparison.Ordinal))
-                throw new InvalidDataException("M195_LIFECYCLE_POSTBOOT_REGISTRATION_FAILED");
+                throw new InvalidDataException("FINESSE_LIFECYCLE_POSTBOOT_REGISTRATION_FAILED");
 
             // Exactly one normal reboot request. The adapter must persist
             // "pending" transaction data as part of RegisterPostbootAsync.
@@ -279,7 +279,7 @@ public static class LifecycleSequence
         if (first is null ||
             !PostbootTicketContract.IsNewBoot(
                 pending.RegisteredBootIdentity, first.BootIdentity))
-            throw new InvalidDataException("M195_LIFECYCLE_REAL_REBOOT_NOT_CONFIRMED");
+            throw new InvalidDataException("FINESSE_LIFECYCLE_REAL_REBOOT_NOT_CONFIRMED");
 
         bool target = first.ProblemCode == 0 && (!pending.InstallAdrenalin || first.SoftwareInstalled) &&
             string.Equals(first.InstanceId, pending.InstanceId, StringComparison.OrdinalIgnoreCase) &&

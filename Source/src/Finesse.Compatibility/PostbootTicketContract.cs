@@ -34,7 +34,7 @@ public static class PostbootTicketContract
                 StringComparison.Ordinal) ||
             !IsSha(state.ExpectedMainCatalogSha256) ||
             !IsBootUtc(state.RegisteredBootIdentity))
-            throw new InvalidDataException("M195_POSTBOOT_TICKET_IDENTITY_INVALID");
+            throw new InvalidDataException("FINESSE_POSTBOOT_TICKET_IDENTITY_INVALID");
         _ = WindowsBindIdentity.RequirePublishedOemInf(state.ExpectedPublishedInf);
         _ = WindowsBindIdentity.RequireOriginalInf(state.OriginalPublishedInf);
         if (state.VerifiedBackupDirectory is not null)
@@ -51,7 +51,7 @@ public static class PostbootTicketContract
         ArgumentException.ThrowIfNullOrWhiteSpace(executable);
         if (!string.Equals(Path.GetFileName(executable), ExecutableName,
                 StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("M195_POSTBOOT_NOT_ACTUAL_FINESSE_EXE");
+            throw new InvalidDataException("FINESSE_POSTBOOT_NOT_ACTUAL_FINESSE_EXE");
     }
 
     public static bool IsNewBoot(string before, string after)
@@ -70,7 +70,7 @@ public static class PostbootTicketContract
     {
         if (!Guid.TryParseExact(transactionId, "N", out var id) ||
             !string.Equals(id.ToString("N"), transactionId, StringComparison.Ordinal))
-            throw new InvalidDataException("M195_POSTBOOT_TASK_TRANSACTION_INVALID");
+            throw new InvalidDataException("FINESSE_POSTBOOT_TASK_TRANSACTION_INVALID");
         return TaskPrefix + transactionId;
     }
 

@@ -36,12 +36,12 @@ internal static class WindowsStep10Native
             !assigned.SignedOnce ||
             assigned.TargetDriverVersion != AmdSettings26111.TargetDriverVersion ||
             string.IsNullOrWhiteSpace(assigned.MainSignedCatalogSha256))
-            throw new InvalidDataException("M195_STEP10_NOT_THE_VERIFIED_STEP8_DRIVER");
+            throw new InvalidDataException("FINESSE_STEP10_NOT_THE_VERIFIED_STEP8_DRIVER");
 
         var observation = await WindowsPrebootObservation.ObserveAsync(
             device, assigned, token);
         if (observation.Classification == LifecycleSequence.PrebootState.Reject)
-            throw new InvalidDataException("M195_STEP10_PREBOOT_EXACT_GPU_NOT_ASSIGNED");
+            throw new InvalidDataException("FINESSE_STEP10_PREBOOT_EXACT_GPU_NOT_ASSIGNED");
 
         AmdSettingsMsiPreparation.Prepared prepared =
             await AmdSettingsMsiPreparation.PrepareAsync(

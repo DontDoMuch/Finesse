@@ -56,9 +56,9 @@ public static class OfficialAmd26111Downloader
         ArgumentException.ThrowIfNullOrWhiteSpace(freshOutputDirectory);
         string destination = Path.GetFullPath(freshOutputDirectory);
         if (Directory.Exists(destination) || File.Exists(destination))
-            throw new IOException("M195_AMD_DOWNLOAD_OUTPUT_EXISTS");
+            throw new IOException("FINESSE_AMD_DOWNLOAD_OUTPUT_EXISTS");
         string parent = Path.GetDirectoryName(destination) ??
-            throw new InvalidDataException("M195_AMD_DOWNLOAD_NO_PARENT");
+            throw new InvalidDataException("FINESSE_AMD_DOWNLOAD_NO_PARENT");
         RejectReparseAncestors(parent);
 
         var contract = OfficialAmd26111SourceContract.VerifiedFrozenM194;
@@ -90,9 +90,9 @@ public static class OfficialAmd26111Downloader
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     if (!IsApprovedDownloadUri(current))
-                        throw new InvalidDataException("M195_AMD_DOWNLOAD_URL_NOT_APPROVED");
+                        throw new InvalidDataException("FINESSE_AMD_DOWNLOAD_URL_NOT_APPROVED");
                     if (!visited.Add(current.AbsoluteUri))
-                        throw new InvalidDataException("M195_AMD_DOWNLOAD_REDIRECT_LOOP");
+                        throw new InvalidDataException("FINESSE_AMD_DOWNLOAD_REDIRECT_LOOP");
 
                     using var request = new HttpRequestMessage(HttpMethod.Get, current);
                     request.Headers.Referrer = ApprovedReferers[attempt];
@@ -105,7 +105,7 @@ public static class OfficialAmd26111Downloader
                         HttpStatusCode.PermanentRedirect)
                     {
                         Uri next = new(current, response.Headers.Location ??
-                            throw new InvalidDataException("M195_AMD_REDIRECT_WITHOUT_LOCATION"));
+                            throw new InvalidDataException("FINESSE_AMD_REDIRECT_WITHOUT_LOCATION"));
                         if (!IsApprovedDownloadUri(next))
                         {
                             if (IsAmdIncompleteRedirect(next) &&
@@ -115,7 +115,7 @@ public static class OfficialAmd26111Downloader
                                 break;
                             }
                             throw new InvalidDataException(
-                                "M195_AMD_REDIRECT_LEFT_OFFICIAL_INSTALLER_ALLOWLIST");
+                                "FINESSE_AMD_REDIRECT_LEFT_OFFICIAL_INSTALLER_ALLOWLIST");
                         }
                         current = next;
                         continue;
@@ -123,7 +123,7 @@ public static class OfficialAmd26111Downloader
                     response.EnsureSuccessStatusCode();
                     if (response.Content.Headers.ContentLength is long length &&
                         length != contract.ExactInstallerBytes)
-                        throw new InvalidDataException("M195_AMD_DOWNLOAD_CONTENT_LENGTH_MISMATCH");
+                        throw new InvalidDataException("FINESSE_AMD_DOWNLOAD_CONTENT_LENGTH_MISMATCH");
 
                     using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                     long copied = 0;
@@ -140,7 +140,7 @@ public static class OfficialAmd26111Downloader
                         {
                             copied = checked(copied + read);
                             if (copied > contract.ExactInstallerBytes)
-                                throw new InvalidDataException("M195_AMD_DOWNLOAD_EXCEEDED_PINNED_BYTES");
+                                throw new InvalidDataException("FINESSE_AMD_DOWNLOAD_EXCEEDED_PINNED_BYTES");
                             hasher.AppendData(buffer, 0, read);
                             await output.WriteAsync(buffer.AsMemory(0, read),
                                 cancellationToken);
@@ -151,7 +151,7 @@ public static class OfficialAmd26111Downloader
                     if (copied != contract.ExactInstallerBytes ||
                         Convert.ToHexString(hasher.GetHashAndReset()) !=
                             contract.InstallerSha256)
-                        throw new InvalidDataException("M195_AMD_DOWNLOADED_BYTES_FAILED_PIN");
+                        throw new InvalidDataException("FINESSE_AMD_DOWNLOADED_BYTES_FAILED_PIN");
 
                     // The validated source is the *same basename* expected by
                     // Verify26111Async, even before atomic directory publish.
@@ -175,9 +175,9 @@ public static class OfficialAmd26111Downloader
                 }
                 if (retryOtherReferer)
                     continue;
-                throw new InvalidDataException("M195_AMD_DOWNLOAD_REDIRECT_LIMIT");
+                throw new InvalidDataException("FINESSE_AMD_DOWNLOAD_REDIRECT_LIMIT");
             }
-            throw new InvalidDataException("M195_AMD_OFFICIAL_REFERER_REJECTED");
+            throw new InvalidDataException("FINESSE_AMD_OFFICIAL_REFERER_REJECTED");
         }
         finally
         {
@@ -193,7 +193,7 @@ public static class OfficialAmd26111Downloader
         {
             if ((Directory.Exists(cursor) || File.Exists(cursor)) &&
                 (File.GetAttributes(cursor) & FileAttributes.ReparsePoint) != 0)
-                throw new InvalidDataException("M195_AMD_DOWNLOAD_REPARSE_PARENT");
+                throw new InvalidDataException("FINESSE_AMD_DOWNLOAD_REPARSE_PARENT");
             string? parent = Path.GetDirectoryName(cursor);
             if (string.Equals(cursor, parent, StringComparison.OrdinalIgnoreCase))
                 break;

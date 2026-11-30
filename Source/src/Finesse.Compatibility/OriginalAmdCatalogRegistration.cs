@@ -48,9 +48,9 @@ internal static class OriginalAmdCatalogRegistration
 
         string folder = Path.GetFullPath(freshEvidenceDirectory);
         if (Directory.Exists(folder) || File.Exists(folder))
-            throw new IOException("M195_REGISTRATION_REQUIRES_FRESH_EVIDENCE_FOLDER");
+            throw new IOException("FINESSE_REGISTRATION_REQUIRES_FRESH_EVIDENCE_FOLDER");
         string parent = Path.GetDirectoryName(folder) ??
-            throw new InvalidDataException("M195_REGISTRATION_EVIDENCE_PARENT_MISSING");
+            throw new InvalidDataException("FINESSE_REGISTRATION_EVIDENCE_PARENT_MISSING");
         if (!Directory.Exists(parent))
             throw new DirectoryNotFoundException("Catalog registration evidence parent is missing.");
         Directory.CreateDirectory(folder);
@@ -65,7 +65,7 @@ internal static class OriginalAmdCatalogRegistration
         if (d.OriginalCoverage != 14 || !previous.Snapshot.OriginalCatalogAuthenticodeWhcp ||
             !previous.Snapshot.OriginalCatalogKernelPolicy)
             throw new InvalidDataException(
-                "M195_REGISTRATION_ORIGINAL_WHCP_NOT_AUTHENTICATED_14_OF_14");
+                "FINESSE_REGISTRATION_ORIGINAL_WHCP_NOT_AUTHENTICATED_14_OF_14");
 
         string action = "ALREADY_REGISTERED_ALL_14";
         bool mutated = false;
@@ -74,7 +74,7 @@ internal static class OriginalAmdCatalogRegistration
             string path = Path.GetFullPath(originalAmdCatalog);
             string pinned = LiveSigningPreflight.PinnedOriginalAmdMainCatalogSha256;
             if (Sha(path) != pinned)
-                throw new InvalidDataException("M195_REGISTRATION_SOURCE_CAT_CHANGED");
+                throw new InvalidDataException("FINESSE_REGISTRATION_SOURCE_CAT_CHANGED");
 
             string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
             string managed = Path.Combine(windows, "System32", "CatRoot",
@@ -82,7 +82,7 @@ internal static class OriginalAmdCatalogRegistration
             if (File.Exists(managed))
             {
                 if (Sha(managed) != pinned)
-                    throw new InvalidDataException("M195_REGISTRATION_MANAGED_NAME_COLLISION");
+                    throw new InvalidDataException("FINESSE_REGISTRATION_MANAGED_NAME_COLLISION");
                 action = "EXISTING_MANAGED_CATALOG_SAME_SHA";
             }
             else
@@ -91,7 +91,7 @@ internal static class OriginalAmdCatalogRegistration
                 string installed = AddExactlyOneCatalog(path, ManagedName);
                 mutated = true;
                 if (Sha(installed) != pinned)
-                    throw new InvalidDataException("M195_REGISTRATION_INSTALLED_CAT_HASH_MISMATCH");
+                    throw new InvalidDataException("FINESSE_REGISTRATION_INSTALLED_CAT_HASH_MISMATCH");
                 action = "REGISTERED_PINNED_ORIGINAL_AMD_WHCP_CAT";
             }
         }
@@ -127,7 +127,7 @@ internal static class OriginalAmdCatalogRegistration
     private static string AddExactlyOneCatalog(string catalogFile, string selectedBaseName)
     {
         if (selectedBaseName != ManagedName || Path.GetFileName(selectedBaseName) != selectedBaseName)
-            throw new InvalidDataException("M195_REGISTRATION_SELECTED_NAME_NOT_PINNED");
+            throw new InvalidDataException("FINESSE_REGISTRATION_SELECTED_NAME_NOT_PINNED");
         IntPtr admin = IntPtr.Zero;
         IntPtr catalog = IntPtr.Zero;
         try
@@ -135,15 +135,15 @@ internal static class OriginalAmdCatalogRegistration
             Guid subsystem = DriverActionVerify;
             if (!CryptCATAdminAcquireContext2(out admin, ref subsystem,
                 "SHA256", IntPtr.Zero, 0))
-                throw new Win32Exception(Marshal.GetLastWin32Error(), "M195_REGISTRATION_ACQUIRE_CONTEXT");
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "FINESSE_REGISTRATION_ACQUIRE_CONTEXT");
             catalog = CryptCATAdminAddCatalog(admin, catalogFile, selectedBaseName, 0);
             if (catalog == IntPtr.Zero)
-                throw new Win32Exception(Marshal.GetLastWin32Error(), "M195_REGISTRATION_ADD_FAILED");
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "FINESSE_REGISTRATION_ADD_FAILED");
             var details = new CatalogInfo {
                 cbStruct = (uint)Marshal.SizeOf<CatalogInfo>()
             };
             if (!CryptCATCatalogInfoFromContext(catalog, ref details, 0))
-                throw new Win32Exception(Marshal.GetLastWin32Error(), "M195_REGISTRATION_RESULT_PATH_FAILED");
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "FINESSE_REGISTRATION_RESULT_PATH_FAILED");
             string installed = Path.GetFullPath(details.wszCatalogFile);
             string expectedRoot = Path.GetFullPath(Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.Windows),
@@ -153,7 +153,7 @@ internal static class OriginalAmdCatalogRegistration
             if (!installed.StartsWith(expectedRoot, StringComparison.OrdinalIgnoreCase) ||
                 !string.Equals(Path.GetFileName(installed), ManagedName,
                     StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("M195_REGISTRATION_RESULT_OUTSIDE_PINNED_CATROOT");
+                throw new InvalidDataException("FINESSE_REGISTRATION_RESULT_OUTSIDE_PINNED_CATROOT");
             return installed;
         }
         finally

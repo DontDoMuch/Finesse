@@ -28,7 +28,7 @@ internal static class WindowsDvr26111
             p.ProductName != ProductName || p.ProductVersion != ProductVersion ||
             !p.Manufacturer.Contains("Advanced Micro Devices", StringComparison.OrdinalIgnoreCase) ||
             !string.Equals(p.UpgradeCode, UpgradeCode, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("M195_DVR_MSI_IDENTITY_MISMATCH");
+            throw new InvalidDataException("FINESSE_DVR_MSI_IDENTITY_MISMATCH");
     }
 
     internal static string[] Arguments(string msi, string log) =>
@@ -58,11 +58,11 @@ internal static class WindowsDvr26111
             token.ThrowIfCancellationRequested();
             if ((await WindowsPrebootObservation.ObserveAsync(device, assigned, token))
                 .Classification == LifecycleSequence.PrebootState.Reject)
-                throw new InvalidDataException("M195_DVR_GPU_CHANGED");
+                throw new InvalidDataException("FINESSE_DVR_GPU_CHANGED");
             string msi = prepared.DvrMsiPath;
             if (!File.Exists(msi) || new FileInfo(msi).Length != MsiBytes ||
                 (File.GetAttributes(msi) & FileAttributes.ReparsePoint) != 0)
-                throw new InvalidDataException("M195_DVR_SOURCE_MISSING_OR_WRONG_SIZE");
+                throw new InvalidDataException("FINESSE_DVR_SOURCE_MISSING_OR_WRONG_SIZE");
             using (var input = File.OpenRead(msi))
                 hash = Convert.ToHexString(SHA256.HashData(input));
             if (!MatchesSourceHash(hash))
@@ -70,7 +70,7 @@ internal static class WindowsDvr26111
             var sig = OfficialAmdInstallerVerifier.InspectWindowsSignature(msi, token);
             if (!sig.Trusted || !sig.Subject.Contains("Advanced Micro Devices",
                     StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("M195_DVR_SIGNATURE_INVALID");
+                throw new InvalidDataException("FINESSE_DVR_SIGNATURE_INVALID");
             var package = WindowsAmdSettingsMsiIdentity.ReadExactMsiProperties(msi);
             RequireIdentity(package);
             upgrade = package.UpgradeCode;
@@ -93,33 +93,33 @@ internal static class WindowsDvr26111
                 foreach (string arg in Arguments(msi, log)) start.ArgumentList.Add(arg);
                 token.ThrowIfCancellationRequested();
                 using var process = Process.Start(start) ??
-                    throw new IOException("M195_DVR_MSI_DID_NOT_START");
+                    throw new IOException("FINESSE_DVR_MSI_DID_NOT_START");
                 // Once MSI has started, wait for its real result before the
                 // lifecycle can reboot. Never kill or retry the MSI.
                 await process.WaitForExitAsync(CancellationToken.None);
                 exit = process.ExitCode;
                 if (!AmdSettings26111.IsTargetMsiSuccess(exit.Value) ||
                     !WindowsAmdSettingsMsiIdentity.IsProductInstalled(ProductCode))
-                    throw new InvalidDataException("M195_DVR_INSTALL_NOT_VERIFIED");
+                    throw new InvalidDataException("FINESSE_DVR_INSTALL_NOT_VERIFIED");
                 status = exit == 3010 ? "DVR_INSTALLED_RESTART_DEFERRED" : "DVR_INSTALLED";
             }
             token.ThrowIfCancellationRequested();
             if ((await WindowsPrebootObservation.ObserveAsync(device, assigned, token))
                 .Classification == LifecycleSequence.PrebootState.Reject)
-                throw new InvalidDataException("M195_DVR_GPU_CHANGED_AFTER_MSI");
+                throw new InvalidDataException("FINESSE_DVR_GPU_CHANGED_AFTER_MSI");
 
             using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
             using var node = machine.OpenSubKey(@"SYSTEM\CurrentControlSet\Enum\" + device.InstanceId);
             string? key = node?.GetValue("Driver") as string;
             if (!IsDisplayDriverKey(key))
-                throw new InvalidDataException("M195_DVR_GPU_REGISTRY_PATH_INVALID");
+                throw new InvalidDataException("FINESSE_DVR_GPU_REGISTRY_PATH_INVALID");
             using var gpu = machine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\" + key, true)
-                ?? throw new IOException("M195_DVR_GPU_REGISTRY_MISSING");
+                ?? throw new IOException("FINESSE_DVR_GPU_REGISTRY_MISSING");
             if (!string.Equals(gpu.GetValue("InfPath") as string, assigned.PublishedInf,
                     StringComparison.OrdinalIgnoreCase) ||
                 !string.Equals(gpu.GetValue("DriverVersion") as string, assigned.TargetDriverVersion,
                     StringComparison.Ordinal))
-                throw new InvalidDataException("M195_DVR_GPU_REGISTRY_IDENTITY_CHANGED");
+                throw new InvalidDataException("FINESSE_DVR_GPU_REGISTRY_IDENTITY_CHANGED");
             using var dvr = machine.CreateSubKey(@"SOFTWARE\AMD\DVR");
             // Preserve existing user preferences. Initialize missing values
             // only; the runtime availability flag is the explicit repair.

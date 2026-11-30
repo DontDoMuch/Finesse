@@ -52,7 +52,7 @@ public static class AmdDualTrustTargets
             For26111.Count != 14 ||
             For26111.Select(x => x.Relative).Distinct(
                 StringComparer.OrdinalIgnoreCase).Count() != 14)
-            throw new InvalidDataException("M195_14_TARGETS_OR_SOURCE_MANIFEST_INVALID");
+            throw new InvalidDataException("FINESSE_14_TARGETS_OR_SOURCE_MANIFEST_INVALID");
         var files = original.Entries.ToDictionary(
             entry => entry.Relative, entry => entry.Sha256,
             StringComparer.OrdinalIgnoreCase);
@@ -60,6 +60,6 @@ public static class AmdDualTrustTargets
             if (!files.TryGetValue(target.Relative, out string? sha) ||
                 !string.Equals(sha, target.OriginalSha256, StringComparison.Ordinal))
                 throw new InvalidDataException(
-                    "M195_ORIGINAL_GRAPHICS_14_MEMBER_MISMATCH: " + target.Relative);
+                    "FINESSE_ORIGINAL_GRAPHICS_14_MEMBER_MISMATCH: " + target.Relative);
     }
 }

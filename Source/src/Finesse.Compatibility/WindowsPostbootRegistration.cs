@@ -43,42 +43,42 @@ internal static class WindowsPostbootRegistration
               !string.Equals(baseline.RecoveryInf, original.PublishedInf,
                  StringComparison.OrdinalIgnoreCase))) ||
             (!baseline.Verified && pending.VerifiedBackupDirectory is not null))
-            throw new InvalidDataException("M195_STEP11_ORIGINAL_DRIVER_OR_BACKUP_TICKET_DRIFT");
+            throw new InvalidDataException("FINESSE_STEP11_ORIGINAL_DRIVER_OR_BACKUP_TICKET_DRIFT");
         using (var user = WindowsIdentity.GetCurrent())
         {
             if (!new WindowsPrincipal(user).IsInRole(WindowsBuiltInRole.Administrator))
-                throw new UnauthorizedAccessException("M195_STEP11_ADMIN_REQUIRED");
+                throw new UnauthorizedAccessException("FINESSE_STEP11_ADMIN_REQUIRED");
         }
         string sid = WindowsIdentity.GetCurrent().User?.Value ??
-            throw new InvalidDataException("M195_STEP11_USER_SID_UNAVAILABLE");
+            throw new InvalidDataException("FINESSE_STEP11_USER_SID_UNAVAILABLE");
         string running = Environment.ProcessPath ??
-            throw new InvalidDataException("M195_STEP11_CURRENT_EXECUTABLE_UNKNOWN");
+            throw new InvalidDataException("FINESSE_STEP11_CURRENT_EXECUTABLE_UNKNOWN");
         running = Path.GetFullPath(running);
         PostbootTicketContract.RequireFinesseHostPath(running);
         RequireNoReparse(running);
         if (!File.Exists(running) ||
             !string.Equals(Path.GetExtension(running), ".exe",
                 StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("M195_STEP11_CURRENT_EXE_REQUIRED");
+            throw new InvalidDataException("FINESSE_STEP11_CURRENT_EXE_REQUIRED");
         string sha = Hash(running);
         string root = Path.Combine(
             FinessePaths.RuntimeRoot(), "Postboot", sha, pending.TransactionId);
         RequireNoReparse(Path.GetDirectoryName(root)!);
         if (Directory.Exists(root) || File.Exists(root))
-            throw new IOException("M195_STEP11_TRANSACTION_ALREADY_STAGED");
+            throw new IOException("FINESSE_STEP11_TRANSACTION_ALREADY_STAGED");
         string task = PostbootTicketContract.TaskName(pending.TransactionId);
         string evidenceFolder = Path.GetFullPath(evidenceRoot);
         RequireNoReparse(Path.GetDirectoryName(evidenceFolder)!);
         string sessionWorkspace = Path.GetDirectoryName(evidenceFolder) ??
-            throw new InvalidDataException("M195_STEP11_SESSION_ROOT_MISSING");
+            throw new InvalidDataException("FINESSE_STEP11_SESSION_ROOT_MISSING");
         string allowedSessionBase = Path.GetFullPath(FinessePaths.SessionsRoot()) + Path.DirectorySeparatorChar;
         if (!sessionWorkspace.StartsWith(allowedSessionBase,
                 StringComparison.OrdinalIgnoreCase) ||
             !Directory.Exists(sessionWorkspace))
-            throw new InvalidDataException("M195_STEP11_UNEXPECTED_SESSION_WORKSPACE");
+            throw new InvalidDataException("FINESSE_STEP11_UNEXPECTED_SESSION_WORKSPACE");
         RequireNoReparse(sessionWorkspace);
         if (Directory.Exists(evidenceFolder) || File.Exists(evidenceFolder))
-            throw new IOException("M195_STEP11_EVIDENCE_ALREADY_EXISTS");
+            throw new IOException("FINESSE_STEP11_EVIDENCE_ALREADY_EXISTS");
         Directory.CreateDirectory(evidenceFolder);
         Directory.CreateDirectory(root);
         string stagedExe = Path.Combine(root, PostbootTicketContract.ExecutableName);
@@ -91,13 +91,13 @@ internal static class WindowsPostbootRegistration
         {
             File.Copy(running, stagedExe, overwrite: false);
             if (!string.Equals(Hash(stagedExe), sha, StringComparison.Ordinal))
-                throw new InvalidDataException("M195_STEP11_STAGED_EXECUTABLE_SHA_MISMATCH");
+                throw new InvalidDataException("FINESSE_STEP11_STAGED_EXECUTABLE_SHA_MISMATCH");
             var state = new DurableState(pending, sha, stagedExe, task,
                 sid, DateTimeOffset.UtcNow.ToString("O"), false,
                 sessionWorkspace);
             await WriteNewAsync(stateFile, state, token);
             if (!File.Exists(stateFile))
-                throw new InvalidDataException("M195_STEP11_PENDING_TICKET_NOT_DURABLE");
+                throw new InvalidDataException("FINESSE_STEP11_PENDING_TICKET_NOT_DURABLE");
             var reread = JsonSerializer.Deserialize<DurableState>(
                 await File.ReadAllTextAsync(stateFile, token));
             if (reread is null || reread.Pending != pending ||
@@ -105,7 +105,7 @@ internal static class WindowsPostbootRegistration
                 reread.TaskName != task || reread.RegisteredPrincipalSid != sid ||
                 !string.Equals(reread.SourceSessionWorkspace, sessionWorkspace,
                     StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("M195_STEP11_TICKET_READBACK_CHANGED");
+                throw new InvalidDataException("FINESSE_STEP11_TICKET_READBACK_CHANGED");
             status = "REGISTERING_TASK";
             var executed = await RunPowerShellAsync(BuildRegistrationScript(
                 stagedExe, "--postboot-consent", task, sid),
@@ -114,8 +114,8 @@ internal static class WindowsPostbootRegistration
             stdout = executed.Stdout;
             stderr = executed.Stderr;
             if (exit != 0 ||
-                !stdout.Contains("M195_POSTBOOT_TASK_VERIFIED=", StringComparison.Ordinal))
-                throw new InvalidDataException("M195_STEP11_TASK_NOT_VERIFIED");
+                !stdout.Contains("FINESSE_POSTBOOT_TASK_VERIFIED=", StringComparison.Ordinal))
+                throw new InvalidDataException("FINESSE_STEP11_TASK_NOT_VERIFIED");
             // The staging receipt cannot claim a verified task before the
             // actual native scheduler readback. Promote only after success.
             string confirmed = stateFile + ".confirmed";
@@ -189,7 +189,7 @@ internal static class WindowsPostbootRegistration
             !File.Exists(registered.StateFile) ||
             !File.Exists(registered.StagedExecutable) ||
             Hash(registered.StagedExecutable) != registered.ExecutableSha256)
-            throw new InvalidDataException("M195_STEP11_REGISTERED_BINARY_NOT_VERIFIED");
+            throw new InvalidDataException("FINESSE_STEP11_REGISTERED_BINARY_NOT_VERIFIED");
         string ledger = Path.Combine(
             Path.GetDirectoryName(registered.ReceiptFile)!,
             "M195-Step11-SingleRestartRequest.json");
@@ -209,10 +209,10 @@ internal static class WindowsPostbootRegistration
             UseShellExecute = false, CreateNoWindow = true,
             ArgumentList = { "/r", "/t", "10",
                 "/c", "Finesse: restarting once for final graphics driver verification." }
-        }) ?? throw new IOException("M195_STEP11_SHUTDOWN_DID_NOT_START");
+        }) ?? throw new IOException("FINESSE_STEP11_SHUTDOWN_DID_NOT_START");
         await process.WaitForExitAsync(token);
         if (process.ExitCode != 0)
-            throw new IOException("M195_STEP11_SHUTDOWN_REJECTED_" + process.ExitCode);
+            throw new IOException("FINESSE_STEP11_SHUTDOWN_REJECTED_" + process.ExitCode);
         string accepted = ledger + ".accepted";
         await WriteNewAsync(accepted, new {
             Schema = "Finesse.M195.RestartAccepted.v1",
@@ -230,12 +230,12 @@ internal static class WindowsPostbootRegistration
         string exe = Path.GetFullPath(runningExecutable);
         RequireNoReparse(exe);
         string directory = Path.GetDirectoryName(exe) ??
-            throw new InvalidDataException("M195_STEP12_EXE_DIRECTORY_MISSING");
+            throw new InvalidDataException("FINESSE_STEP12_EXE_DIRECTORY_MISSING");
         string root = Path.GetFullPath(Path.Combine(
             FinessePaths.RuntimeRoot(), "Postboot")) + Path.DirectorySeparatorChar;
         if (!exe.StartsWith(root, StringComparison.OrdinalIgnoreCase) ||
             Path.GetFileName(exe) != PostbootTicketContract.ExecutableName)
-            throw new InvalidDataException("M195_STEP12_NOT_STAGED_EXECUTABLE");
+            throw new InvalidDataException("FINESSE_STEP12_NOT_STAGED_EXECUTABLE");
         string statePath = Path.Combine(directory,
             PostbootTicketContract.StateFileName);
         string legacyPath = Path.Combine(directory, PostbootTicketContract.LegacyStateFileName);
@@ -247,10 +247,10 @@ internal static class WindowsPostbootRegistration
         RequireNoReparse(statePath);
         var state = JsonSerializer.Deserialize<DurableState>(
             await File.ReadAllTextAsync(statePath, token)) ??
-            throw new InvalidDataException("M195_STEP12_STATE_EMPTY");
+            throw new InvalidDataException("FINESSE_STEP12_STATE_EMPTY");
         PostbootTicketContract.RequireValid(state.Pending);
         string sid = WindowsIdentity.GetCurrent().User?.Value ??
-            throw new InvalidDataException("M195_STEP12_NO_USER_SID");
+            throw new InvalidDataException("FINESSE_STEP12_NO_USER_SID");
         if (!state.TaskReadbackVerified ||
             !PostbootTicketContract.MatchesTaskName(state.TaskName, state.Pending.TransactionId, legacyExists) ||
             !state.StagedExecutablePath.Equals(exe, StringComparison.OrdinalIgnoreCase) ||
@@ -258,13 +258,13 @@ internal static class WindowsPostbootRegistration
             !PostbootTicketContract.IsSha(state.ExecutableSha256) ||
             !string.Equals(Hash(exe), state.ExecutableSha256,
                 StringComparison.Ordinal))
-            throw new InvalidDataException("M195_STEP12_BINARY_OR_TASK_IDENTITY_CHANGED");
+            throw new InvalidDataException("FINESSE_STEP12_BINARY_OR_TASK_IDENTITY_CHANGED");
         if (!string.IsNullOrWhiteSpace(state.SourceSessionWorkspace))
         {
             string allowed = Path.GetFullPath(FinessePaths.SessionsRoot()) + Path.DirectorySeparatorChar;
             string original = Path.GetFullPath(state.SourceSessionWorkspace);
             if (!original.StartsWith(allowed, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("M195_STEP12_PREBOOT_WORKSPACE_OUTSIDE_SESSION");
+                throw new InvalidDataException("FINESSE_STEP12_PREBOOT_WORKSPACE_OUTSIDE_SESSION");
             RequireNoReparse(original);
         }
         return state;
@@ -295,7 +295,7 @@ internal static class WindowsPostbootRegistration
             Convert.ToBase64String(Encoding.Unicode.GetBytes(script)) })
             info.ArgumentList.Add(argument);
         using var process = Process.Start(info) ??
-            throw new IOException("M195_STEP11_POWERSHELL_DID_NOT_START");
+            throw new IOException("FINESSE_STEP11_POWERSHELL_DID_NOT_START");
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
         limit.CancelAfter(timeout);
         try
@@ -340,15 +340,15 @@ internal static class WindowsPostbootRegistration
                   if($owner.ReturnValue -eq 0 -and $owner.Sid) {[string]$owner.Sid}
                 } | Sort-Object -Unique)
             } catch { $shellSids=@() }
-            if($shellSids.Count -gt 1) {throw 'M195_STEP11_DESKTOP_IDENTITY_AMBIGUOUS'}
+            if($shellSids.Count -gt 1) {throw 'FINESSE_STEP11_DESKTOP_IDENTITY_AMBIGUOUS'}
             $sid=$expectedSid
             if($shellSids.Count -eq 1) {$sid=[string]$shellSids[0]}
             if($sid -ne $expectedSid -or
                [Security.Principal.WindowsIdentity]::GetCurrent().User.Value -ne $expectedSid) {
-              throw 'M195_STEP11_INTERACTIVE_USER_DIFFERS_FROM_ELEVATED_ACCOUNT'
+              throw 'FINESSE_STEP11_INTERACTIVE_USER_DIFFERS_FROM_ELEVATED_ACCOUNT'
             }
             $already=Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
-            if($already) {throw 'M195_STEP11_TASK_ALREADY_EXISTS'}
+            if($already) {throw 'FINESSE_STEP11_TASK_ALREADY_EXISTS'}
             $action=New-ScheduledTaskAction -Execute $exe -Argument $arguments -WorkingDirectory (Split-Path -Parent $exe)
             $trigger=New-ScheduledTaskTrigger -AtLogOn -User $sid
             $expires=[DateTimeOffset]::UtcNow.AddHours(24)
@@ -398,15 +398,15 @@ internal static class WindowsPostbootRegistration
                [string]$r.Actions[0].Arguments -cne $arguments -or
                [string]$r.Principal.RunLevel -notin @('Limited','0') -or
                [string]$r.Principal.LogonType -notin @('Interactive','InteractiveToken','3')) {
-               throw 'M195_STEP11_TASK_READBACK_FAILED'
+               throw 'FINESSE_STEP11_TASK_READBACK_FAILED'
             }
             $readbackSid=[string]$r.Principal.UserId
             if($readbackSid -notmatch '^S-1-\d+(?:-\d+)+$') {
               $readbackSid=([Security.Principal.NTAccount]::new($readbackSid)).Translate(
                 [Security.Principal.SecurityIdentifier]).Value
             }
-            if($readbackSid -ne $expectedSid) {throw 'M195_STEP11_TASK_PRINCIPAL_DRIFT'}
-            Write-Output ('M195_POSTBOOT_TASK_VERIFIED='+$taskName)
+            if($readbackSid -ne $expectedSid) {throw 'FINESSE_STEP11_TASK_PRINCIPAL_DRIFT'}
+            Write-Output ('FINESSE_POSTBOOT_TASK_VERIFIED='+$taskName)
             """;
         return script.Replace("@EXE@", Enc(exe), StringComparison.Ordinal)
             .Replace("@ARGS@", Enc(args), StringComparison.Ordinal)
@@ -447,14 +447,14 @@ internal static class WindowsPostbootRegistration
                [string]$task.Actions[0].Execute -ine $exe -or
                [string]$task.Actions[0].Arguments -cne $args -or
                [string]$task.Principal.RunLevel -notin @('Limited','0')) {
-              throw 'M195_STEP12_TASK_CLEANUP_IDENTITY_MISMATCH'
+              throw 'FINESSE_STEP12_TASK_CLEANUP_IDENTITY_MISMATCH'
             }
             $taskSid=[string]$task.Principal.UserId
             if($taskSid -notmatch '^S-1-\d+(?:-\d+)+$') {
               $taskSid=([Security.Principal.NTAccount]::new($taskSid)).Translate(
                 [Security.Principal.SecurityIdentifier]).Value
             }
-            if($taskSid -ne $sid) {throw 'M195_STEP12_TASK_CLEANUP_PRINCIPAL_CHANGED'}
+            if($taskSid -ne $sid) {throw 'FINESSE_STEP12_TASK_CLEANUP_PRINCIPAL_CHANGED'}
             Unregister-ScheduledTask -TaskName $taskName -TaskPath '\' -Confirm:$false -ErrorAction Stop
             $remaining=@(Get-ScheduledTask -TaskPath '\' -ErrorAction Stop | Where-Object {$_.TaskName -eq $taskName})
             if($remaining.Count -ne 0) {throw 'FINESSE_TASK_REMOVAL_NOT_VERIFIED'}
@@ -473,13 +473,13 @@ internal static class WindowsPostbootRegistration
             Convert.ToBase64String(Encoding.Unicode.GetBytes(script)) })
             start.ArgumentList.Add(arg);
         using Process child = Process.Start(start) ??
-            throw new IOException("M195_STEP12_TASK_CLEANUP_DID_NOT_START");
+            throw new IOException("FINESSE_STEP12_TASK_CLEANUP_DID_NOT_START");
         var output = child.StandardOutput.ReadToEndAsync(token);
         var errors = child.StandardError.ReadToEndAsync(token);
         await Task.WhenAll(output, errors, child.WaitForExitAsync(token));
         if (child.ExitCode != 0 || !output.Result.Contains("FINESSE_TASK_ABSENT", StringComparison.Ordinal))
             throw new InvalidDataException(
-                "M195_STEP12_TASK_CLEANUP_FAILED_" + child.ExitCode + ":" +
+                "FINESSE_STEP12_TASK_CLEANUP_FAILED_" + child.ExitCode + ":" +
                 errors.Result[..Math.Min(1024, errors.Result.Length)]);
     }
     private static string Hash(string path)
@@ -494,7 +494,7 @@ internal static class WindowsPostbootRegistration
         {
             if ((File.Exists(cursor) || Directory.Exists(cursor)) &&
                 (File.GetAttributes(cursor) & FileAttributes.ReparsePoint) != 0)
-                throw new InvalidDataException("M195_POSTBOOT_REPARSE_PATH_REJECTED");
+                throw new InvalidDataException("FINESSE_POSTBOOT_REPARSE_PATH_REJECTED");
             string? parent = Path.GetDirectoryName(cursor);
             if (string.Equals(cursor, parent, StringComparison.OrdinalIgnoreCase))
                 break;

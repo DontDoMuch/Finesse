@@ -22,7 +22,7 @@ internal static class WindowsStoreAmdSettingsCleanup
         string evidence = Path.Combine(evidenceFolder,
             "M195-Store-AmdSoftware-Cleanup.json");
         if (File.Exists(evidence))
-            throw new IOException("M195_APPX_CLEANUP_ALREADY_RECORDED");
+            throw new IOException("FINESSE_APPX_CLEANUP_ALREADY_RECORDED");
         const string script = """
             $ErrorActionPreference='Stop'
             $names=@('AdvancedMicroDevicesInc-2.AMDRadeonSoftware','AdvancedMicroDevicesInc-2.AMDSoftware')
@@ -37,11 +37,11 @@ internal static class WindowsStoreAmdSettingsCleanup
                 $remaining=@(Get-AppxPackage -Name $name -ErrorAction Stop |
                   Where-Object { $_.PackageFullName -eq $fullName })
                 if($remaining.Count -ne 0) {throw 'AMD Store package still installed'}
-                Write-Output ('M195_STORE_REMOVED='+$fullName)
+                Write-Output ('FINESSE_STORE_REMOVED='+$fullName)
                 $removed++
               }
             }
-            Write-Output ('M195_STORE_REMOVED_COUNT='+$removed)
+            Write-Output ('FINESSE_STORE_REMOVED_COUNT='+$removed)
             """;
         string powershell = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.Windows),
@@ -64,7 +64,7 @@ internal static class WindowsStoreAmdSettingsCleanup
                 "-EncodedCommand", Convert.ToBase64String(Encoding.Unicode.GetBytes(script)) })
                 start.ArgumentList.Add(arg);
             using Process child = Process.Start(start) ??
-                throw new IOException("M195_APPX_POWERSHELL_DID_NOT_START");
+                throw new IOException("FINESSE_APPX_POWERSHELL_DID_NOT_START");
             using var limited = CancellationTokenSource.CreateLinkedTokenSource(token);
             limited.CancelAfter(TimeSpan.FromMinutes(5));
             try
@@ -89,15 +89,15 @@ internal static class WindowsStoreAmdSettingsCleanup
             {
                 var markers = stdout.Split('\n').Select(line => line.Trim());
                 string[] counts = markers.Where(line =>
-                    line.StartsWith("M195_STORE_REMOVED_COUNT=", StringComparison.Ordinal)).ToArray();
+                    line.StartsWith("FINESSE_STORE_REMOVED_COUNT=", StringComparison.Ordinal)).ToArray();
                 if (counts.Length != 1 ||
-                    !int.TryParse(counts[0]["M195_STORE_REMOVED_COUNT=".Length..], out removed) ||
+                    !int.TryParse(counts[0]["FINESSE_STORE_REMOVED_COUNT=".Length..], out removed) ||
                     removed < 0)
-                    throw new InvalidDataException("M195_APPX_SUCCESS_MARKER_MISSING");
+                    throw new InvalidDataException("FINESSE_APPX_SUCCESS_MARKER_MISSING");
                 int actual = markers.Count(line =>
-                    line.StartsWith("M195_STORE_REMOVED=", StringComparison.Ordinal));
+                    line.StartsWith("FINESSE_STORE_REMOVED=", StringComparison.Ordinal));
                 if (actual != removed)
-                    throw new InvalidDataException("M195_APPX_COUNT_MISMATCH");
+                    throw new InvalidDataException("FINESSE_APPX_COUNT_MISMATCH");
                 verified = true;
                 status = removed == 0 ? "STORE_AMD_NOT_PRESENT" : "STORE_AMD_EXACT_PACKAGES_REMOVED";
             }

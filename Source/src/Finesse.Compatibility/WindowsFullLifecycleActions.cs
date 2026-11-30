@@ -52,7 +52,7 @@ internal sealed class WindowsFullLifecycleActions :
         })
             ArgumentException.ThrowIfNullOrWhiteSpace(path);
         if (string.IsNullOrWhiteSpace(settings.Preparation.FreshPostbootEvidenceRoot))
-            throw new InvalidDataException("M195_FULL_ADAPTER_POSTBOOT_EVIDENCE_ROOT_REQUIRED");
+            throw new InvalidDataException("FINESSE_FULL_ADAPTER_POSTBOOT_EVIDENCE_ROOT_REQUIRED");
         _settings = settings;
         _preparation = new WindowsPreparationActions(settings.Preparation);
     }
@@ -70,7 +70,7 @@ internal sealed class WindowsFullLifecycleActions :
     {
         RequireSame(_device, device, "GPU_IDENTITY");
         if (_original is not null)
-            throw new InvalidOperationException("M195_FULL_ORIGINAL_ALREADY_INSPECTED");
+            throw new InvalidOperationException("FINESSE_FULL_ORIGINAL_ALREADY_INSPECTED");
         _original = await _preparation.InspectAssignedDriverAsync(device, token);
         return _original;
     }
@@ -82,7 +82,7 @@ internal sealed class WindowsFullLifecycleActions :
         RequireSame(_device, device, "EXPORT_DEVICE");
         RequireSame(_original, assigned, "ORIGINAL_RECEIPT");
         if (_baseline is not null)
-            throw new InvalidOperationException("M195_FULL_BASELINE_ALREADY_EXPORTED");
+            throw new InvalidOperationException("FINESSE_FULL_BASELINE_ALREADY_EXPORTED");
         _baseline = await _preparation.ExportBaselineAsync(device, assigned, token);
         // Exact M194/M192 maintenance runs only AFTER the original driver is
         // preserved. No wildcard cleanups, /uninstall, /force, or live trust
@@ -124,7 +124,7 @@ internal sealed class WindowsFullLifecycleActions :
         AcquireVerifiedAmdInstallerAsync(CancellationToken token)
     {
         if (_baseline is null || _amd is not null)
-            throw new InvalidOperationException("M195_FULL_ACQUIRE_OUT_OF_ORDER");
+            throw new InvalidOperationException("FINESSE_FULL_ACQUIRE_OUT_OF_ORDER");
         _amd = await _preparation.AcquireVerifiedAmdInstallerAsync(token);
         return _amd;
     }
@@ -135,7 +135,7 @@ internal sealed class WindowsFullLifecycleActions :
     {
         RequireSame(_amd, source, "AUTHENTICATED_AMD_SOURCE");
         if (_extraction is not null)
-            throw new InvalidOperationException("M195_FULL_EXTRACT_ALREADY_COMPLETE");
+            throw new InvalidOperationException("FINESSE_FULL_EXTRACT_ALREADY_COMPLETE");
         _extraction = await _preparation.ExtractOriginalAmdAsync(source, token);
         return _extraction;
     }
@@ -151,7 +151,7 @@ internal sealed class WindowsFullLifecycleActions :
         RequireSame(_amd, source, "PREPARE_AUTHENTICATED_AMD");
         RequireSame(_extraction, extracted, "PREPARE_ORIGINAL_EXTRACT");
         if (_candidate is not null)
-            throw new InvalidOperationException("M195_FULL_CANDIDATE_ALREADY_PREPARED");
+            throw new InvalidOperationException("FINESSE_FULL_CANDIDATE_ALREADY_PREPARED");
         _candidate = await _preparation.BuildUnsignedCandidateAsync(
             device, source, extracted, token);
         return _candidate;
@@ -164,7 +164,7 @@ internal sealed class WindowsFullLifecycleActions :
     {
         RequireSame(_candidate, prepared, "GENERATE_CANDIDATE");
         if (_unsignedResult is not null)
-            throw new InvalidOperationException("M195_FULL_INF2CAT_ALREADY_GENERATED");
+            throw new InvalidOperationException("FINESSE_FULL_INF2CAT_ALREADY_GENERATED");
 
         // Preserve the REAL process exit, stdout/stderr logs and all source
         // hashes. Never fabricate an Inf2Cat.Result from its reduced DTO.
@@ -191,7 +191,7 @@ internal sealed class WindowsFullLifecycleActions :
         RequireSame(_baseline, baseline, "BIND_RECOVERY_BASELINE");
         RequireSame(_unsigned, generated, "INF2CAT_REAL_RECEIPT");
         if (_unsignedResult is null || _original is null || _bound is not null)
-            throw new InvalidOperationException("M195_FULL_BIND_OUT_OF_ORDER");
+            throw new InvalidOperationException("FINESSE_FULL_BIND_OUT_OF_ORDER");
         var native = await WindowsStep8Native.ExecuteAsync(
             device, _original, baseline, prepared, _unsignedResult,
             _settings.Preparation.Original194ManifestText,
@@ -221,7 +221,7 @@ internal sealed class WindowsFullLifecycleActions :
         RequireSame(_amd, source, "SOFTWARE_VERIFIED_AMD_SOURCE");
         RequireSame(_bound, bound, "SOFTWARE_BOUND_TARGET");
         if (_device is null || _extraction is null || _software is not null)
-            throw new InvalidOperationException("M195_FULL_SOFTWARE_OUT_OF_ORDER");
+            throw new InvalidOperationException("FINESSE_FULL_SOFTWARE_OUT_OF_ORDER");
         _software = await WindowsStep10Native.ExecuteAsync(
             _device, bound, source, _extraction,
             _settings.Preparation.Pinned7zrExePath,
@@ -256,7 +256,7 @@ internal sealed class WindowsFullLifecycleActions :
             pending.ExpectedDriverVersion != _bound.TargetDriverVersion ||
             pending.ExpectedMainCatalogSha256 != _bound.MainSignedCatalogSha256 ||
             pending.ExpectedInstallerSha256 != _amd.Sha256)
-            throw new InvalidDataException("M195_FULL_POSTBOOT_TICKET_NOT_ACTUAL_BOUND_DEVICE");
+            throw new InvalidDataException("FINESSE_FULL_POSTBOOT_TICKET_NOT_ACTUAL_BOUND_DEVICE");
         PostbootTicketContract.RequireValid(pending);
         return _preparation.RegisterPostbootAsync(pending, original, baseline, token);
     }
@@ -279,7 +279,7 @@ internal sealed class WindowsFullLifecycleActions :
         RequireSame(_original, original, "ROLLBACK_ORIGINAL_DRIVER");
         RequireSame(_baseline, baseline, "ROLLBACK_EXPORTED_BASELINE");
         if (_bound is null)
-            throw new InvalidOperationException("M195_FULL_ROLLBACK_BEFORE_BIND");
+            throw new InvalidOperationException("FINESSE_FULL_ROLLBACK_BEFORE_BIND");
 
         // A failed or full evidence volume must not prevent an actual
         // verified-original rollback. Attempt immutable diagnostic receipts
@@ -336,7 +336,7 @@ internal sealed class WindowsFullLifecycleActions :
     private void RequireNotStarted()
     {
         if (_device is not null)
-            throw new InvalidOperationException("M195_FULL_DEVICE_ALREADY_IDENTIFIED");
+            throw new InvalidOperationException("FINESSE_FULL_DEVICE_ALREADY_IDENTIFIED");
     }
 
     private void RequireSoftware()
@@ -349,13 +349,13 @@ internal sealed class WindowsFullLifecycleActions :
         }
         if (_software is null || !_software.Software.InstalledAndVerified ||
             !_software.Installed.InstalledAndVerified)
-            throw new InvalidOperationException("M195_FULL_SOFTWARE_NOT_VERIFIED_BEFORE_RESTART");
+            throw new InvalidOperationException("FINESSE_FULL_SOFTWARE_NOT_VERIFIED_BEFORE_RESTART");
     }
 
     private static void RequireSame<T>(T? actual, T requested, string field)
         where T : class
     {
         if (actual is null || !ReferenceEquals(actual, requested))
-            throw new InvalidDataException("M195_FULL_RECEIPT_OBJECT_DRIFT_" + field);
+            throw new InvalidDataException("FINESSE_FULL_RECEIPT_OBJECT_DRIFT_" + field);
     }
 }

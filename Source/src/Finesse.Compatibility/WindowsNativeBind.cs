@@ -51,19 +51,19 @@ public static class WindowsNativeBind
                 StringComparison.OrdinalIgnoreCase) ||
             !string.Equals(stagedInstanceId, device.InstanceId,
                 StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("M195_BIND_GPU_IDENTITY_DRIFT");
+            throw new InvalidDataException("FINESSE_BIND_GPU_IDENTITY_DRIFT");
         if (observed.Display.ClassGuid != WindowsGpuInventory.DisplayClass ||
             !string.Equals(observed.Display.PublishedInf, original.PublishedInf,
                 StringComparison.OrdinalIgnoreCase) ||
             !string.Equals(observed.Display.Version, original.Version,
                 StringComparison.Ordinal) ||
             string.IsNullOrWhiteSpace(original.Version))
-            throw new InvalidDataException("M195_BIND_BASELINE_ASSIGNMENT_DRIFT");
+            throw new InvalidDataException("FINESSE_BIND_BASELINE_ASSIGNMENT_DRIFT");
         var proposal = WindowsBindIdentity.InspectProposedBind(
             observed, candidateInfText);
         if (!string.Equals(stagedHardwareId, proposal.HardwareId,
                 StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("M195_BIND_STAGED_HARDWARE_ID_DRIFT");
+            throw new InvalidDataException("FINESSE_BIND_STAGED_HARDWARE_ID_DRIFT");
         return new BindPlan(device.InstanceId, proposal.HardwareId,
             WindowsBindIdentity.RequirePublishedOemInf(stagedPublishedInf),
             WindowsBindIdentity.RequireOriginalInf(original.PublishedInf),
@@ -104,15 +104,15 @@ public static class WindowsNativeBind
                 StringComparison.OrdinalIgnoreCase) ||
             !File.Exists(stage.EvidenceFile) ||
             !File.Exists(preflight.PreparedInf))
-            throw new InvalidDataException("M195_BIND_STAGE_RECEIPT_INVALID");
+            throw new InvalidDataException("FINESSE_BIND_STAGE_RECEIPT_INVALID");
         string evidence = Path.Combine(preflight.EvidenceDirectory,
             "M195-Native-Bind-Receipt.json");
         if (File.Exists(evidence))
-            throw new IOException("M195_BIND_ATTEMPT_ALREADY_RECORDED");
+            throw new IOException("FINESSE_BIND_ATTEMPT_ALREADY_RECORDED");
 
         // All supported devices use the same healthy-driver backup policy.
         if (original.BackupEligible && !baseline.Verified)
-            throw new InvalidDataException("M195_BIND_TESTER_REQUIRES_VERIFIED_BACKUP");
+            throw new InvalidDataException("FINESSE_BIND_TESTER_REQUIRES_VERIFIED_BACKUP");
         string? backupInf = VerifyRecoveryExport(original, baseline);
 
         token.ThrowIfCancellationRequested();
@@ -192,7 +192,7 @@ public static class WindowsNativeBind
             });
             if (!nativeAccepted)
                 throw new Win32Exception(win32, "Windows rejected the M195 native GPU bind; recovery recorded.");
-            throw new InvalidDataException("M195_BIND_ASSIGNED_GPU_NOT_EXPECTED_RECOVERY_RECORDED");
+            throw new InvalidDataException("FINESSE_BIND_ASSIGNED_GPU_NOT_EXPECTED_RECOVERY_RECORDED");
         }
 
         string phase = after!.Display.ProblemCode == 43
@@ -231,19 +231,19 @@ public static class WindowsNativeBind
         if (!baseline.Verified)
         {
             if (baseline.VerifiedExportDirectory is not null)
-                throw new InvalidDataException("M195_BIND_UNVERIFIED_BACKUP_DIRECTORY");
+                throw new InvalidDataException("FINESSE_BIND_UNVERIFIED_BACKUP_DIRECTORY");
             return null;
         }
         string root = Path.GetFullPath(baseline.VerifiedExportDirectory ??
-            throw new InvalidDataException("M195_BIND_BACKUP_DIRECTORY_MISSING"));
+            throw new InvalidDataException("FINESSE_BIND_BACKUP_DIRECTORY_MISSING"));
         if (!Directory.Exists(root))
             throw new DirectoryNotFoundException(root);
         RejectReparseAncestors(root);
         string manifest = Path.Combine(Path.GetDirectoryName(root) ??
-            throw new InvalidDataException("M195_BIND_BACKUP_PARENT_MISSING"), "SHA256SUMS.txt");
+            throw new InvalidDataException("FINESSE_BIND_BACKUP_PARENT_MISSING"), "SHA256SUMS.txt");
         RejectReparseAncestors(manifest);
         if (!File.Exists(manifest))
-            throw new InvalidDataException("M195_BIND_BACKUP_MANIFEST_MISSING");
+            throw new InvalidDataException("FINESSE_BIND_BACKUP_MANIFEST_MISSING");
         string liveOriginal = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.Windows), "INF",
             WindowsBindIdentity.RequirePublishedOemInf(original.PublishedInf));
@@ -257,30 +257,30 @@ public static class WindowsNativeBind
         {
             var match = HashLine.Match(line);
             if (!match.Success)
-                throw new InvalidDataException("M195_BIND_BACKUP_BAD_MANIFEST_LINE");
+                throw new InvalidDataException("FINESSE_BIND_BACKUP_BAD_MANIFEST_LINE");
             string relative = match.Groups[2].Value;
             Amd26111SourceInventory.ValidateRelative(relative);
             if (!expected.Add(relative))
-                throw new InvalidDataException("M195_BIND_BACKUP_DUPLICATE_MANIFEST");
+                throw new InvalidDataException("FINESSE_BIND_BACKUP_DUPLICATE_MANIFEST");
             string file = Path.GetFullPath(Path.Combine(root,
                 relative.Replace('/', Path.DirectorySeparatorChar)));
             string rootPrefix = root.TrimEnd(Path.DirectorySeparatorChar) +
                 Path.DirectorySeparatorChar;
             if (!file.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("M195_BIND_BACKUP_PATH_ESCAPE");
+                throw new InvalidDataException("FINESSE_BIND_BACKUP_PATH_ESCAPE");
             RejectReparseAncestors(file);
             if (!File.Exists(file) || !HashFile(file).Equals(
                     match.Groups[1].Value, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("M195_BIND_BACKUP_HASH_MISMATCH");
+                throw new InvalidDataException("FINESSE_BIND_BACKUP_HASH_MISMATCH");
             if (file.EndsWith(".inf", StringComparison.OrdinalIgnoreCase) &&
                 HashFile(file).Equals(baselineSha, StringComparison.OrdinalIgnoreCase))
                 matchingInf.Add(file);
         }
         string[] actualFiles = Directory.GetFiles(root, "*", SearchOption.AllDirectories);
         if (actualFiles.Length != expected.Count)
-            throw new InvalidDataException("M195_BIND_BACKUP_MANIFEST_NOT_COMPLETE");
+            throw new InvalidDataException("FINESSE_BIND_BACKUP_MANIFEST_NOT_COMPLETE");
         if (matchingInf.Count != 1)
-            throw new InvalidDataException("M195_BIND_BACKUP_ORIGINAL_INF_NOT_UNIQUE");
+            throw new InvalidDataException("FINESSE_BIND_BACKUP_ORIGINAL_INF_NOT_UNIQUE");
         return matchingInf[0];
     }
 
@@ -325,7 +325,7 @@ public static class WindowsNativeBind
             !string.Equals(bound.TargetDriverVersion,
                 OfficialAmd26111SourceContract.VerifiedFrozenM194.DriverVersion,
                 StringComparison.Ordinal))
-            throw new InvalidDataException("M195_PREBOOT_RECOVERY_TARGET_PROFILE_INVALID");
+            throw new InvalidDataException("FINESSE_PREBOOT_RECOVERY_TARGET_PROFILE_INVALID");
 
         // Verify backup contents before asking SetupAPI/NewDev to change any
         // device. No backup is permitted to produce a fabricated Code0.
@@ -335,7 +335,7 @@ public static class WindowsNativeBind
         if (observed.Profile != device.Profile ||
             !string.Equals(observed.Display.InstanceId, device.InstanceId,
                 StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("M195_PREBOOT_RECOVERY_DEVICE_CHANGED");
+            throw new InvalidDataException("FINESSE_PREBOOT_RECOVERY_DEVICE_CHANGED");
         bool targetAssigned = string.Equals(observed.Display.PublishedInf,
             bound.PublishedInf, StringComparison.OrdinalIgnoreCase) &&
             string.Equals(observed.Display.Version, bound.TargetDriverVersion,
@@ -345,7 +345,7 @@ public static class WindowsNativeBind
             string.Equals(observed.Display.Version, original.Version,
                 StringComparison.Ordinal);
         if (!targetAssigned && !baselineAssigned)
-            throw new InvalidDataException("M195_PREBOOT_RECOVERY_UNKNOWN_ACTIVE_DRIVER");
+            throw new InvalidDataException("FINESSE_PREBOOT_RECOVERY_UNKNOWN_ACTIVE_DRIVER");
         if (baselineAssigned && observed.Display.ProblemCode == 0)
             return new RecoveryEvidence(true, 0, false,
                 observed.Display.PublishedInf, observed.Display.Version,
@@ -353,7 +353,7 @@ public static class WindowsNativeBind
                 "RECOVERY_VERIFIED_CODE0_BASELINE");
         string? hardwareId = WindowsGpuInventory.SelectRecoveryHardwareId(observed);
         if (hardwareId is null)
-            throw new InvalidDataException("M195_PREBOOT_RECOVERY_EXACT_HARDWARE_ID_MISSING");
+            throw new InvalidDataException("FINESSE_PREBOOT_RECOVERY_EXACT_HARDWARE_ID_MISSING");
         var plan = new BindPlan(device.InstanceId, hardwareId,
             WindowsBindIdentity.RequirePublishedOemInf(bound.PublishedInf),
             WindowsBindIdentity.RequireOriginalInf(original.PublishedInf),
@@ -375,14 +375,14 @@ public static class WindowsNativeBind
         PostbootTicketContract.RequireValid(pending);
         ArgumentNullException.ThrowIfNull(observed);
         HandheldProfile expected = HandheldProfiles.Resolve(pending.ExactHardwareId) ??
-            throw new InvalidDataException("M195_POSTBOOT_PROFILE_UNKNOWN");
+            throw new InvalidDataException("FINESSE_POSTBOOT_PROFILE_UNKNOWN");
         if (observed.Profile != expected ||
             !observed.Display.InstanceId.Equals(pending.InstanceId,
                 StringComparison.OrdinalIgnoreCase) ||
             HandheldProfiles.ResolveDeviceIdentity(observedHardwareId) != expected ||
             !observed.Display.HardwareIds.Any(h =>
                 h.Equals(observedHardwareId, StringComparison.OrdinalIgnoreCase)))
-            throw new InvalidDataException("M195_POSTBOOT_RECOVERY_HARDWARE_ID_DRIFT");
+            throw new InvalidDataException("FINESSE_POSTBOOT_RECOVERY_HARDWARE_ID_DRIFT");
         var original = new LifecycleSequence.AssignedDriver(
             pending.OriginalPublishedInf, pending.OriginalDriverVersion,
             0, pending.VerifiedBackupDirectory is not null,
@@ -498,7 +498,7 @@ public static class WindowsNativeBind
         {
             if ((File.Exists(current) || Directory.Exists(current)) &&
                 (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
-                throw new InvalidDataException("M195_BIND_REPARSE_PATH");
+                throw new InvalidDataException("FINESSE_BIND_REPARSE_PATH");
             string? parent = Path.GetDirectoryName(current);
             if (parent == current) break;
             current = parent;

@@ -121,7 +121,7 @@ internal static class PinnedToolBootstrap
             if (await ExactAsync(file, item.Bytes, item.Sha256, token))
                 continue;
             if (File.Exists(file))
-                throw new InvalidDataException("M195_PINNED_TOOL_CACHE_CHANGED_" + item.Name);
+                throw new InvalidDataException("FINESSE_PINNED_TOOL_CACHE_CHANGED_" + item.Name);
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
             string temp = file + ".partial-" + Guid.NewGuid().ToString("N");
             try
@@ -131,7 +131,7 @@ internal static class PinnedToolBootstrap
                 else
                     progress?.Report("Reusing verified prerequisite: " + item.Name);
                 if (!await ExactAsync(temp, item.Bytes, item.Sha256, token))
-                    throw new InvalidDataException("M195_PINNED_TOOL_HASH_FAILED_" + item.Name);
+                    throw new InvalidDataException("FINESSE_PINNED_TOOL_HASH_FAILED_" + item.Name);
                 File.Move(temp, file, overwrite: false);
             }
             finally { if (File.Exists(temp)) File.Delete(temp); }
@@ -146,14 +146,14 @@ internal static class PinnedToolBootstrap
                     member.ExactSha256, token))
                 continue;
             if (File.Exists(dest))
-                throw new InvalidDataException("M195_PINNED_EXTRACTED_TOOL_CHANGED_" + dest);
+                throw new InvalidDataException("FINESSE_PINNED_EXTRACTED_TOOL_CHANGED_" + dest);
             string package = Path.Combine(root, member.DownloadRelative.Replace('/',
                 Path.DirectorySeparatorChar));
             Pin contract = Downloads.Single(p =>
                 p.RelativePath.Equals(member.DownloadRelative, StringComparison.Ordinal));
             if (!await ExactAsync(package, contract.Bytes,
                     contract.Sha256, token))
-                throw new InvalidDataException("M195_PINNED_NUGET_ARCHIVE_INVALID");
+                throw new InvalidDataException("FINESSE_PINNED_NUGET_ARCHIVE_INVALID");
             Guard(package);
             Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
             using var zip = ZipFile.OpenRead(package);
@@ -161,7 +161,7 @@ internal static class PinnedToolBootstrap
                 string.Equals(e.FullName.Replace('\\', '/'), member.MemberName,
                     StringComparison.OrdinalIgnoreCase)).ToArray();
             if (matches.Length != 1 || matches[0].Length != member.ExactBytes)
-                throw new InvalidDataException("M195_PINNED_TOOL_MEMBER_MISSING_OR_AMBIGUOUS");
+                throw new InvalidDataException("FINESSE_PINNED_TOOL_MEMBER_MISSING_OR_AMBIGUOUS");
             string part = dest + ".partial-" + Guid.NewGuid().ToString("N");
             try
             {
@@ -171,7 +171,7 @@ internal static class PinnedToolBootstrap
                     await input.CopyToAsync(output, token);
                 if (!await ExactAsync(part, member.ExactBytes,
                         member.ExactSha256, token))
-                    throw new InvalidDataException("M195_PINNED_TOOL_MEMBER_SHA_FAILED");
+                    throw new InvalidDataException("FINESSE_PINNED_TOOL_MEMBER_SHA_FAILED");
                 File.Move(part, dest, overwrite: false);
             }
             finally { if (File.Exists(part)) File.Delete(part); }
@@ -188,7 +188,7 @@ internal static class PinnedToolBootstrap
         if (!await ExactAsync(SevenZr(), Downloads[0].Bytes, Downloads[0].Sha256, token) ||
             !await ExactAsync(Zip26(), Downloads[3].Bytes, Downloads[3].Sha256, token) ||
             !await ExactAsync(Sign(), Members[0].ExactBytes, Members[0].ExactSha256, token))
-            throw new InvalidDataException("M195_TOOLCHAIN_FINAL_VERIFICATION_FAILED");
+            throw new InvalidDataException("FINESSE_TOOLCHAIN_FINAL_VERIFICATION_FAILED");
         // M195 hardware-test regression: Inf2Cat.exe alone exits -1 with
         // missing SubmissionBuilder. With its four DLLs, /driver: still exits
         // -1 unless WindowsProtectedFiles.xml is adjacent. Pin all SIX
@@ -200,7 +200,7 @@ internal static class PinnedToolBootstrap
                 Path.DirectorySeparatorChar));
             if (!await ExactAsync(file, member.ExactBytes, member.ExactSha256, token))
                 throw new InvalidDataException(
-                    "M195_INF2CAT_DEPENDENCY_SHA_MISSING_OR_CHANGED_" +
+                    "FINESSE_INF2CAT_DEPENDENCY_SHA_MISSING_OR_CHANGED_" +
                     Path.GetFileName(file));
         }
         await ProbeInf2CatAsync(Inf(), token);
@@ -260,7 +260,7 @@ internal static class PinnedToolBootstrap
         };
         launch.ArgumentList.Add("/?");
         using var proc = Process.Start(launch) ??
-            throw new IOException("M195_INF2CAT_PORTABLE_PROBE_PROCESS_FAILED");
+            throw new IOException("FINESSE_INF2CAT_PORTABLE_PROBE_PROCESS_FAILED");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
         try
@@ -276,7 +276,7 @@ internal static class PinnedToolBootstrap
                     StringComparison.OrdinalIgnoreCase) ||
                 !message.Contains("Inf2Cat", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException(
-                    "M195_INF2CAT_PORTABLE_RUNTIME_PROBE_FAILED_EXIT_" + proc.ExitCode);
+                    "FINESSE_INF2CAT_PORTABLE_RUNTIME_PROBE_FAILED_EXIT_" + proc.ExitCode);
         }
         catch
         {
@@ -300,7 +300,7 @@ internal static class PinnedToolBootstrap
             if (current.Scheme != Uri.UriSchemeHttps || current.Port != 443 ||
                 !Hosts.Contains(current.DnsSafeHost) ||
                 !string.IsNullOrEmpty(current.UserInfo))
-                throw new InvalidDataException("M195_TOOL_DOWNLOAD_LEFT_PINNED_HTTPS_HOSTS");
+                throw new InvalidDataException("FINESSE_TOOL_DOWNLOAD_LEFT_PINNED_HTTPS_HOSTS");
             using var response = await http.GetAsync(
                 current, HttpCompletionOption.ResponseHeadersRead, token);
             if (response.StatusCode is HttpStatusCode.MovedPermanently or
@@ -308,7 +308,7 @@ internal static class PinnedToolBootstrap
                 HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect)
             {
                 current = new Uri(current, response.Headers.Location ??
-                    throw new InvalidDataException("M195_TOOL_REDIRECT_WITHOUT_LOCATION"));
+                    throw new InvalidDataException("FINESSE_TOOL_REDIRECT_WITHOUT_LOCATION"));
                 continue;
             }
             if (response.StatusCode != HttpStatusCode.OK)
@@ -317,7 +317,7 @@ internal static class PinnedToolBootstrap
             if (pin.Bytes is long exact &&
                 response.Content.Headers.ContentLength is long advertised &&
                 advertised != exact)
-                throw new InvalidDataException("M195_TOOL_CONTENT_LENGTH_CHANGED");
+                throw new InvalidDataException("FINESSE_TOOL_CONTENT_LENGTH_CHANGED");
             progress?.Report("Verifying prerequisite: " + pin.Name);
             await using var input = await response.Content.ReadAsStreamAsync(token);
             await using var output = new FileStream(temp, FileMode.CreateNew,
@@ -333,14 +333,14 @@ internal static class PinnedToolBootstrap
             {
                 count = checked(count + read);
                 if (count > limit)
-                    throw new InvalidDataException("M195_TOOL_OVERSIZE");
+                    throw new InvalidDataException("FINESSE_TOOL_OVERSIZE");
                 await output.WriteAsync(buf.AsMemory(0, read), token);
             }
             if (pin.Bytes is long expected && count != expected)
-                throw new InvalidDataException("M195_TOOL_INCOMPLETE_DOWNLOAD");
+                throw new InvalidDataException("FINESSE_TOOL_INCOMPLETE_DOWNLOAD");
             return;
         }
-        throw new InvalidDataException("M195_TOOL_TOO_MANY_REDIRECTS");
+        throw new InvalidDataException("FINESSE_TOOL_TOO_MANY_REDIRECTS");
     }
 
     private static async Task<bool> ExactAsync(
@@ -366,7 +366,7 @@ internal static class PinnedToolBootstrap
         {
             if ((Directory.Exists(here) || File.Exists(here)) &&
                 (File.GetAttributes(here) & FileAttributes.ReparsePoint) != 0)
-                throw new InvalidDataException("M195_TOOL_REPARSE_PATH_REFUSED");
+                throw new InvalidDataException("FINESSE_TOOL_REPARSE_PATH_REFUSED");
             string? parent = Path.GetDirectoryName(here);
             if (string.Equals(parent, here, StringComparison.OrdinalIgnoreCase))
                 break;

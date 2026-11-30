@@ -60,7 +60,7 @@ try
     Console.WriteLine("VerifiedOfficialAmdInstallerSHA256=" + outcome.Installer.Sha256);
     Console.WriteLine("VerifiedWindowsSigner=" + outcome.Installer.SignerSubject);
 
-    Console.WriteLine("M195_SOURCE_FIRST_UNSIGNED_STAGE_PASS");
+    Console.WriteLine("FINESSE_SOURCE_FIRST_UNSIGNED_STAGE_PASS");
     Console.WriteLine("Profile=" + candidate.Profile.Id);
     Console.WriteLine("SourceInventorySHA256=" + staged.OriginalInventorySha256);
     Console.WriteLine("CandidateInventorySHA256=" + staged.CandidateInventorySha256);
@@ -74,7 +74,7 @@ try
 }
 catch (Exception error)
 {
-    Console.Error.WriteLine("M195_SOURCE_FIRST_STAGE_FAILED: " +
+    Console.Error.WriteLine("FINESSE_SOURCE_FIRST_STAGE_FAILED: " +
         error.GetType().Name + ": " + error.Message);
     return 1;
 }

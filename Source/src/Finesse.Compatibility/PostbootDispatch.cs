@@ -27,7 +27,7 @@ internal static class PostbootDispatch
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("Postboot resume requires Windows.");
         string host = Environment.ProcessPath ??
-            throw new InvalidDataException("M195_POSTBOOT_RUNNING_EXE_UNAVAILABLE");
+            throw new InvalidDataException("FINESSE_POSTBOOT_RUNNING_EXE_UNAVAILABLE");
         PostbootTicketContract.RequireFinesseHostPath(host);
 
         var outcome = await WindowsPostbootActions.ResumeAsync(host, token);
@@ -38,7 +38,7 @@ internal static class PostbootDispatch
             LifecycleSequence.PostbootState.TargetConfirmedCode0 => 0,
             LifecycleSequence.PostbootState.TargetFailedRecovered => 20,
             LifecycleSequence.PostbootState.TargetFailedRecoveryUnverified => 21,
-            _ => throw new InvalidDataException("M195_POSTBOOT_UNKNOWN_FINAL_OUTCOME")
+            _ => throw new InvalidDataException("FINESSE_POSTBOOT_UNKNOWN_FINAL_OUTCOME")
         };
     }
 }

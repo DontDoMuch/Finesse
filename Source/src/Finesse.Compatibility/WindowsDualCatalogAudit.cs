@@ -44,17 +44,17 @@ public static class WindowsDualCatalogAudit
         string originalSha = LiveSigningPreflight.PinnedOriginalAmdMainCatalogSha256;
         string localSha = RequireSha(expectedLocalCatalogSha256);
         if (originalSha == localSha)
-            throw new InvalidDataException("M195_AUDIT_CATALOG_IDENTITIES_COLLIDE");
+            throw new InvalidDataException("FINESSE_AUDIT_CATALOG_IDENTITIES_COLLIDE");
         foreach (string path in new[] { root, originalCat, localCat, signTool,
                 Path.GetDirectoryName(evidence)! })
             RejectReparseAncestors(path);
         if (File.Exists(evidence))
-            throw new IOException("M195_AUDIT_EXISTING_EVIDENCE_REFUSED");
+            throw new IOException("FINESSE_AUDIT_EXISTING_EVIDENCE_REFUSED");
         if (!Directory.Exists(root) || !File.Exists(originalCat) ||
             !File.Exists(localCat) || !File.Exists(signTool) ||
             Sha(originalCat) != originalSha || Sha(localCat) != localSha ||
             Sha(signTool) != LiveSigningPreflight.PinnedMicrosoftSignToolSha256)
-            throw new InvalidDataException("M195_AUDIT_CATALOG_OR_SIGNTOOL_SHA_FAILED");
+            throw new InvalidDataException("FINESSE_AUDIT_CATALOG_OR_SIGNTOOL_SHA_FAILED");
 
         var located = WindowsDriverStoreLocator.RequireFinesse26111Package(
             publishedInf, Path.Combine(root, "u0206030.inf"), localCat, localSha);
@@ -68,7 +68,7 @@ public static class WindowsDualCatalogAudit
         var members = new List<DualCatalogCoverage.FileEvidence>(14);
         var expectedTargets = AmdDualTrustTargets.For26111;
         if (expectedTargets.Count != 14)
-            throw new InvalidDataException("M195_AUDIT_TARGET_COUNT_NOT_14");
+            throw new InvalidDataException("FINESSE_AUDIT_TARGET_COUNT_NOT_14");
         foreach (var (target, index) in expectedTargets.Select((t, i) => (t, i)))
         {
             token.ThrowIfCancellationRequested();
@@ -77,13 +77,13 @@ public static class WindowsDualCatalogAudit
             string prefix = located.DriverStoreRoot.TrimEnd(Path.DirectorySeparatorChar) +
                 Path.DirectorySeparatorChar;
             if (!member.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("M195_AUDIT_MEMBER_ESCAPED_DRIVERSTORE");
+                throw new InvalidDataException("FINESSE_AUDIT_MEMBER_ESCAPED_DRIVERSTORE");
             RejectReparseAncestors(member);
             if (!File.Exists(member) ||
                 !string.Equals(Sha(member), target.OriginalSha256,
                     StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException(
-                    "M195_AUDIT_GRAPHICS_HASH_MISMATCH:" + target.Relative);
+                    "FINESSE_AUDIT_GRAPHICS_HASH_MISMATCH:" + target.Relative);
 
             bool localMember = await SignToolAsync(signTool,
                 ["verify", "/pa", "/v", "/c", localCat, member],
@@ -149,7 +149,7 @@ public static class WindowsDualCatalogAudit
             !string.Equals(observed.Display.Version,
                 OfficialAmd26111SourceContract.VerifiedFrozenM194.DriverVersion,
                 StringComparison.Ordinal))
-            throw new InvalidDataException("M195_AUDIT_PUBLISHED_INF_NOT_ASSIGNED_TO_TARGET_GPU");
+            throw new InvalidDataException("FINESSE_AUDIT_PUBLISHED_INF_NOT_ASSIGNED_TO_TARGET_GPU");
     }
 
     private static Task<bool> VerifyWhcpIdentityAsync(
@@ -192,7 +192,7 @@ public static class WindowsDualCatalogAudit
         List<object> receipts, CancellationToken token)
     {
         using Process child = Process.Start(start) ??
-            throw new IOException("M195_AUDIT_PROCESS_FAILED:" + tag);
+            throw new IOException("FINESSE_AUDIT_PROCESS_FAILED:" + tag);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(token);
         linked.CancelAfter(TimeSpan.FromMinutes(2));
         string stdout, stderr;
@@ -232,7 +232,7 @@ public static class WindowsDualCatalogAudit
     private static string RequireSha(string sha)
     {
         if (sha.Length != 64 || sha.Any(c => !Uri.IsHexDigit(c)))
-            throw new InvalidDataException("M195_AUDIT_SHA256_FORMAT_INVALID");
+            throw new InvalidDataException("FINESSE_AUDIT_SHA256_FORMAT_INVALID");
         return sha.ToUpperInvariant();
     }
 
@@ -243,7 +243,7 @@ public static class WindowsDualCatalogAudit
         {
             if ((File.Exists(cursor) || Directory.Exists(cursor)) &&
                 (File.GetAttributes(cursor) & FileAttributes.ReparsePoint) != 0)
-                throw new InvalidDataException("M195_AUDIT_REPARSE_PATH");
+                throw new InvalidDataException("FINESSE_AUDIT_REPARSE_PATH");
             string? parent = Path.GetDirectoryName(cursor);
             if (parent == cursor) break;
             cursor = parent;

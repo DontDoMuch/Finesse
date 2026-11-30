@@ -47,17 +47,17 @@ internal static class WindowsAmdSettingsInstall
             new FileInfo(msi).Length != AmdSettings26111.MsiBytes ||
             Hash(msi) != AmdSettings26111.MsiSha256 ||
             prepared.MsiSha256 != AmdSettings26111.MsiSha256)
-            throw new InvalidDataException("M195_M140_MSI_CHANGED_AFTER_EXTRACTION");
+            throw new InvalidDataException("FINESSE_MSI_CHANGED_AFTER_EXTRACTION");
         var installedIdentity = WindowsAmdSettingsMsiIdentity.ReadExactMsiProperties(msi);
         WindowsAmdSettingsMsiIdentity.RequirePinned26111(installedIdentity);
         if (installedIdentity != prepared.Identity)
-            throw new InvalidDataException("M195_M140_MSI_IDENTITY_CHANGED");
+            throw new InvalidDataException("FINESSE_MSI_IDENTITY_CHANGED");
 
         string root = Path.GetFullPath(freshEvidenceRoot);
         if (Directory.Exists(root) || File.Exists(root))
-            throw new IOException("M195_M140_FRESH_MSI_TRANSACTION_REQUIRED");
+            throw new IOException("FINESSE_FRESH_MSI_TRANSACTION_REQUIRED");
         string parent = Path.GetDirectoryName(root) ??
-            throw new InvalidDataException("M195_M140_MSI_EVIDENCE_PARENT_MISSING");
+            throw new InvalidDataException("FINESSE_MSI_EVIDENCE_PARENT_MISSING");
         if (!Directory.Exists(parent))
             throw new DirectoryNotFoundException(parent);
         Directory.CreateDirectory(root);
@@ -101,7 +101,7 @@ internal static class WindowsAmdSettingsInstall
             var observation = await WindowsPrebootObservation.ObserveAsync(
                 device, assigned, CancellationToken.None);
             if (observation.Classification == LifecycleSequence.PrebootState.Reject)
-                throw new InvalidDataException("M195_M140_GPU_ASSIGNMENT_CHANGED_DURING_SOFTWARE");
+                throw new InvalidDataException("FINESSE_GPU_ASSIGNMENT_CHANGED_DURING_SOFTWARE");
             return observation;
         }
 
@@ -143,7 +143,7 @@ internal static class WindowsAmdSettingsInstall
                     "M195-MSI-" + ordinal.ToString("D2") + "-" +
                     Guid.NewGuid().ToString("N") + ".log");
                 if (File.Exists(log))
-                    throw new IOException("M195_MSI_LOG_ALREADY_PRESENT");
+                    throw new IOException("FINESSE_MSI_LOG_ALREADY_PRESENT");
                 var start = new ProcessStartInfo(msiexec) {
                     UseShellExecute = false, CreateNoWindow = true
                 };
@@ -154,7 +154,7 @@ internal static class WindowsAmdSettingsInstall
                 state = operation + "_STARTED";
                 await PersistAsync(state);
                 using Process process = Process.Start(start) ??
-                    throw new IOException("M195_WINDOWS_INSTALLER_DID_NOT_START");
+                    throw new IOException("FINESSE_WINDOWS_INSTALLER_DID_NOT_START");
                 using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
                 limit.CancelAfter(maximum);
                 try
@@ -213,14 +213,14 @@ internal static class WindowsAmdSettingsInstall
                                     item.Code.Equals(product.Code,
                                         StringComparison.OrdinalIgnoreCase)))
                             throw new InvalidDataException(
-                                "M195_M184_VERIFIED_BLOCKER_UNINSTALL_NOT_CONFIRMED");
+                                "FINESSE_VERIFIED_BLOCKER_UNINSTALL_NOT_CONFIRMED");
                         _ = await RequireGpuAsync();
                     }
                     // Re-check exact MSI package bytes and target GPU identity
                     // before the single permitted retry, not before every
                     // arbitrarily high version-number comparison.
                     if (Hash(msi) != AmdSettings26111.MsiSha256)
-                        throw new InvalidDataException("M195_M184_MSI_CHANGED_BEFORE_RETRY");
+                        throw new InvalidDataException("FINESSE_MSI_CHANGED_BEFORE_RETRY");
                     _ = await RequireGpuAsync();
                     latest = await RunOnceAsync("INSTALL_RETRY_ONCE",
                         msi, index, true, TimeSpan.FromMinutes(30));

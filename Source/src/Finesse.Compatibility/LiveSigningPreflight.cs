@@ -47,7 +47,7 @@ public static class LiveSigningPreflight
             staged.CandidateInventorySha256 != candidateManifest ||
             Amd26111SourceInventory.CandidateManifestSha256(
                 originals, candidate) != candidateManifest)
-            throw new InvalidDataException("M195_LIVE_SIGN_INVALID_SOURCE_OR_CANDIDATE_RECEIPT");
+            throw new InvalidDataException("FINESSE_LIVE_SIGN_INVALID_SOURCE_OR_CANDIDATE_RECEIPT");
 
         string root = Path.GetFullPath(staged.PackageRoot);
         string inf = Path.Combine(root, "u0206030.inf");
@@ -56,7 +56,7 @@ public static class LiveSigningPreflight
         string originalCatalog = Path.GetFullPath(staged.PreservedOriginalCatalog);
         string signTool = Path.GetFullPath(signToolExe);
         string evidence = Path.GetDirectoryName(Path.GetFullPath(staged.EvidencePath)) ??
-            throw new InvalidDataException("M195_LIVE_SIGN_NO_EVIDENCE_DIRECTORY");
+            throw new InvalidDataException("FINESSE_LIVE_SIGN_NO_EVIDENCE_DIRECTORY");
 
         foreach (string path in new[] {
             root, inf, dat, catalog, originalCatalog, signTool, evidence })
@@ -67,18 +67,18 @@ public static class LiveSigningPreflight
             !File.Exists(signTool) ||
             !string.Equals(catalog, Path.GetFullPath(unsigned.UnsignedCatalogPath),
                 StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("M195_LIVE_SIGN_FILE_IDENTITY_MISMATCH");
+            throw new InvalidDataException("FINESSE_LIVE_SIGN_FILE_IDENTITY_MISMATCH");
         if (HashFile(signTool) != PinnedMicrosoftSignToolSha256)
-            throw new InvalidDataException("M195_LIVE_SIGN_MICROSOFT_TOOL_SHA_MISMATCH");
+            throw new InvalidDataException("FINESSE_LIVE_SIGN_MICROSOFT_TOOL_SHA_MISMATCH");
         if (HashFile(originalCatalog) != PinnedOriginalAmdMainCatalogSha256 ||
             HashFile(originalCatalog) != staged.OriginalCatalogSha256)
-            throw new InvalidDataException("M195_LIVE_SIGN_ORIGINAL_AMD_CATALOG_CHANGED");
+            throw new InvalidDataException("FINESSE_LIVE_SIGN_ORIGINAL_AMD_CATALOG_CHANGED");
         if (HashFile(catalog) != unsigned.Sha256 ||
             HashFile(inf) != candidate.InfSha256 ||
             HashFile(dat) != candidate.DatSha256 ||
             Convert.ToHexString(SHA256.HashData(candidate.InfBytes)) != candidate.InfSha256 ||
             Convert.ToHexString(SHA256.HashData(candidate.DatBytes)) != candidate.DatSha256)
-            throw new InvalidDataException("M195_LIVE_SIGN_INF_DAT_OR_CAT_SHA_MISMATCH");
+            throw new InvalidDataException("FINESSE_LIVE_SIGN_INF_DAT_OR_CAT_SHA_MISMATCH");
 
         // Full source-driven package proof, not just INF, DAT, and CAT.
         var expected = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -89,14 +89,14 @@ public static class LiveSigningPreflight
                 proof.Relative.Equals("B026778/amdgcf.dat",
                 StringComparison.OrdinalIgnoreCase) ? candidate.DatSha256 : proof.Sha256;
             if (!expected.TryAdd(proof.Relative, sha))
-                throw new InvalidDataException("M195_LIVE_SIGN_DUPLICATE_FILE_CONTRACT");
+                throw new InvalidDataException("FINESSE_LIVE_SIGN_DUPLICATE_FILE_CONTRACT");
         }
         IReadOnlyDictionary<string, string> fullExpected =
             new System.Collections.ObjectModel.ReadOnlyDictionary<string, string>(
                 new Dictionary<string, string>(expected, StringComparer.OrdinalIgnoreCase));
         string[] sourceFiles = Directory.GetFiles(root, "*", SearchOption.AllDirectories);
         if (sourceFiles.Length != 195)
-            throw new InvalidDataException("M195_LIVE_SIGN_EXPECTED_194_PLUS_UNSIGNED_CAT");
+            throw new InvalidDataException("FINESSE_LIVE_SIGN_EXPECTED_194_PLUS_UNSIGNED_CAT");
         foreach (string file in sourceFiles)
         {
             RejectReparseAncestor(file);
@@ -105,10 +105,10 @@ public static class LiveSigningPreflight
             if (relative.Equals("u0206030.cat", StringComparison.OrdinalIgnoreCase))
                 continue;
             if (!expected.Remove(relative, out string? hash) || HashFile(file) != hash)
-                throw new InvalidDataException("M195_LIVE_SIGN_SOURCE_FILE_CHANGED: " + relative);
+                throw new InvalidDataException("FINESSE_LIVE_SIGN_SOURCE_FILE_CHANGED: " + relative);
         }
         if (expected.Count != 0)
-            throw new InvalidDataException("M195_LIVE_SIGN_EXPECTED_FILES_MISSING");
+            throw new InvalidDataException("FINESSE_LIVE_SIGN_EXPECTED_FILES_MISSING");
 
         string[] ownedProofs = [
             "M195-Live-Signer-Proof.json",
@@ -116,7 +116,7 @@ public static class LiveSigningPreflight
             "M195-Live-Signer-Script.ps1"
         ];
         if (ownedProofs.Any(name => File.Exists(Path.Combine(evidence, name))))
-            throw new InvalidDataException("M195_LIVE_SIGN_TRANSACTION_ALREADY_USED");
+            throw new InvalidDataException("FINESSE_LIVE_SIGN_TRANSACTION_ALREADY_USED");
 
         return new Verified(inf, dat, catalog, originalCatalog, signTool,
             root, evidence, unsigned.Sha256, candidateManifest, fullExpected);
@@ -144,7 +144,7 @@ public static class LiveSigningPreflight
         {
             if ((File.Exists(cursor) || Directory.Exists(cursor)) &&
                 (File.GetAttributes(cursor) & FileAttributes.ReparsePoint) != 0)
-                throw new InvalidDataException("M195_LIVE_SIGN_REPARSE_POINT");
+                throw new InvalidDataException("FINESSE_LIVE_SIGN_REPARSE_POINT");
             string? parent = Path.GetDirectoryName(cursor);
             if (string.Equals(cursor, parent, StringComparison.OrdinalIgnoreCase))
                 break;

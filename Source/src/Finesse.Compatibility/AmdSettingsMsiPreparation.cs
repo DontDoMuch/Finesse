@@ -37,11 +37,11 @@ internal static class AmdSettingsMsiPreparation
             extracted.SourceManifestSha256 !=
                 Amd26111SourceInventory.PinnedOriginalManifestSha256 ||
             extracted.OriginalFilesVerified != 194)
-            throw new InvalidDataException("M195_M140_ORIGINAL_AMD_SOURCE_NOT_VERIFIED");
+            throw new InvalidDataException("FINESSE_ORIGINAL_AMD_SOURCE_NOT_VERIFIED");
         var actualAmd = await OfficialAmdInstallerVerifier.Verify26111Async(
             originalAmd.FullPath, token);
         if (actualAmd.Sha256 != originalAmd.Sha256)
-            throw new InvalidDataException("M195_M140_ORIGINAL_AMD_CHANGED");
+            throw new InvalidDataException("FINESSE_ORIGINAL_AMD_CHANGED");
 
         string ccc = Path.Combine(extracted.DisplayRoot,
             AmdSettings26111.SourceCccRelative.Replace('/',
@@ -52,12 +52,12 @@ internal static class AmdSettingsMsiPreparation
         if (!cccSignature.Trusted ||
             !cccSignature.Subject.Contains("Advanced Micro Devices",
                 StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("M195_M140_CCC2_AMD_SIGNATURE_INVALID");
+            throw new InvalidDataException("FINESSE_CCC2_AMD_SIGNATURE_INVALID");
 
         string reduced = Path.GetFullPath(pinned7zr);
         if (!string.Equals(Path.GetFileName(reduced), "7zr.exe",
                 StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("M195_M140_UNEXPECTED_7ZR_NAME");
+            throw new InvalidDataException("FINESSE_UNEXPECTED_7ZR_NAME");
         RequireFile(reduced, Amd26111ArchiveExtraction.Pinned7zrBytes,
             Amd26111ArchiveExtraction.Pinned7zrSha256, "7ZR");
 
@@ -65,15 +65,15 @@ internal static class AmdSettingsMsiPreparation
         if (!string.Equals(Path.GetFileName(sfx),
                 AmdSettings26111.Portable7zipReleaseFileName,
                 StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("M195_M140_UNEXPECTED_7ZIP_RELEASE");
+            throw new InvalidDataException("FINESSE_UNEXPECTED_7ZIP_RELEASE");
         RequireFile(sfx, null,
             AmdSettings26111.Portable7zipReleaseSha256, "7ZIP_SFX");
 
         string workspace = Path.GetFullPath(newWorkspace);
         if (Directory.Exists(workspace) || File.Exists(workspace))
-            throw new IOException("M195_M140_NEW_SOFTWARE_WORKSPACE_REQUIRED");
+            throw new IOException("FINESSE_NEW_SOFTWARE_WORKSPACE_REQUIRED");
         string parent = Path.GetDirectoryName(workspace) ??
-            throw new InvalidDataException("M195_M140_WORKSPACE_PARENT_MISSING");
+            throw new InvalidDataException("FINESSE_WORKSPACE_PARENT_MISSING");
         RejectReparseAncestors(parent);
         Directory.CreateDirectory(workspace);
         string sevenDir = Path.Combine(workspace, "Portable7zip");
@@ -86,7 +86,7 @@ internal static class AmdSettingsMsiPreparation
                 ["x", "-y", "-t7z", "-o" + sevenDir, sfx, "7z.exe", "7z.dll"],
                 TimeSpan.FromMinutes(4), token);
             if (portableExit is not (0 or 1))
-                throw new InvalidDataException("M195_M140_PORTABLE_7ZIP_EXTRACTION_EXIT_" + portableExit);
+                throw new InvalidDataException("FINESSE_PORTABLE_7ZIP_EXTRACTION_EXIT_" + portableExit);
             string seven = Path.Combine(sevenDir, "7z.exe");
             string sevenDll = Path.Combine(sevenDir, "7z.dll");
             RejectReparseAncestors(seven);
@@ -94,7 +94,7 @@ internal static class AmdSettingsMsiPreparation
             if (!File.Exists(seven) || !File.Exists(sevenDll) ||
                 new FileInfo(seven).Length < 50_000 ||
                 new FileInfo(sevenDll).Length < 100_000)
-                throw new InvalidDataException("M195_M140_PORTABLE_7ZIP_FILES_INCOMPLETE");
+                throw new InvalidDataException("FINESSE_PORTABLE_7ZIP_FILES_INCOMPLETE");
             int msiExit = await RunExtractorAsync(seven,
                 ["x", "-tnsis", "-y", "-o" + output, ccc,
                     @"CN\cnext\cnext64\ccc-next64.msi",
@@ -103,7 +103,7 @@ internal static class AmdSettingsMsiPreparation
                     "cccmanifest_64.json"],
                 TimeSpan.FromMinutes(8), token);
             if (msiExit is not (0 or 1))
-                throw new InvalidDataException("M195_M140_NSIS_EXTRACT_EXIT_" + msiExit);
+                throw new InvalidDataException("FINESSE_NSIS_EXTRACT_EXIT_" + msiExit);
 
             string msi = Path.Combine(output,
                 AmdSettings26111.MsiRelative.Replace('/',
@@ -115,7 +115,7 @@ internal static class AmdSettingsMsiPreparation
                 (!string.IsNullOrWhiteSpace(signature.Subject) &&
                  !signature.Subject.Contains("Advanced Micro Devices",
                     StringComparison.OrdinalIgnoreCase)))
-                throw new InvalidDataException("M195_M140_MSI_WINVERIFYTRUST_FAILED");
+                throw new InvalidDataException("FINESSE_MSI_WINVERIFYTRUST_FAILED");
 
             string component = Path.Combine(output,
                 "CN", "cnext", "cnext64", "ccc-next64.json");
@@ -127,7 +127,7 @@ internal static class AmdSettingsMsiPreparation
                     AmdSettings26111.TargetDriverVersion, StringComparison.Ordinal) ||
                 !File.ReadAllText(component).Contains(
                     "ccc-next64.msi", StringComparison.Ordinal))
-                throw new InvalidDataException("M195_M140_CCC_MANIFEST_DRIVER_VERSION_MISMATCH");
+                throw new InvalidDataException("FINESSE_CCC_MANIFEST_DRIVER_VERSION_MISMATCH");
 
             var identity = WindowsAmdSettingsMsiIdentity.ReadExactMsiProperties(msi);
             WindowsAmdSettingsMsiIdentity.RequirePinned26111(identity);
@@ -173,7 +173,7 @@ internal static class AmdSettingsMsiPreparation
         };
         foreach (string a in args) start.ArgumentList.Add(a);
         using var process = Process.Start(start) ??
-            throw new IOException("M195_M140_EXTRACTOR_DID_NOT_START");
+            throw new IOException("FINESSE_EXTRACTOR_DID_NOT_START");
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
         limit.CancelAfter(timeout);
         try
@@ -182,7 +182,7 @@ internal static class AmdSettingsMsiPreparation
             Task<string> stderr = process.StandardError.ReadToEndAsync(limit.Token);
             await Task.WhenAll(stdout, stderr, process.WaitForExitAsync(limit.Token));
             if (stdout.Result.Length > 2_000_000 || stderr.Result.Length > 2_000_000)
-                throw new InvalidDataException("M195_M140_EXTRACTOR_OUTPUT_TOO_LARGE");
+                throw new InvalidDataException("FINESSE_EXTRACTOR_OUTPUT_TOO_LARGE");
             return process.ExitCode;
         }
         catch
@@ -204,7 +204,7 @@ internal static class AmdSettingsMsiPreparation
         if (!File.Exists(path) ||
             (bytes is not null && new FileInfo(path).Length != bytes.Value) ||
             !Hash(path).Equals(expected, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("M195_M140_AUTHENTICATED_FILE_FAILED_" + label);
+            throw new InvalidDataException("FINESSE_AUTHENTICATED_FILE_FAILED_" + label);
     }
 
     private static string Hash(string path)
@@ -221,7 +221,7 @@ internal static class AmdSettingsMsiPreparation
         {
             if ((File.Exists(cursor) || Directory.Exists(cursor)) &&
                 (File.GetAttributes(cursor) & FileAttributes.ReparsePoint) != 0)
-                throw new InvalidDataException("M195_M140_REPARSE_PATH_FORBIDDEN");
+                throw new InvalidDataException("FINESSE_REPARSE_PATH_FORBIDDEN");
             string? parent = Path.GetDirectoryName(cursor);
             if (parent == cursor) break;
             cursor = parent;

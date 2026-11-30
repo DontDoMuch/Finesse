@@ -18,8 +18,8 @@ if (args.Length == 1 && args[0] == "--pinned-tool-runtime-probe")
         !File.Exists(Path.Combine(Path.GetDirectoryName(tools.Inf2CatExe)!,
             "WindowsProtectedFiles.xml")))
         throw new InvalidDataException(
-            "M195_RUNTIME_PROBE_MISSING_PINNED_INF2CAT_DEPENDENCIES");
-    Console.WriteLine("M195_RUNTIME_PINNED_INF2CAT_PASS");
+            "FINESSE_RUNTIME_PROBE_MISSING_PINNED_INF2CAT_DEPENDENCIES");
+    Console.WriteLine("FINESSE_RUNTIME_PINNED_INF2CAT_PASS");
     return;
 }
 
@@ -410,7 +410,7 @@ if (!File.Exists(publicManifest))
     publicManifest = Path.Combine(Directory.GetCurrentDirectory(),
         "contracts", "releases", "amd-26.11.1-original-194.sha256");
 if (!File.Exists(publicManifest))
-    throw new InvalidOperationException("M195_REQUIRED_PUBLIC_194_FILE_MANIFEST_MISSING");
+    throw new InvalidOperationException("FINESSE_REQUIRED_PUBLIC_194_FILE_MANIFEST_MISSING");
 string publishedInventoryText = File.ReadAllText(publicManifest);
 AmdVerifiedSourceInventory frozenOriginal =
     Amd26111SourceInventory.ParsePinned26111(publishedInventoryText);
@@ -656,7 +656,7 @@ if (OperatingSystem.IsWindows())
     foreach (string pe in candidates)
     {
         var signature = OfficialAmdInstallerVerifier.InspectWindowsSignature(pe);
-        Console.WriteLine("M195_NATIVE_WINTRUST_DIAGNOSTIC File=" + pe +
+        Console.WriteLine("FINESSE_NATIVE_WINTRUST_DIAGNOSTIC File=" + pe +
             " Status=0x" + unchecked((uint)signature.WindowsStatus).ToString("X8") +
             " Trusted=" + signature.Trusted +
             " Subject=" + signature.Subject +
@@ -772,7 +772,7 @@ if (OperatingSystem.IsWindows())
     Check(actualDisplays.All(d => d.ClassGuid == WindowsGpuInventory.DisplayClass) &&
           actualDisplays.All(d => !string.IsNullOrWhiteSpace(d.InstanceId)),
           "native SetupAPI enumerates present Display class devices without mutation");
-    Console.WriteLine("M195_NATIVE_DISPLAY_COUNT=" + actualDisplays.Count);
+    Console.WriteLine("FINESSE_NATIVE_DISPLAY_COUNT=" + actualDisplays.Count);
 }
 
 
@@ -811,7 +811,7 @@ try
 }
 catch (InvalidDataException ex)
 {
-    rebootBlocked = ex.Message.Contains("M195_STEP11_RESTART_WITHOUT_VERIFIED_REGISTRATION",
+    rebootBlocked = ex.Message.Contains("FINESSE_STEP11_RESTART_WITHOUT_VERIFIED_REGISTRATION",
         StringComparison.Ordinal);
 }
 Check(signBlocked && softwareBlocked && rebootBlocked,
@@ -989,7 +989,7 @@ if (OperatingSystem.IsWindows())
             "$env:FINESSE_M195_SCRIPT_PARSE_TARGET,[ref]$tokens,[ref]$parseErrors)\r\n" +
             "if(@($parseErrors).Count -ne 0){" +
             "foreach($entry in @($parseErrors)){Write-Output $entry.ToString()}; exit 1}\r\n" +
-            "Write-Output 'M195_PS51_SCRIPT_PARSE_PASS'\r\n");
+            "Write-Output 'FINESSE_PS51_SCRIPT_PARSE_PASS'\r\n");
         var psi = new System.Diagnostics.ProcessStartInfo(Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.System),
             "WindowsPowerShell", "v1.0", "powershell.exe"))
@@ -1014,7 +1014,7 @@ if (OperatingSystem.IsWindows())
             throw new InvalidOperationException("PowerShell parser timed out.");
         }
         Check(parseProcess.ExitCode == 0 &&
-              parseStdout.Contains("M195_PS51_SCRIPT_PARSE_PASS", StringComparison.Ordinal),
+              parseStdout.Contains("FINESSE_PS51_SCRIPT_PARSE_PASS", StringComparison.Ordinal),
               "M179-derived retained installation signer parses in real Windows PowerShell 5.1");
         Check(embeddedScript.Contains("LocalMachine", StringComparison.Ordinal) &&
               embeddedScript.Contains("New-SelfSignedCertificate", StringComparison.Ordinal) &&
@@ -1060,7 +1060,7 @@ if (OperatingSystem.IsWindows())
         WindowsCatalogRegistry.EnumerateForFile(signedCandidate);
     Check(registered.All(File.Exists),
         "native CryptCATAdmin successfully enumerates readable catalog paths without mutation");
-    Console.WriteLine("M195_NATIVE_CATALOG_REGISTRATIONS=" + registered.Count);
+    Console.WriteLine("FINESSE_NATIVE_CATALOG_REGISTRATIONS=" + registered.Count);
     Reject(() => WindowsCatalogRegistry.ObserveDualMembership(
         signedCandidate, new string('0', 64),
         LiveSigningPreflight.PinnedOriginalAmdMainCatalogSha256,
@@ -1152,10 +1152,10 @@ if (OperatingSystem.IsWindows())
                   "FileRepository", StringComparison.OrdinalIgnoreCase) &&
               locatedDriver.InfSha256.Length == 64,
               "native SetupGetInfDriverStoreLocation resolves an actually published OEM INF");
-        Console.WriteLine("M195_DRIVERSTORE_MAPPED_OEM=" + locatedDriver.PublishedInf);
+        Console.WriteLine("FINESSE_DRIVERSTORE_MAPPED_OEM=" + locatedDriver.PublishedInf);
     }
     else
-        Console.WriteLine("M195_DRIVERSTORE_POSITIVE_MAPPING_SKIPPED_NO_OEM_INF_ON_RUNNER");
+        Console.WriteLine("FINESSE_DRIVERSTORE_POSITIVE_MAPPING_SKIPPED_NO_OEM_INF_ON_RUNNER");
     Reject(() => WindowsDriverStoreLocator.Locate("not-an-oem.inf"),
         "driverstore locator refuses invalid published INF before invoking native SetupAPI");
 }
@@ -1169,7 +1169,7 @@ foreach (HandheldProfile testProfile in new[] {
 })
 {
     string version = OfficialAmd26111SourceContract.VerifiedFrozenM194.DriverVersion;
-    var observed = DisplayFor(testProfile, instance: "PCI\\M195_TEST_GPU",
+    var observed = DisplayFor(testProfile, instance: "PCI\\FINESSE_TEST_GPU",
         inf: "oem88.inf", problem: 43) with { Version = version };
     var gpu = new WindowsGpuInventory.ExactGpu(observed, testProfile);
     var expectedDevice = new L.Device(observed.InstanceId, testProfile.HardwareId, testProfile);
@@ -1195,7 +1195,7 @@ foreach (HandheldProfile profile in new[] {
     HandheldProfiles.Go1, HandheldProfiles.GoS, HandheldProfiles.Go2
 })
 {
-    var display = DisplayFor(profile, instance: "PCI\\M195_BIND_GPU");
+    var display = DisplayFor(profile, instance: "PCI\\FINESSE_BIND_GPU");
     var gpu = new WindowsGpuInventory.ExactGpu(display, profile);
     var device = new L.Device(display.InstanceId, profile.HardwareId, profile);
     var baselineAssigned = new L.AssignedDriver(display.PublishedInf, display.Version,
@@ -1493,7 +1493,7 @@ if (OperatingSystem.IsWindows())
         "Windows msi.dll enumerates only native installed related MSI product identities");
     bool exactTargetPresent =
         WindowsAmdSettingsMsiIdentity.ExactTargetInstalled();
-    Console.WriteLine("M195_NATIVE_TARGET_AMD_SETTINGS_INSTALLED=" + exactTargetPresent);
+    Console.WriteLine("FINESSE_NATIVE_TARGET_AMD_SETTINGS_INSTALLED=" + exactTargetPresent);
     Check(true, "read-only native MsiQueryProductState called for exact 26.11.1 target");
 }
 
@@ -2072,7 +2072,7 @@ sealed class FakeStep8Phases : Step8Sequence.IActions
     {
         Calls.Add("Audit");
         if (AuditThrowsCritical)
-            throw new InvalidDataException("M195_AUDIT_GRAPHICS_HASH_MISMATCH");
+            throw new InvalidDataException("FINESSE_AUDIT_GRAPHICS_HASH_MISMATCH");
         return Task.FromResult(new Step8Sequence.TrustEvidence(
             14, 14, AuditIncomplete ? 13 : 14, 14,
             !AuditIncomplete, true, "FAKE_STEP8_AUDIT",

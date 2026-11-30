@@ -33,7 +33,7 @@ public static class Amd26111TwoPhasePreparation
         ArgumentNullException.ThrowIfNull(authorizedLenovoRegistryPolicy);
         ArgumentNullException.ThrowIfNull(exactProfile);
         if (HandheldProfiles.Resolve(exactProfile.HardwareId) != exactProfile)
-            throw new InvalidDataException("M195_EXACT_HARDWARE_PROFILE_REQUIRED");
+            throw new InvalidDataException("FINESSE_EXACT_HARDWARE_PROFILE_REQUIRED");
 
         // The existing public installer cannot proceed on unsigned or merely
         // name-matching AMD files. This is a REAL WinVerifyTrust check.
@@ -44,7 +44,7 @@ public static class Amd26111TwoPhasePreparation
         var contract = OfficialAmd26111SourceContract.VerifiedFrozenM194;
         string root = Path.GetFullPath(extractedDisplayRoot);
         if (!Directory.Exists(root))
-            throw new DirectoryNotFoundException("M195_OFFICIAL_DISPLAY_ROOT_NOT_EXTRACTED");
+            throw new DirectoryNotFoundException("FINESSE_OFFICIAL_DISPLAY_ROOT_NOT_EXTRACTED");
         string infPath = Path.Combine(root,
             contract.OriginalInfRelative.Replace('/', Path.DirectorySeparatorChar));
         string datPath = Path.Combine(root,
@@ -53,7 +53,7 @@ public static class Amd26111TwoPhasePreparation
         // the original original INF and DAT. Validate manifest identity first.
         _ = Amd26111SourceInventory.ParsePinned26111(original194Manifest);
         if (!File.Exists(infPath) || !File.Exists(datPath))
-            throw new FileNotFoundException("M195_ORIGINAL_AMD_INF_OR_DAT_MISSING");
+            throw new FileNotFoundException("FINESSE_ORIGINAL_AMD_INF_OR_DAT_MISSING");
 
         byte[] originalInf = await File.ReadAllBytesAsync(infPath, cancellationToken);
         byte[] originalDat = await File.ReadAllBytesAsync(datPath, cancellationToken);
@@ -65,7 +65,7 @@ public static class Amd26111TwoPhasePreparation
             await AmdSourceFirstStager.StagePinned26111Async(
                 root, freshOutputDirectory, original194Manifest, candidate, cancellationToken);
         if (staged.VerifiedFiles != contract.SelectedFileCount || staged.SignedOrInstallable)
-            throw new InvalidDataException("M195_UNEXPECTED_SIGNED_OR_INCOMPLETE_STAGE");
+            throw new InvalidDataException("FINESSE_UNEXPECTED_SIGNED_OR_INCOMPLETE_STAGE");
 
         return new PreparationReceipt(source, candidate, staged);
     }

@@ -13,7 +13,7 @@ Set-StrictMode -Version Latest
 $repository = $PSScriptRoot
 $source = Join-Path $repository 'Source'
 if (-not (Test-Path -LiteralPath $source -PathType Container)) {
-    throw 'M195_PUBLIC_SOURCE_DIRECTORY_MISSING'
+    throw 'FINESSE_PUBLIC_SOURCE_DIRECTORY_MISSING'
 }
 $forbiddenExtensions = @(
     '.inf', '.dat', '.cat', '.sys', '.dll', '.exe', '.msi', '.msix',
@@ -45,19 +45,19 @@ foreach ($file in $files) {
 }
 if ($errorsFound.Count -gt 0) {
     foreach ($problem in $errorsFound) { Write-Host $problem }
-    throw ("M195_PUBLIC_SOURCE_AUDIT_FAILED: {0} issues" -f $errorsFound.Count)
+    throw ("FINESSE_PUBLIC_SOURCE_AUDIT_FAILED: {0} issues" -f $errorsFound.Count)
 }
 $manifest = Join-Path $source 'contracts\releases\amd-26.11.1-original-194.sha256'
 if (-not (Test-Path -LiteralPath $manifest -PathType Leaf)) {
-    throw 'M195_194_LINE_MANIFEST_MISSING'
+    throw 'FINESSE_194_LINE_MANIFEST_MISSING'
 }
 $rows = @(Get-Content -LiteralPath $manifest)
 if ($rows.Count -ne 194) {
-    throw ("M195_SOURCE_METADATA_BAD_ROW_COUNT: {0}" -f $rows.Count)
+    throw ("FINESSE_SOURCE_METADATA_BAD_ROW_COUNT: {0}" -f $rows.Count)
 }
 foreach ($row in $rows) {
     if ($row -cnotmatch '^[0-9A-F]{64}  [A-Za-z0-9_./-]+$') {
-        throw 'M195_SOURCE_METADATA_INVALID_ROW_FORMAT'
+        throw 'FINESSE_SOURCE_METADATA_INVALID_ROW_FORMAT'
     }
 }
-Write-Host ("M195_PUBLIC_SOURCE_AUDIT_PASS files={0} originalHashes=194 privateVendorBinaries=0" -f $files.Count)
+Write-Host ("FINESSE_PUBLIC_SOURCE_AUDIT_PASS files={0} originalHashes=194 privateVendorBinaries=0" -f $files.Count)

@@ -116,17 +116,17 @@ internal static class FrozenProfileRegistryPolicies
             "LegionGo1" => (Go1Rows, Go1RowsSha256),
             "LegionGoS-Z1Extreme" => (GoSRows, GoSRowsSha256),
             "LegionGo2-Z2Extreme" => (Go2Rows, Go2RowsSha256),
-            _ => throw new InvalidDataException("M195_NO_AUTHORIZED_PROFILE_POLICY")
+            _ => throw new InvalidDataException("FINESSE_NO_AUTHORIZED_PROFILE_POLICY")
         };
         if (profile != HandheldProfiles.Resolve(profile.HardwareId) ||
             lines.Length != profile.ExpectedLenovoPolicyCount ||
             lines.Any(row => !row.StartsWith("HKR,", StringComparison.Ordinal)))
-            throw new InvalidDataException("M195_FROZEN_POLICY_PROFILE_COUNT_INVALID");
+            throw new InvalidDataException("FINESSE_FROZEN_POLICY_PROFILE_COUNT_INVALID");
         string policy = string.Join("\n", lines);
         string actual = Convert.ToHexString(SHA256.HashData(
             Encoding.Latin1.GetBytes(policy)));
         if (!string.Equals(actual, sha, StringComparison.Ordinal))
-            throw new InvalidDataException("M195_FROZEN_POLICY_SOURCE_SHA_MISMATCH");
+            throw new InvalidDataException("FINESSE_FROZEN_POLICY_SOURCE_SHA_MISMATCH");
         return policy;
     }
 }

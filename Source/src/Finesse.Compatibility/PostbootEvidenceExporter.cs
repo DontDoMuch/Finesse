@@ -26,7 +26,7 @@ internal static class PostbootEvidenceExporter
         if (!Guid.TryParseExact(transactionId, "N", out Guid guid) ||
             !string.Equals(guid.ToString("N"), transactionId,
                 StringComparison.Ordinal))
-            throw new InvalidDataException("M195_EXPORT_INVALID_TRANSACTION_ID");
+            throw new InvalidDataException("FINESSE_EXPORT_INVALID_TRANSACTION_ID");
         string source = Path.GetFullPath(sourceReportsDirectory);
         RejectReparseAncestors(source);
         if (!Directory.Exists(source))
@@ -50,7 +50,7 @@ internal static class PostbootEvidenceExporter
                 name.EndsWith(".json", StringComparison.OrdinalIgnoreCase);
         }
         if (!firstFound)
-            throw new InvalidDataException("M195_EXPORT_NO_IMMUTABLE_FIRST_SNAPSHOT");
+            throw new InvalidDataException("FINESSE_EXPORT_NO_IMMUTABLE_FIRST_SNAPSHOT");
 
         int prebootIncluded = 0;
         bool prebootAvailable = false;
@@ -69,7 +69,7 @@ internal static class PostbootEvidenceExporter
                     token.ThrowIfCancellationRequested();
                     string current = pending.Pop();
                     if (++scannedDirectories > 2000)
-                        throw new InvalidDataException("M195_EXPORT_TOO_MANY_SESSION_DIRECTORIES");
+                        throw new InvalidDataException("FINESSE_EXPORT_TOO_MANY_SESSION_DIRECTORIES");
                     foreach (string directory in Directory.EnumerateDirectories(current))
                     {
                         RejectReparseAncestors(directory);
@@ -86,7 +86,7 @@ internal static class PostbootEvidenceExporter
                             relative.StartsWith("/", StringComparison.Ordinal) ||
                             relative.Split('/').Any(segment =>
                                 segment is "." or ".." or ""))
-                            throw new InvalidDataException("M195_EXPORT_PREBOOT_PATH_ESCAPE");
+                            throw new InvalidDataException("FINESSE_EXPORT_PREBOOT_PATH_ESCAPE");
                         included.Add((file, "Preboot/" + relative));
                         prebootIncluded++;
                     }
@@ -96,7 +96,7 @@ internal static class PostbootEvidenceExporter
         if (included.Count < 1 || included.Count > 500 ||
             included.Select(x => x.Entry).Distinct(
                 StringComparer.OrdinalIgnoreCase).Count() != included.Count)
-            throw new InvalidDataException("M195_EXPORT_EVIDENCE_COUNT_OR_DUPLICATE");
+            throw new InvalidDataException("FINESSE_EXPORT_EVIDENCE_COUNT_OR_DUPLICATE");
         included.Sort((x, y) => StringComparer.OrdinalIgnoreCase.Compare(x.Entry, y.Entry));
         // Empty diagnostic streams are valid evidence (e.g. Inf2Cat stderr).
         // Preserve essential postboot receipts first, then bounded optional logs.
@@ -138,7 +138,7 @@ internal static class PostbootEvidenceExporter
         string temporary = Path.Combine(reports, "." + archiveBaseName +
             "-" + Guid.NewGuid().ToString("N") + ".tmp");
         if (File.Exists(finalZip) || File.Exists(shaFile))
-            throw new IOException("M195_EXPORT_TRANSACTION_ALREADY_PUBLISHED");
+            throw new IOException("FINESSE_EXPORT_TRANSACTION_ALREADY_PUBLISHED");
         try
         {
             var inventory = new List<object>();
@@ -164,7 +164,7 @@ internal static class PostbootEvidenceExporter
                         {
                             count = checked(count + read);
                             if (count > 30_000_000)
-                                throw new InvalidDataException("M195_EXPORT_FILE_CHANGED_OR_TOO_LARGE");
+                                throw new InvalidDataException("FINESSE_EXPORT_FILE_CHANGED_OR_TOO_LARGE");
                             hasher.AppendData(buffer, 0, read);
                             await output.WriteAsync(buffer.AsMemory(0, read), token);
                         }
@@ -228,7 +228,7 @@ internal static class PostbootEvidenceExporter
         {
             if ((Directory.Exists(cursor) || File.Exists(cursor)) &&
                 (File.GetAttributes(cursor) & FileAttributes.ReparsePoint) != 0)
-                throw new InvalidDataException("M195_EXPORT_REPARSE_FILE_OR_DIRECTORY");
+                throw new InvalidDataException("FINESSE_EXPORT_REPARSE_FILE_OR_DIRECTORY");
             string? parent = Path.GetDirectoryName(cursor);
             if (string.Equals(cursor, parent, StringComparison.OrdinalIgnoreCase))
                 break;

@@ -42,14 +42,14 @@ internal static class LiveCatalogSigner
         if (Hash(verified.UnsignedMainCatalog) != verified.UnsignedCatalogSha256 ||
             Hash(verified.PinnedSignTool) != LiveSigningPreflight.PinnedMicrosoftSignToolSha256 ||
             Hash(verified.OriginalAmdCatalog) != LiveSigningPreflight.PinnedOriginalAmdMainCatalogSha256)
-            throw new InvalidDataException("M195_SIGN_FILE_CHANGED_AFTER_PREFLIGHT");
+            throw new InvalidDataException("FINESSE_SIGN_FILE_CHANGED_AFTER_PREFLIGHT");
         VerifyAllMembers(verified);
         string dir = verified.EvidenceDirectory;
         string scriptPath = Path.Combine(dir, "M195-Live-Signer-Script.ps1");
         string proofPath = Path.Combine(dir, "M195-Live-Signer-Proof.json");
         string consolePath = Path.Combine(dir, "M195-Live-Signer-Console.txt");
         if (File.Exists(scriptPath) || File.Exists(proofPath) || File.Exists(consolePath))
-            throw new InvalidDataException("M195_SIGN_ALREADY_ATTEMPTED");
+            throw new InvalidDataException("FINESSE_SIGN_ALREADY_ATTEMPTED");
 
         static string B64(string value) =>
             Convert.ToBase64String(Encoding.Unicode.GetBytes(value));
@@ -75,7 +75,7 @@ internal static class LiveCatalogSigner
             start.ArgumentList.Add(arg);
 
         using Process proc = Process.Start(start) ??
-            throw new InvalidOperationException("M195_SIGN_POWERSHELL_DID_NOT_START");
+            throw new InvalidOperationException("FINESSE_SIGN_POWERSHELL_DID_NOT_START");
         string stdout, stderr;
         using var limited = CancellationTokenSource.CreateLinkedTokenSource(token);
         limited.CancelAfter(TimeSpan.FromMinutes(4));
@@ -104,7 +104,7 @@ internal static class LiveCatalogSigner
             new UTF8Encoding(false), CancellationToken.None);
         if (proc.ExitCode != 0 || !File.Exists(proofPath))
             throw new InvalidDataException(
-                "M195_SIGN_FAILED: consult M195-Live-Signer-Proof and Console evidence");
+                "FINESSE_SIGN_FAILED: consult M195-Live-Signer-Proof and Console evidence");
         using var doc = JsonDocument.Parse(
             await File.ReadAllTextAsync(proofPath, CancellationToken.None));
         var p = doc.RootElement;
@@ -113,19 +113,19 @@ internal static class LiveCatalogSigner
             p.GetProperty("PaExitCode").GetInt32() != 0 ||
             p.GetProperty("InfExitCode").GetInt32() != 0 ||
             !p.GetProperty("TrustRetained").GetBoolean())
-            throw new InvalidDataException("M195_SIGN_EVIDENCE_NOT_SUCCESS");
+            throw new InvalidDataException("FINESSE_SIGN_EVIDENCE_NOT_SUCCESS");
         string thumb = p.GetProperty("Thumbprint").GetString() ?? "";
         string subject = p.GetProperty("Subject").GetString() ?? "";
         if (!LiveSigningPreflight.IsOwnedSigner(thumb, subject))
-            throw new InvalidDataException("M195_SIGN_CERTIFICATE_IDENTITY_INVALID");
+            throw new InvalidDataException("FINESSE_SIGN_CERTIFICATE_IDENTITY_INVALID");
         string finalSha = Hash(verified.UnsignedMainCatalog);
         VerifyAllMembers(verified);
         if (Hash(verified.OriginalAmdCatalog) !=
                 LiveSigningPreflight.PinnedOriginalAmdMainCatalogSha256)
-            throw new InvalidDataException("M195_SIGN_ORIGINAL_AMD_CATALOG_CHANGED");
+            throw new InvalidDataException("FINESSE_SIGN_ORIGINAL_AMD_CATALOG_CHANGED");
         if (p.GetProperty("CatalogSha256").GetString() != finalSha ||
             finalSha == verified.UnsignedCatalogSha256)
-            throw new InvalidDataException("M195_SIGN_CATALOG_NOT_CHANGED_AS_EXPECTED");
+            throw new InvalidDataException("FINESSE_SIGN_CATALOG_NOT_CHANGED_AS_EXPECTED");
         foreach (StoreName store in new[] {
             StoreName.My, StoreName.Root, StoreName.TrustedPublisher })
         {
@@ -136,7 +136,7 @@ internal static class LiveCatalogSigner
             if (matches.Count != 1 ||
                 matches[0].Subject != subject ||
                 (store == StoreName.My && !matches[0].HasPrivateKey))
-                throw new InvalidDataException("M195_SIGN_MACHINE_TRUST_NOT_RETAINED_" + store);
+                throw new InvalidDataException("FINESSE_SIGN_MACHINE_TRUST_NOT_RETAINED_" + store);
         }
         return new Signed(verified.UnsignedMainCatalog,
             finalSha, thumb, subject, proofPath, true);
@@ -147,7 +147,7 @@ internal static class LiveCatalogSigner
         string[] files = Directory.GetFiles(verified.PackageRoot, "*",
             SearchOption.AllDirectories);
         if (verified.ExpectedMemberHashes.Count != 194 || files.Length != 195)
-            throw new InvalidDataException("M195_SIGN_FILE_COUNT_CHANGED");
+            throw new InvalidDataException("FINESSE_SIGN_FILE_COUNT_CHANGED");
         int observed = 0;
         foreach (string file in files)
         {
@@ -158,11 +158,11 @@ internal static class LiveCatalogSigner
                 continue;
             if (!verified.ExpectedMemberHashes.TryGetValue(relative, out string? sha) ||
                 sha != FileSha(file))
-                throw new InvalidDataException("M195_SIGN_DRIVER_MEMBER_MUTATED: " + relative);
+                throw new InvalidDataException("FINESSE_SIGN_DRIVER_MEMBER_MUTATED: " + relative);
             observed++;
         }
         if (observed != 194)
-            throw new InvalidDataException("M195_SIGN_DRIVER_MEMBERS_MISSING");
+            throw new InvalidDataException("FINESSE_SIGN_DRIVER_MEMBERS_MISSING");
     }
 
     private static string FileSha(string file)

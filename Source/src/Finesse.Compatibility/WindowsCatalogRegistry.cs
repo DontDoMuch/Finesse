@@ -76,7 +76,7 @@ public static class WindowsCatalogRegistry
             if (!CryptCATAdminAcquireContext2(out admin, ref subsystem,
                 "SHA256", IntPtr.Zero, 0))
                 throw new Win32Exception(Marshal.GetLastWin32Error(),
-                    "M195_CRYPTCAT_ACQUIRE_CONTEXT2");
+                    "FINESSE_CRYPTCAT_ACQUIRE_CONTEXT2");
             using var input = new FileStream(full, FileMode.Open,
                 FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             uint count = 0;
@@ -84,13 +84,13 @@ public static class WindowsCatalogRegistry
                 input.SafeFileHandle.DangerousGetHandle(), ref count, null, 0);
             if (count is < 16 or > 128)
                 throw new Win32Exception(Marshal.GetLastWin32Error(),
-                    "M195_CRYPTCAT_CALC_HASH_LENGTH_INVALID");
+                    "FINESSE_CRYPTCAT_CALC_HASH_LENGTH_INVALID");
             byte[] calculated = new byte[count];
             if (!CryptCATAdminCalcHashFromFileHandle2(admin,
                 input.SafeFileHandle.DangerousGetHandle(), ref count,
                 calculated, 0))
                 throw new Win32Exception(Marshal.GetLastWin32Error(),
-                    "M195_CRYPTCAT_CALC_HASH_FAILED");
+                    "FINESSE_CRYPTCAT_CALC_HASH_FAILED");
 
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             current = CryptCATAdminEnumCatalogFromHash(admin,
@@ -103,13 +103,13 @@ public static class WindowsCatalogRegistry
                 };
                 if (!CryptCATCatalogInfoFromContext(current, ref details, 0))
                     throw new Win32Exception(Marshal.GetLastWin32Error(),
-                        "M195_CRYPTCAT_ENUM_CATALOG_INFO_FAILED");
+                        "FINESSE_CRYPTCAT_ENUM_CATALOG_INFO_FAILED");
                 string catalog = Path.GetFullPath(details.wszCatalogFile ?? "");
                 if (!File.Exists(catalog) || !seen.Add(catalog))
-                    throw new InvalidDataException("M195_CRYPTCAT_INVALID_CATALOG_PATH");
+                    throw new InvalidDataException("FINESSE_CRYPTCAT_INVALID_CATALOG_PATH");
                 hits.Add(catalog);
                 if (hits.Count > 1024)
-                    throw new InvalidDataException("M195_CRYPTCAT_UNEXPECTED_MEMBERSHIP_COUNT");
+                    throw new InvalidDataException("FINESSE_CRYPTCAT_UNEXPECTED_MEMBERSHIP_COUNT");
                 current = CryptCATAdminEnumCatalogFromHash(admin,
                     calculated, count, 0, ref current);
             }
@@ -140,14 +140,14 @@ public static class WindowsCatalogRegistry
             expectedFileSha256, originalCatalogSha256, localCatalogSha256 })
         {
             if (sha.Length != 64 || sha.Any(c => !Uri.IsHexDigit(c)))
-                throw new InvalidDataException("M195_CRYPTCAT_INVALID_TARGET_DIGEST");
+                throw new InvalidDataException("FINESSE_CRYPTCAT_INVALID_TARGET_DIGEST");
         }
         string originalBytesSha;
         using (var stream = File.OpenRead(file))
             originalBytesSha = Convert.ToHexString(SHA256.HashData(stream));
         if (!string.Equals(originalBytesSha, expectedFileSha256,
             StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("M195_CRYPTCAT_CRITICAL_FILE_SHA_MISMATCH");
+            throw new InvalidDataException("FINESSE_CRYPTCAT_CRITICAL_FILE_SHA_MISMATCH");
         IReadOnlyList<string> catalogs = EnumerateForFile(file);
         bool original = false, local = false;
         foreach (string path in catalogs)
@@ -171,7 +171,7 @@ public static class WindowsCatalogRegistry
         {
             if ((File.Exists(cursor) || Directory.Exists(cursor)) &&
                 (File.GetAttributes(cursor) & FileAttributes.ReparsePoint) != 0)
-                throw new InvalidDataException("M195_CRYPTCAT_REPARSE_FILE");
+                throw new InvalidDataException("FINESSE_CRYPTCAT_REPARSE_FILE");
             string? parent = Path.GetDirectoryName(cursor);
             if (string.Equals(cursor, parent, StringComparison.OrdinalIgnoreCase))
                 break;
