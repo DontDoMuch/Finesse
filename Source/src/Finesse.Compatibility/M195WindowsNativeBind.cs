@@ -372,7 +372,7 @@ public static class M195WindowsNativeBind
         string observedHardwareId,
         M195WindowsGpuInventory.ExactGpu observed)
     {
-        M195PostbootTicketContract.RequireValid(pending);
+        PostbootTicketContract.RequireValid(pending);
         ArgumentNullException.ThrowIfNull(observed);
         HandheldProfile expected = HandheldProfiles.Resolve(pending.ExactHardwareId) ??
             throw new InvalidDataException("M195_POSTBOOT_PROFILE_UNKNOWN");

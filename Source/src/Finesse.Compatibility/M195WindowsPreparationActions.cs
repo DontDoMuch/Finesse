@@ -11,7 +11,7 @@ public sealed class M195WindowsPreparationActions :
 {
     private readonly Settings _settings;
     private M195WindowsGpuInventory.ExactGpu? _observed;
-    private M195WindowsPostbootRegistration.Registration? _registeredPostboot;
+    private WindowsPostbootRegistration.Registration? _registeredPostboot;
 
     public sealed record Settings(
         string FreshRecoveryRoot,
@@ -239,8 +239,8 @@ public sealed class M195WindowsPreparationActions :
             throw new InvalidOperationException("M195_STEP11_ALREADY_REGISTERED");
         if (string.IsNullOrWhiteSpace(_settings.FreshPostbootEvidenceRoot))
             throw new NotSupportedException("M195_STEP11_FRESH_EVIDENCE_ROOT_NOT_CONFIGURED");
-        M195WindowsPostbootRegistration.Registration result =
-            await M195WindowsPostbootRegistration.RegisterAsync(
+        WindowsPostbootRegistration.Registration result =
+            await WindowsPostbootRegistration.RegisterAsync(
                 pending, original, baseline,
                 _settings.FreshPostbootEvidenceRoot, token);
         _registeredPostboot = result;
@@ -250,7 +250,7 @@ public sealed class M195WindowsPreparationActions :
     public Task<string> ReadPreRebootBootIdentityAsync(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        return Task.FromResult(M195PostbootTicketContract.CurrentBootUtc());
+        return Task.FromResult(PostbootTicketContract.CurrentBootUtc());
     }
 
     public Task RequestSingleRestartAsync(
@@ -260,7 +260,7 @@ public sealed class M195WindowsPreparationActions :
             registration.TransactionId != _registeredPostboot.Result.TransactionId ||
             !registration.RegistrationVerified)
             throw new InvalidDataException("M195_STEP11_RESTART_WITHOUT_VERIFIED_REGISTRATION");
-        return M195WindowsPostbootRegistration.RequestSingleRestartAsync(
+        return WindowsPostbootRegistration.RequestSingleRestartAsync(
             _registeredPostboot, token);
     }
 
