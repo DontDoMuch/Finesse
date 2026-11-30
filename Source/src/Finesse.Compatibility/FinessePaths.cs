@@ -7,7 +7,10 @@ public static class FinessePaths
 {
     private static readonly Guid DownloadsId = new("374DE290-123F-4565-9164-39C4925E467B");
 
-    public static string DownloadsRoot()
+    private static readonly Lazy<string> DownloadsDirectory = new(ResolveDownloadsRoot);
+    public static string DownloadsRoot() => DownloadsDirectory.Value;
+
+    private static string ResolveDownloadsRoot()
     {
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("Windows Downloads known folder is required.");

@@ -56,6 +56,8 @@ internal static class FinesseRuntimeWorkspace
         string downloads = FinessePaths.DownloadsRoot();
         string root = Path.GetPathRoot(downloads) ??
             throw new IOException("FINESSE_RUNTIME_VOLUME_UNAVAILABLE");
+        if (new DriveInfo(root).DriveType == DriveType.Network || root.StartsWith(@"\\", StringComparison.Ordinal))
+            throw new IOException("FINESSE_RUNTIME_LOCAL_VOLUME_REQUIRED");
         var handles = new List<SafeFileHandle>();
         try
         {
@@ -72,6 +74,10 @@ internal static class FinesseRuntimeWorkspace
             string userRoot = FinessePaths.UserRoot();
             if (create && !Directory.Exists(userRoot)) Directory.CreateDirectory(userRoot);
             handles.Add(OpenDirectory(userRoot));
+            string runtime = FinessePaths.RuntimeRoot();
+            if (create) CreateProtected(runtime, fresh: false);
+            handles.Add(OpenDirectory(runtime));
+            VerifyDirectory(runtime, true);
             return new DirectoryLease(handles);
         }
         catch
@@ -176,6 +182,19 @@ internal static class FinesseRuntimeWorkspace
         if (!info.Exists || (info.Attributes & FileAttributes.ReparsePoint) != 0)
             throw new IOException("FINESSE_RUNTIME_DIRECTORY_INVALID: " + path);
         FinesseRuntimeCleanup.RequireProtectedAcl(info, entireObject);
+        // Reject unsafe inheritable grants as well as active write grants.
+        var acl = new RawSecurityDescriptor(info.GetAccessControl(
+            AccessControlSections.Access).GetSecurityDescriptorBinaryForm(), 0);
+        const int unsafeWrite = unchecked((int)0x500D0156);
+        foreach (GenericAce entry in acl.DiscretionaryAcl!)
+        {
+            if (entry is not QualifiedAce ace || ace.AceQualifier != AceQualifier.AccessAllowed) continue;
+            if ((ace.AccessMask & unsafeWrite) == 0) continue;
+            string sid = ace.SecurityIdentifier.Value;
+            if (sid != "S-1-5-18" && sid != "S-1-5-32-544" &&
+                sid != "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464")
+                throw new UnauthorizedAccessException("FINESSE_RUNTIME_INHERITABLE_WRITE_ACCESS");
+        }
     }
 
     private static void CreateProtected(string path, bool fresh)

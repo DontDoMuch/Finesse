@@ -87,15 +87,15 @@ internal static class WindowsPostbootRegistration
         string status = "STAGING";
         string stdout = "", stderr = "";
         int? exit = null;
+        var state = new DurableState(pending, sha, stagedExe, task,
+            sid, DateTimeOffset.UtcNow.ToString("O"), false, sessionWorkspace);
         try
         {
             File.Copy(running, stagedExe, overwrite: false);
             if (!string.Equals(Hash(stagedExe), sha, StringComparison.Ordinal))
                 throw new InvalidDataException("FINESSE_STEP11_STAGED_EXECUTABLE_SHA_MISMATCH");
-            var state = new DurableState(pending, sha, stagedExe, task,
-                sid, DateTimeOffset.UtcNow.ToString("O"), false,
-                sessionWorkspace);
             await WriteNewAsync(stateFile, state, token);
+            FinesseRuntimeWorkspace.VerifyPostbootFiles(stagedExe, stateFile);
             if (!File.Exists(stateFile))
                 throw new InvalidDataException("FINESSE_STEP11_PENDING_TICKET_NOT_DURABLE");
             var reread = JsonSerializer.Deserialize<DurableState>(
@@ -108,7 +108,7 @@ internal static class WindowsPostbootRegistration
                 throw new InvalidDataException("FINESSE_STEP11_TICKET_READBACK_CHANGED");
             status = "REGISTERING_TASK";
             var executed = await RunPowerShellAsync(BuildRegistrationScript(
-                stagedExe, "--postboot-consent", task, sid),
+                SystemPowerShellPath(), BuildPostbootLauncherArguments(state), task, sid),
                 TimeSpan.FromMinutes(3), token);
             exit = executed.ExitCode;
             stdout = executed.Stdout;
@@ -122,6 +122,10 @@ internal static class WindowsPostbootRegistration
             await WriteNewAsync(confirmed, state with { TaskReadbackVerified = true },
                 CancellationToken.None);
             File.Move(confirmed, stateFile, overwrite: true);
+            FinesseRuntimeWorkspace.VerifyPostbootFiles(stagedExe, stateFile);
+            if (Hash(stateFile) != ConfirmedStateSha256(state))
+                throw new InvalidDataException("FINESSE_POSTBOOT_CONFIRMED_STATE_HASH_MISMATCH");
+            await VerifyRegisteredTaskAsync(state, CancellationToken.None);
             status = "REGISTERED_PENDING_SINGLE_RESTART";
             await WriteNewAsync(receiptFile, new {
                 Schema = "Finesse.Step11Registration.v1",
@@ -148,10 +152,7 @@ internal static class WindowsPostbootRegistration
             string? taskCleanupWarning = null;
             try
             {
-                await UnregisterVerifiedTaskAsync(new DurableState(
-                    pending, sha, stagedExe, task, sid,
-                    DateTimeOffset.UtcNow.ToString("O"), false),
-                    CancellationToken.None);
+                await UnregisterVerifiedTaskAsync(state, CancellationToken.None);
                 taskCleanupVerified = true;
             }
             catch (Exception cleanupError)
@@ -271,6 +272,9 @@ internal static class WindowsPostbootRegistration
             RequireNoReparse(original);
             FinesseRuntimeWorkspace.VerifySession(original);
         }
+        if (Hash(statePath) != ConfirmedStateSha256(state))
+            throw new InvalidDataException("FINESSE_POSTBOOT_STATE_HASH_MISMATCH");
+        await VerifyRegisteredTaskAsync(state, token);
         return state;
     }
 
@@ -321,6 +325,98 @@ internal static class WindowsPostbootRegistration
         }
     }
 
+    private static string SystemPowerShellPath() => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+        "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+
+    private static string ConfirmedStateSha256(DurableState state) =>
+        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
+            state with { TaskReadbackVerified = true },
+            new JsonSerializerOptions { WriteIndented = true })));
+
+    private static string BuildPostbootLauncherArguments(DurableState state)
+    {
+        static string Enc(string value) => Convert.ToBase64String(Encoding.UTF8.GetBytes(value));
+        // The existing limited task contains the independent hash pins.
+        // Hold read handles denying file writes/deletion during consent.
+        const string script = """
+            $ErrorActionPreference='Stop'
+            function Decode([string]$v) {[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($v))}
+            $exe=Decode('@EXE@')
+            $state=Decode('@STATE@')
+            $h1=$null
+            $h2=$null
+            $sha=$null
+            try {
+              $h1=[IO.File]::Open($exe,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+              $h2=[IO.File]::Open($state,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+              $sha=[Security.Cryptography.SHA256]::Create()
+              $exeHash=[BitConverter]::ToString($sha.ComputeHash($h1)).Replace('-','')
+              $stateHash=[BitConverter]::ToString($sha.ComputeHash($h2)).Replace('-','')
+              if($exeHash -cne '@EXEHASH@' -or $stateHash -cne '@STATEHASH@') {throw 'FINESSE_POSTBOOT_LAUNCH_HASH_MISMATCH'}
+              $child=Start-Process -FilePath $exe -ArgumentList '--postboot-consent' -WorkingDirectory ([Environment]::SystemDirectory) -PassThru
+              try {$child.WaitForExit()} finally {$child.Dispose()}
+            } finally {
+              if($sha) {$sha.Dispose()}
+              if($h2) {$h2.Dispose()}
+              if($h1) {$h1.Dispose()}
+            }
+            """;
+        string expanded = script.Replace("@EXE@", Enc(state.StagedExecutablePath), StringComparison.Ordinal)
+            .Replace("@STATE@", Enc(Path.Combine(Path.GetDirectoryName(state.StagedExecutablePath)!,
+                PostbootTicketContract.StateFileName)), StringComparison.Ordinal)
+            .Replace("@EXEHASH@", state.ExecutableSha256, StringComparison.Ordinal)
+            .Replace("@STATEHASH@", ConfirmedStateSha256(state), StringComparison.Ordinal);
+        return "-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand " +
+            Convert.ToBase64String(Encoding.Unicode.GetBytes(expanded));
+    }
+
+    private static async Task VerifyRegisteredTaskAsync(DurableState state, CancellationToken token)
+    {
+        static string Enc(string value) => Convert.ToBase64String(Encoding.UTF8.GetBytes(value));
+        const string script = """
+            $ErrorActionPreference='Stop'
+            function Decode([string]$v) {[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($v))}
+            $taskName=Decode('@TASK@')
+            $exe=Decode('@EXE@')
+            $arguments=Decode('@ARGS@')
+            $sid=Decode('@SID@')
+            $scheduler=New-Object -ComObject 'Schedule.Service'
+            $scheduler.Connect()
+            $task=$scheduler.GetFolder('\').GetTask($taskName)
+            $descriptor=[Security.AccessControl.RawSecurityDescriptor]::new([string]$task.GetSecurityDescriptor(5))
+            if($descriptor.Owner.Value -notin @('S-1-5-18','S-1-5-32-544') -or -not $descriptor.DiscretionaryAcl) {throw 'FINESSE_TASK_UNTRUSTED_OWNER'}
+            $userReadDelete=$false
+            foreach($ace in $descriptor.DiscretionaryAcl) {
+              if($ace -isnot [Security.AccessControl.CommonAce] -or $ace.AceQualifier -ne [Security.AccessControl.AceQualifier]::AccessAllowed) {throw 'FINESSE_TASK_UNEXPECTED_ACE'}
+              $who=$ace.SecurityIdentifier.Value
+              if($who -in @('S-1-5-18','S-1-5-32-544')) {continue}
+              if($who -ne $sid -or $ace.AccessMask -ne 0x00130089) {throw 'FINESSE_TASK_UNTRUSTED_WRITE_ACCESS'}
+              $userReadDelete=$true
+            }
+            if(-not $userReadDelete) {throw 'FINESSE_TASK_USER_PERMISSION_MISSING'}
+            $definition=$task.Definition
+            if($definition.Actions.Count -ne 1 -or
+               $definition.Actions.Item(1).Path -ine $exe -or
+               $definition.Actions.Item(1).Arguments -cne $arguments -or
+               $definition.Principal.RunLevel -ne 0 -or
+               $definition.Principal.LogonType -ne 3) {throw 'FINESSE_TASK_LAUNCH_ANCHOR_CHANGED'}
+            $principal=[string]$definition.Principal.UserId
+            if($principal -notmatch '^S-1-\d+(?:-\d+)+$') {
+              $principal=([Security.Principal.NTAccount]::new($principal)).Translate([Security.Principal.SecurityIdentifier]).Value
+            }
+            if($principal -ne $sid) {throw 'FINESSE_TASK_PRINCIPAL_CHANGED'}
+            Write-Output 'FINESSE_TASK_LAUNCH_ANCHOR_VERIFIED'
+            """;
+        string expanded = script.Replace("@TASK@", Enc(state.TaskName), StringComparison.Ordinal)
+            .Replace("@EXE@", Enc(SystemPowerShellPath()), StringComparison.Ordinal)
+            .Replace("@ARGS@", Enc(BuildPostbootLauncherArguments(state)), StringComparison.Ordinal)
+            .Replace("@SID@", Enc(state.RegisteredPrincipalSid), StringComparison.Ordinal);
+        var result = await RunPowerShellAsync(expanded, TimeSpan.FromMinutes(1), token);
+        if (result.ExitCode != 0 || !result.Stdout.Contains("FINESSE_TASK_LAUNCH_ANCHOR_VERIFIED", StringComparison.Ordinal))
+            throw new InvalidDataException("FINESSE_POSTBOOT_SCHEDULER_ANCHOR_NOT_VERIFIED");
+    }
+
     private static string BuildRegistrationScript(
         string exe, string args, string task, string sid)
     {
@@ -360,34 +456,27 @@ internal static class WindowsPostbootRegistration
             $principal=New-ScheduledTaskPrincipal -UserId $sid -LogonType Interactive -RunLevel Limited
             $settings=New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 20) -DeleteExpiredTaskAfter (New-TimeSpan -Minutes 1) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
             Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -ErrorAction Stop | Out-Null
-            # Scope the permission to this task only. Preserve its existing
-            # DACL (including SYSTEM and Administrators); grant the exact
-            # interactive SID generic read and DELETE, not write or full control.
+            # Only the new transaction task is changed. The exact user gets
+            # read/delete, not write or ownership; SYSTEM and administrators own it.
             $scheduler=New-Object -ComObject 'Schedule.Service'
             $scheduler.Connect()
             $taskObject=$scheduler.GetFolder('\').GetTask($taskName)
-            $descriptor=[Security.AccessControl.RawSecurityDescriptor]::new([string]$taskObject.GetSecurityDescriptor(4))
-            $userSid=[Security.Principal.SecurityIdentifier]::new($sid)
-            $accessMask=0x00130089 # FILE_GENERIC_READ | DELETE
-            $ace=[Security.AccessControl.CommonAce]::new(
-              [Security.AccessControl.AceFlags]::None,
-              [Security.AccessControl.AceQualifier]::AccessAllowed,
-              $accessMask,$userSid,$false,$null)
-            # Insert before inherited entries, preserving explicit deny ordering.
-            $position=$descriptor.DiscretionaryAcl.Count
-            for($i=0;$i -lt $descriptor.DiscretionaryAcl.Count;$i++) {
-              if($descriptor.DiscretionaryAcl[$i].IsInherited) {$position=$i;break}
-            }
-            $descriptor.DiscretionaryAcl.InsertAce($position,$ace)
-            $taskObject.SetSecurityDescriptor($descriptor.GetSddlForm([Security.AccessControl.AccessControlSections]::Access),16)
-            $actualDescriptor=[Security.AccessControl.RawSecurityDescriptor]::new([string]$taskObject.GetSecurityDescriptor(4))
+            $sddl='O:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;0x00130089;;;'+$sid+')'
+            $taskObject.SetSecurityDescriptor($sddl,16)
+            $actualDescriptor=[Security.AccessControl.RawSecurityDescriptor]::new([string]$taskObject.GetSecurityDescriptor(5))
+            if($actualDescriptor.Owner.Value -notin @('S-1-5-18','S-1-5-32-544')) {throw 'FINESSE_TASK_UNTRUSTED_OWNER'}
             $actualAllow=@($actualDescriptor.DiscretionaryAcl | Where-Object {
               $_ -is [Security.AccessControl.CommonAce] -and
               $_.AceQualifier -eq [Security.AccessControl.AceQualifier]::AccessAllowed -and
               $_.SecurityIdentifier.Value -eq $sid -and
-              ($_.AccessMask -band $accessMask) -eq $accessMask
+              $_.AccessMask -eq 0x00130089
             })
-            if($actualAllow.Count -eq 0) {throw 'FINESSE_TASK_DELETE_PERMISSION_NOT_VERIFIED'}
+            if($actualAllow.Count -ne 1) {throw 'FINESSE_TASK_DELETE_PERMISSION_NOT_VERIFIED'}
+            foreach($ace in $actualDescriptor.DiscretionaryAcl) {
+              if($ace -isnot [Security.AccessControl.CommonAce] -or $ace.AceQualifier -ne [Security.AccessControl.AceQualifier]::AccessAllowed) {throw 'FINESSE_TASK_UNEXPECTED_ACE'}
+              if($ace.SecurityIdentifier.Value -in @('S-1-5-18','S-1-5-32-544')) {continue}
+              if($ace.SecurityIdentifier.Value -ne $sid -or $ace.AccessMask -ne 0x00130089) {throw 'FINESSE_TASK_UNTRUSTED_WRITE_ACCESS'}
+            }
             $r=Get-ScheduledTask -TaskName $taskName -ErrorAction Stop
             $actualExpiry=[DateTimeOffset]::Parse([string]$r.Triggers[0].EndBoundary,[Globalization.CultureInfo]::InvariantCulture)
             if([Math]::Abs(($actualExpiry-$expires).TotalSeconds) -gt 2 -or
@@ -465,8 +554,8 @@ internal static class WindowsPostbootRegistration
             Write-Output 'FINESSE_TASK_ABSENT'
             """;
         script = script.Replace("@TASK@", Enc(state.TaskName), StringComparison.Ordinal)
-            .Replace("@EXE@", Enc(state.StagedExecutablePath), StringComparison.Ordinal)
-            .Replace("@ARGS@", Enc("--postboot-consent"), StringComparison.Ordinal)
+            .Replace("@EXE@", Enc(SystemPowerShellPath()), StringComparison.Ordinal)
+            .Replace("@ARGS@", Enc(BuildPostbootLauncherArguments(state)), StringComparison.Ordinal)
             .Replace("@SID@", Enc(state.RegisteredPrincipalSid), StringComparison.Ordinal);
         var start = new ProcessStartInfo(ps) {
             UseShellExecute = false, CreateNoWindow = true,
