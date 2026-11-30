@@ -6,7 +6,7 @@ on:
     branches: [m195-public-build-ci-foundation]
     paths:
       - '.github/workflows/inf2cat-dependency-audit.yml'
-      - 'Source/src/Finesse.Compatibility/M195PinnedToolBootstrap.cs'
+      - 'Source/src/Finesse.Compatibility/PinnedToolBootstrap.cs'
       - 'Source/test/Finesse.Compatibility.OfflineTests/Program.cs'
 
 permissions:
@@ -81,10 +81,11 @@ jobs:
           # Reuse exactly the checksum-verified Microsoft WDK package downloaded
           # above; let Finesse fetch the remaining pinned prerequisites itself.
           $src=Join-Path $env:RUNNER_TEMP 'Finesse-WDK-Pinned.nupkg'
-          $dst=Join-Path $env:LOCALAPPDATA 'Finesse\portable-cache\toolchain\packages\Microsoft.Windows.WDK.x64.10.0.28000.2526.nupkg'
+          $cacheRoot=Join-Path $env:RUNNER_TEMP 'Finesse-Portable-Tool-Cache'
+          $dst=Join-Path $cacheRoot 'toolchain\packages\Microsoft.Windows.WDK.x64.10.0.28000.2526.nupkg'
           New-Item -ItemType Directory -Path (Split-Path -Parent $dst) -Force | Out-Null
           Copy-Item -LiteralPath $src -Destination $dst
-          dotnet run --project 'Source/test/Finesse.Compatibility.OfflineTests/Finesse.Compatibility.OfflineTests.csproj' --configuration Release -- --pinned-tool-runtime-probe
+          dotnet run --project 'Source/test/Finesse.Compatibility.OfflineTests/Finesse.Compatibility.OfflineTests.csproj' --configuration Release -- --pinned-tool-runtime-probe "$cacheRoot"
           if ($LASTEXITCODE -ne 0) { throw "Finesse full portable bootstrap failed: $LASTEXITCODE" }
           Write-Host 'FINESSE_CLEAN_WINDOWS_REAL_BOOTSTRAP_SMOKE_PASS'
       - name: Exercise actual portable Inf2Cat on a synthetic non-installing INF package
@@ -122,7 +123,7 @@ jobs:
           '@
           Set-Content -LiteralPath (Join-Path $path 'finesseprobe.inf') -Value $inf -Encoding ascii
           Set-Content -LiteralPath (Join-Path $path 'probe.txt') -Value 'synthetic only' -Encoding ascii
-          $inf2cat = Join-Path $env:LOCALAPPDATA 'Finesse\portable-cache\toolchain\extracted-tools\WDK-28000\x86\Inf2Cat.exe'
+          $inf2cat = Join-Path $env:RUNNER_TEMP 'Finesse-Portable-Tool-Cache\toolchain\extracted-tools\WDK-28000\x86\Inf2Cat.exe'
           $output = & $inf2cat "/driver:$path" '/os:10_GE_X64' '/verbose' 2>&1 | Out-String
           $exit = $LASTEXITCODE
           Write-Host "FINESSE_INF2CAT_SYNTHETIC_EXIT=$exit"
@@ -135,7 +136,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $tool = Join-Path $env:LOCALAPPDATA 'Finesse\portable-cache\toolchain\extracted-tools\SDK-28000\x64\signtool.exe'
+          $tool = Join-Path $env:RUNNER_TEMP 'Finesse-Portable-Tool-Cache\toolchain\extracted-tools\SDK-28000\x64\signtool.exe'
           $out = & $tool '/?' 2>&1 | Out-String
           $exit = $LASTEXITCODE
           Write-Host "FINESSE_PINNED_SIGNTOOL_HELP_EXIT=$exit"
