@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -16,11 +17,13 @@ internal sealed class PurpleProgress : Control
         AccessibleRole = AccessibleRole.ProgressBar;
         _timer.Tick += (_, _) => { _phase = (_phase + 4) % 160; Invalidate(); };
     }
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal int Value
     {
         get => _value;
         set { _value = Math.Clamp(value, 0, 100); Invalidate(); }
     }
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal bool Indeterminate
     {
         get => _indeterminate;
