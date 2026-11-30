@@ -245,13 +245,16 @@ internal static class WindowsPostbootRegistration
             throw new InvalidDataException("FINESSE_POSTBOOT_STATE_MISSING_OR_AMBIGUOUS");
         if (legacyExists) statePath = legacyPath;
         RequireNoReparse(statePath);
+        FinesseRuntimeWorkspace.VerifyPostbootFiles(exe, statePath);
         var state = JsonSerializer.Deserialize<DurableState>(
             await File.ReadAllTextAsync(statePath, token)) ??
             throw new InvalidDataException("FINESSE_STEP12_STATE_EMPTY");
         PostbootTicketContract.RequireValid(state.Pending);
         string sid = WindowsIdentity.GetCurrent().User?.Value ??
             throw new InvalidDataException("FINESSE_STEP12_NO_USER_SID");
-        if (!state.TaskReadbackVerified ||
+        if (!string.Equals(Path.GetFileName(directory), state.Pending.TransactionId, StringComparison.Ordinal) ||
+            !string.Equals(Path.GetFileName(Path.GetDirectoryName(directory)), state.ExecutableSha256, StringComparison.Ordinal) ||
+            !state.TaskReadbackVerified ||
             !PostbootTicketContract.MatchesTaskName(state.TaskName, state.Pending.TransactionId, legacyExists) ||
             !state.StagedExecutablePath.Equals(exe, StringComparison.OrdinalIgnoreCase) ||
             !state.RegisteredPrincipalSid.Equals(sid, StringComparison.Ordinal) ||
@@ -266,6 +269,7 @@ internal static class WindowsPostbootRegistration
             if (!original.StartsWith(allowed, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("FINESSE_STEP12_PREBOOT_WORKSPACE_OUTSIDE_SESSION");
             RequireNoReparse(original);
+            FinesseRuntimeWorkspace.VerifySession(original);
         }
         return state;
     }

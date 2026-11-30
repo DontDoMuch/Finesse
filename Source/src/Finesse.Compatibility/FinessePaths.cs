@@ -35,12 +35,9 @@ public static class FinessePaths
     public static string ToolCacheRoot() => Path.Combine(UserRoot(), "Cache", "Tools");
     public static string BackupsRoot() => Path.Combine(UserRoot(), "Backups");
 
-    // Temporary privileged transaction data is not a user-facing cache.
-    // Program Files supplies the system-managed ACL boundary; do not run
-    // tools directly from Downloads or a per-user writable tool cache.
-    public static string RuntimeRoot() => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-        "Finesse", "Runtime");
+    // The dedicated Finesse folder is the only product storage location.
+    // Runtime is protected independently from the user-writable cache.
+    public static string RuntimeRoot() => Path.Combine(UserRoot(), "Runtime");
 
     public static string SessionsRoot() => Path.Combine(RuntimeRoot(), "Sessions");
 

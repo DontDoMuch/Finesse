@@ -31,6 +31,7 @@ internal static class Program
             {
                 try
                 {
+                    using var runtimeLease = FinesseRuntimeWorkspace.AcquireUserRootLease(create: false);
                     string exe = Environment.ProcessPath ?? throw new IOException("Executable unavailable.");
                     var state = WindowsPostbootRegistration.ReadStagedStateAsync(
                         exe, CancellationToken.None).GetAwaiter().GetResult();
@@ -106,9 +107,19 @@ internal static class Program
                 }
             }
             if (!elevated) return 5;
-            using var postboot = new PostbootStatusForm();
-            Application.Run(postboot);
-            return postboot.ResultCode ?? 21;
+            try
+            {
+                using var runtimeLease = FinesseRuntimeWorkspace.AcquireUserRootLease(create: false);
+                using var postboot = new PostbootStatusForm();
+                Application.Run(postboot);
+                return postboot.ResultCode ?? 21;
+            }
+            catch (Exception)
+            {
+                MessageBox.Show("Finesse could not access the protected validation workspace.",
+                    "Finesse", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return 21;
+            }
         }
 
         if (!elevated)

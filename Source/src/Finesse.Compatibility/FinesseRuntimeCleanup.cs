@@ -45,14 +45,9 @@ internal static class FinesseRuntimeCleanup
                 !manifest.RootElement.GetProperty("PrebootSourceAvailable").GetBoolean())
                 return new([], ["Export incomplete; extraction evidence retained"]);
         }
-        // Ancestor ACLs must prevent unprivileged replacement of the session
-        // or its containers. Within the session prohibit all untrusted writes.
-        string? ancestor = root;
-        while (ancestor is not null)
-        {
-            RequireProtectedAcl(new DirectoryInfo(ancestor), ancestor == root);
-            ancestor = Path.GetDirectoryName(ancestor);
-        }
+        // The active host holds the Downloads ancestor lease. Only Runtime
+        // and its Finesse-owned descendants require privileged ACLs.
+        FinesseRuntimeWorkspace.VerifySession(root);
         var removed = new List<string>();
         var warnings = new List<string>();
         foreach (string relative in DisposableDirectories)

@@ -358,9 +358,11 @@ internal sealed class InstallForm : Form
         _operationLabel.Text = "Current operation • Preparing…";
         _status.Text = "Checking the selected handheld and trusted driver tools.";
         ResultCode = 1;
-        _sessionRoot = Program.NewSessionRoot();
+        IDisposable? runtimeLease = null;
         try
         {
+            runtimeLease = FinesseRuntimeWorkspace.AcquireUserRootLease(create: true);
+            _sessionRoot = Program.NewSessionRoot();
             var toolsProgress = new Progress<string>(UpdateTool);
             var deviceProgress = new Progress<string>(UpdateDevice);
             var downloadProgress = new Progress<(long Copied, long Total)>(UpdateDownload);
@@ -486,6 +488,7 @@ internal sealed class InstallForm : Form
         }
         finally
         {
+            runtimeLease?.Dispose();
             _busy = false;
         }
     }

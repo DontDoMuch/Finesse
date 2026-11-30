@@ -1,4 +1,6 @@
 using System.Runtime.Versioning;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 using System.Security.AccessControl;
 using System.Security.Principal;
 
@@ -45,44 +47,127 @@ internal static class FinesseRuntimeWorkspace
         CreateProtected(root, fresh: true);
     }
 
-    private static void EnsureOwnedChain(string path)
+    internal static IDisposable AcquireUserRootLease(bool create)
     {
-        string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-        string full = Path.GetFullPath(path);
-        string relative = Path.GetRelativePath(programFiles, full);
-        if (!relative.StartsWith("Finesse" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("FINESSE_RUNTIME_OUTSIDE_PROGRAM_FILES");
-        VerifyExternalAncestors(programFiles);
-        string current = programFiles;
+        // The containing user-owned directories can be renamed even if their
+        // children have protected ACLs. Hold non-delete-sharing, no-follow
+        // handles from the volume root to Finesse for the active operation.
+        // Never rewrite the ACL of Downloads or of the user profile.
+        string downloads = FinessePaths.DownloadsRoot();
+        string root = Path.GetPathRoot(downloads) ??
+            throw new IOException("FINESSE_RUNTIME_VOLUME_UNAVAILABLE");
+        var handles = new List<SafeFileHandle>();
+        try
+        {
+            string current = root;
+            handles.Add(OpenDirectory(current));
+            string relative = Path.GetRelativePath(root, downloads);
+            if (relative != ".")
+                foreach (string part in relative.Split(Path.DirectorySeparatorChar))
+                {
+                    if (part is "." or ".." or "") throw new InvalidDataException("FINESSE_RUNTIME_PATH_ESCAPE");
+                    current = Path.Combine(current, part);
+                    handles.Add(OpenDirectory(current));
+                }
+            string userRoot = FinessePaths.UserRoot();
+            if (create && !Directory.Exists(userRoot)) Directory.CreateDirectory(userRoot);
+            handles.Add(OpenDirectory(userRoot));
+            return new DirectoryLease(handles);
+        }
+        catch
+        {
+            foreach (var handle in handles) handle.Dispose();
+            throw;
+        }
+    }
+
+    private sealed class DirectoryLease(List<SafeFileHandle> handles) : IDisposable
+    {
+        public void Dispose()
+        {
+            for (int i = handles.Count - 1; i >= 0; i--) handles[i].Dispose();
+            handles.Clear();
+        }
+    }
+
+    private static SafeFileHandle OpenDirectory(string path)
+    {
+        // Read attributes, share read/write (not DELETE), OPEN_EXISTING,
+        // FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT.
+        var handle = CreateFileW(path, 0x80, 3, IntPtr.Zero, 3, 0x02200000, IntPtr.Zero);
+        if (handle.IsInvalid)
+        {
+            int error = Marshal.GetLastWin32Error();
+            handle.Dispose();
+            throw new IOException("FINESSE_RUNTIME_DIRECTORY_LEASE_FAILED: " + path,
+                new System.ComponentModel.Win32Exception(error));
+        }
+        if (!GetFileInformationByHandleEx(handle, 9, out var info, 8) ||
+            (info.Attributes & 0x10) == 0 || (info.Attributes & 0x400) != 0)
+        {
+            handle.Dispose();
+            throw new IOException("FINESSE_RUNTIME_DIRECTORY_OR_REPARSE_INVALID: " + path);
+        }
+        return handle;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct AttributeTagInfo { internal uint Attributes; internal uint ReparseTag; }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, ExactSpelling = true)]
+    private static extern SafeFileHandle CreateFileW(string path, uint access, uint share,
+        IntPtr security, uint disposition, uint flags, IntPtr template);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetFileInformationByHandleEx(SafeFileHandle file, int informationClass,
+        out AttributeTagInfo info, uint size);
+
+    private static IEnumerable<string> OwnedChain(string path)
+    {
+        string userRoot = FinessePaths.UserRoot();
+        string relative = Path.GetRelativePath(userRoot, Path.GetFullPath(path));
+        if (relative != "Runtime" &&
+            !relative.StartsWith("Runtime" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("FINESSE_RUNTIME_OUTSIDE_DEDICATED_ROOT");
+        string current = userRoot;
         foreach (string part in relative.Split(Path.DirectorySeparatorChar))
         {
             if (part is "." or ".." or "") throw new InvalidDataException("FINESSE_RUNTIME_PATH_ESCAPE");
             current = Path.Combine(current, part);
-            CreateProtected(current, fresh: false);
+            yield return current;
         }
+    }
+
+    private static void EnsureOwnedChain(string path)
+    {
+        foreach (string current in OwnedChain(path)) CreateProtected(current, fresh: false);
     }
 
     private static void VerifyOwnedChain(string path)
     {
-        string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-        string relative = Path.GetRelativePath(programFiles, path);
-        if (!relative.StartsWith("Finesse" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("FINESSE_RUNTIME_OUTSIDE_PROGRAM_FILES");
-        VerifyExternalAncestors(programFiles);
-        string current = programFiles;
-        foreach (string part in relative.Split(Path.DirectorySeparatorChar))
-        {
-            if (part is "." or ".." or "") throw new InvalidDataException("FINESSE_RUNTIME_PATH_ESCAPE");
-            current = Path.Combine(current, part);
-            VerifyDirectory(current, true);
-        }
+        foreach (string current in OwnedChain(path)) VerifyDirectory(current, true);
     }
 
-    private static void VerifyExternalAncestors(string path)
+    internal static void VerifyPostbootFiles(string executable, string stateFile)
     {
-        // Do not change any system directory ACL or ownership.
-        for (string? current = path; current is not null; current = Path.GetDirectoryName(current))
-            VerifyDirectory(current, false);
+        string directory = Path.GetDirectoryName(executable) ??
+            throw new InvalidDataException("FINESSE_RUNTIME_POSTBOOT_PATH_INVALID");
+        string? parent = Path.GetDirectoryName(directory);
+        if (parent is null || !Guid.TryParseExact(Path.GetFileName(directory), "N", out _) ||
+            !PostbootTicketContract.IsSha(Path.GetFileName(parent)) ||
+            !string.Equals(Path.GetDirectoryName(parent), Path.Combine(FinessePaths.RuntimeRoot(), "Postboot"),
+                StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(Path.GetDirectoryName(stateFile), directory, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("FINESSE_RUNTIME_POSTBOOT_PATH_INVALID");
+        VerifyOwnedChain(directory);
+        foreach (string path in new[] { executable, stateFile })
+        {
+            var file = new FileInfo(path);
+            if (!file.Exists || (file.Attributes & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("FINESSE_RUNTIME_POSTBOOT_FILE_INVALID");
+            FinesseRuntimeCleanup.RequireProtectedAcl(file, true);
+        }
     }
 
     private static void VerifyDirectory(string path, bool entireObject)
