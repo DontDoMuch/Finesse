@@ -32,7 +32,8 @@ internal sealed class WindowsPostbootActions : LifecycleSequence.IPostbootAction
     }
 
     internal static async Task<LifecycleSequence.PostbootOutcome> ResumeAsync(
-        string executingFinesseExe, CancellationToken token = default)
+        string executingFinesseExe, CancellationToken token = default,
+        IProgress<PostbootEvidenceExporter.ExportResult>? reportProgress = null)
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
         using var identity = WindowsIdentity.GetCurrent();
@@ -147,10 +148,11 @@ internal sealed class WindowsPostbootActions : LifecycleSequence.IPostbootAction
             {
                 try
                 {
-                    _ = await PostbootEvidenceExporter.ExportAsync(
+                    var failedExport = await PostbootEvidenceExporter.ExportAsync(
                         reports, state.Pending.TransactionId,
                         token: CancellationToken.None,
                         prebootSessionDirectory: state.SourceSessionWorkspace);
+                    reportProgress?.Report(failedExport);
                 }
                 catch { /* original failure and first snapshot remain immutable */ }
             }
@@ -178,6 +180,7 @@ internal sealed class WindowsPostbootActions : LifecycleSequence.IPostbootAction
                     reports, state.Pending.TransactionId,
                     token: CancellationToken.None,
                     prebootSessionDirectory: state.SourceSessionWorkspace);
+            reportProgress?.Report(exported);
             await WindowsPostbootRegistration.WriteNewAsync(
                 Path.Combine(reports, "Finesse-ReportExport.json"), new {
                     Schema = "Finesse.PostbootReportExport.v1",
