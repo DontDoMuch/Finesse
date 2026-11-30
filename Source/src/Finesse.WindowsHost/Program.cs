@@ -173,7 +173,7 @@ internal static class Program
         string policy = FrozenProfileRegistryPolicies.RequireAuthorized(
             gpu.Profile);
         string workspace = Path.GetFullPath(sessionRoot);
-        Directory.CreateDirectory(workspace);
+        FinesseRuntimeWorkspace.CreateFreshSession(workspace);
         PinnedToolBootstrap.Tools tools =
             await PinnedToolBootstrap.EnsureAsync(
                 cacheRoot: Path.Combine(workspace, "Tools"), toolProgress, token);

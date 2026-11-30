@@ -411,7 +411,9 @@ internal sealed class InstallForm : Form
             {
                 try
                 {
-                    Directory.CreateDirectory(sessionFolder);
+                    if (!Directory.Exists(sessionFolder))
+                        throw new IOException("Protected session was not created.");
+                    FinesseRuntimeWorkspace.VerifySession(sessionFolder);
                     string receipt = Path.Combine(sessionFolder,
                         "Finesse-Host-InstallationFailure.json");
                     await File.WriteAllTextAsync(receipt, JsonSerializer.Serialize(
@@ -450,11 +452,13 @@ internal sealed class InstallForm : Form
                     // Inf2Cat logs exist if Microsoft's process actually
                     // started. Collect only the two exact output filenames;
                     // do not copy AMD source files, driver packages or keys.
+                    if (Directory.Exists(sessionFolder)) FinesseRuntimeWorkspace.VerifySession(sessionFolder);
                     foreach (string diagnostic in new[] {
                         "Finesse-Inf2Cat-stdout.txt",
                         "Finesse-Inf2Cat-stderr.txt"
                     })
                     {
+                        if (!Directory.Exists(sessionFolder)) break;
                         foreach (string file in Directory.EnumerateFiles(
                             sessionFolder, diagnostic,
                             SearchOption.AllDirectories).Take(5))

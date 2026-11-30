@@ -80,7 +80,7 @@ internal static class WindowsPostbootRegistration
         if (Directory.Exists(evidenceFolder) || File.Exists(evidenceFolder))
             throw new IOException("FINESSE_STEP11_EVIDENCE_ALREADY_EXISTS");
         Directory.CreateDirectory(evidenceFolder);
-        Directory.CreateDirectory(root);
+        FinesseRuntimeWorkspace.CreateFreshPostboot(root);
         string stagedExe = Path.Combine(root, PostbootTicketContract.ExecutableName);
         string stateFile = Path.Combine(root, PostbootTicketContract.StateFileName);
         string receiptFile = Path.Combine(evidenceFolder, "Finesse-Step11-Registration.json");

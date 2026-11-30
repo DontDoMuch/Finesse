@@ -352,7 +352,7 @@ internal static class FinesseRuntimeCleanup
     };
 
     [SupportedOSPlatform("windows")]
-    private static void RequireProtectedAcl(FileSystemInfo info, bool entireObject)
+    internal static void RequireProtectedAcl(FileSystemInfo info, bool entireObject)
     {
         FileSystemSecurity security = info is DirectoryInfo directory
             ? directory.GetAccessControl(AccessControlSections.Owner | AccessControlSections.Access)
