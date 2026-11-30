@@ -23,8 +23,8 @@ Need help or having trouble with an installation? Our [**BYOF (Bring Your Own Fi
 
 *Finesse is an independent, unofficial project and is not affiliated with Lenovo or AMD.*
 
-## Development & verification
+## Source & verification
 
-Interested in the source or how releases will be verified? See [Building from source](BUILDING.md), [Release verification](VERIFYING.md), and [Contributing](CONTRIBUTING.md).
+Finesse is source-available for transparency, inspection and auditing under the existing repository license. The only supported distribution is the official Finesse.exe from [Releases](https://github.com/DontDoMuch/Finesse/releases). Source builds and CI test artifacts are not supported installation methods.
 
-The development branch has automated offline tests and Windows single-file compilation. Official release signing and GitHub attestations are planned, not yet enabled. The existing license and public source remain unchanged. Independent compilation is a developer workflow, not a separate installer or supported distribution channel.
+Maintainer CI compiles and tests the source, including independent unsigned build comparison. Official signing and attestation are not yet verified for a release. See [Release verification](VERIFYING.md) and [Contributing](CONTRIBUTING.md).

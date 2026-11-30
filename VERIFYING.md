@@ -4,13 +4,13 @@ Transparency requires actual evidence, not a badge alone. Public source, automat
 
 ## Current status
 
-The development branch has passed offline compatibility and Windows single-file executable build workflows. These are unsigned hardware-test artifacts, not attested official releases. See [offline CI](https://github.com/DontDoMuch/Finesse/actions/runs/46310700497) and [Windows host CI](https://github.com/DontDoMuch/Finesse/actions/runs/46310700499) for the tested commit 1e4b0d208190b106b11a1fa8b1b08454d06fde9b. No project release-signing certificate has yet been issued.
+The development branch has passed offline compatibility and Windows single-file executable build workflows. These are unsigned hardware-test artifacts, not attested official releases. See [offline CI](https://github.com/DontDoMuch/Finesse/actions/runs/46508144202) and [Windows host CI](https://github.com/DontDoMuch/Finesse/actions/runs/46508144241) for the tested commit 0d36c865906e994162eb78b5ff237ca987535554. Independent unsigned builds and disposable signing regression have passed; the persistent project release-signing identity remains ungenerated according to the maintainer handoff. The authorized attestation workflow exists but has not been demonstrated on an official signed candidate.
 
 Physical evidence is version- and device-specific. Earlier M193 Go 1 and M194 Go 2 tests established postboot Code 0 on their respective checkpoints. The later integrated 26.11.1 Go 1 baseline also completed postboot validation. These results do not establish physical compatibility of the latest development changes, Go S live success, or feature rendering on every device.
 
 ## Official release policy (planned)
 
-- Keep the source and existing license public. Provide ordinary developer build instructions, not a separate source-build distribution.
+- Keep the source and existing license public. Publish source for transparency and audit. Compilation is maintainer CI infrastructure, not a supported user installation path.
 - Test and compile the tagged source in CI. Compare independent unsigned builds before signing; report the actual hashes and build environment.
 - Record physical acceptance evidence separately, including the exact tested artifact and device.
 - Sign the approved executable with a persistent, project-controlled BYOF Authenticode code-signing key, separate from all installer-generated driver catalog signing keys. Keep the private key outside the repository, release artifacts and executable. Restrict access to a manually approved signing operation; never expose it to pull-request workflows.
@@ -29,7 +29,7 @@ For a released artifact with actual published checksums and provenance:
 ```powershell
 Get-FileHash -Algorithm SHA256 -LiteralPath '.\Finesse.exe'
 Get-AuthenticodeSignature -LiteralPath '.\Finesse.exe' | Format-List Status,StatusMessage,SignerCertificate
-gh attestation verify '.\Finesse.exe' -R DontDoMuch/Finesse
+gh attestation verify '.\Finesse.exe' -R DontDoMuch/Finesse --predicate-type https://github.com/DontDoMuch/Finesse/attestations/signed-candidate-approval/v1
 ```
 
 The Authenticode status may report an untrusted chain for a self-signed certificate; inspection alone is not a complete signature-verification procedure. Use the attestation command only when an attestation actually exists. Complete certificate-pinning verification instructions will accompany the first signed release.

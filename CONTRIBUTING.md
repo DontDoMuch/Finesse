@@ -11,7 +11,7 @@ Code, tests, hardware evidence with personal details removed, build reproducibil
 ## Engineering requirements
 
 - Preserve frozen **M194**; all changes go into a new branch or version.
-- Keep the README's ordinary end-user installation steps prominent. Move technical instructions to supporting documents.
+- Keep the README's ordinary end-user installation steps prominent. Do not advertise or support independent source builds as an installation method.
 - Use the **system-installed Microsoft .NET 10 SDK** exposed through `dotnet` on `PATH`, and repository-relative source paths; do not use a project-local/portable SDK, SDK auto-download, or a maintainer-specific installation directory. The delivered EXE remains self-contained for end users.
 - For each release, verify the original AMD installer authenticity and rederive the INF and DAT transformations; do not reuse pinned 26.11.1 DAT header bytes.
 - Retain the exact compatible hardware routing and per-profile policies.
@@ -24,4 +24,4 @@ Code, tests, hardware evidence with personal details removed, build reproducibil
 
 The repository currently uses the **PolyForm Noncommercial License 1.0.0**. It is source-available under noncommercial terms, **not an OSI-approved open-source license**. Do not assume the code can be commercially redistributed or relicense it without the owner's explicit decision.
 
-See [BUILDING.md](BUILDING.md) for the public-source build roadmap and [VERIFYING.md](VERIFYING.md) for the verification policy.
+See [VERIFYING.md](VERIFYING.md) for the verification policy. CI compilation is a maintainer verification process; only official release executables are supported.
