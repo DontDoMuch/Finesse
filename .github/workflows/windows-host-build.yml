@@ -67,6 +67,49 @@ jobs:
           # Artifact contains the exact runner-verified EXE and independent
           # checksum, not a signed release or a changed/repacked installer.
           Set-Content -LiteralPath (Join-Path $dest 'Finesse.exe.sha256') -Value ("$sha *Finesse.exe") -Encoding ascii
+      - name: Independently rebuild exact commit in a fresh source tree
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $second = Join-Path $env:RUNNER_TEMP 'Finesse-Independent-Source'
+          $dest = Join-Path $env:RUNNER_TEMP 'Finesse-Independent-Build'
+          git clone --no-local --no-hardlinks --no-checkout $env:GITHUB_WORKSPACE $second
+          if ($LASTEXITCODE -ne 0) { throw 'Independent clone failed.' }
+          git -C $second checkout --detach $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { throw 'Independent checkout failed.' }
+          $actual = (git -C $second rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $actual -cne $env:GITHUB_SHA) { throw 'Independent source commit mismatch.' }
+          Push-Location $second
+          try {
+            dotnet publish Source/src/Finesse.WindowsHost/Finesse.WindowsHost.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishReadyToRun=false -p:PublishTrimmed=false -p:DebugType=None --output $dest
+            if ($LASTEXITCODE -ne 0) { throw 'Independent build failed.' }
+          } finally { Pop-Location }
+          $first = Join-Path $env:RUNNER_TEMP 'Finesse-Host-BuildOnly'
+          $exeA = Join-Path $first 'Finesse.exe'
+          $exeB = Join-Path $dest 'Finesse.exe'
+          $hashA = (Get-FileHash -LiteralPath $exeA -Algorithm SHA256).Hash
+          $hashB = (Get-FileHash -LiteralPath $exeB -Algorithm SHA256).Hash
+          $sdk = (dotnet --version).Trim()
+          if ($LASTEXITCODE -ne 0) { throw 'SDK version unavailable.' }
+          $match = $hashA -ceq $hashB
+          [ordered]@{
+            Schema = 'Finesse.IndependentUnsignedBuild.v1'
+            SourceCommit = $actual
+            SdkVersion = $sdk
+            Runner = $env:ImageOS
+            RunnerImageVersion = $env:ImageVersion
+            FirstSha256 = $hashA
+            SecondSha256 = $hashB
+            FirstBytes = (Get-Item -LiteralPath $exeA).Length
+            SecondBytes = (Get-Item -LiteralPath $exeB).Length
+            Match = $match
+            SeparateSourceTrees = $true
+            SeparateRunners = $false
+            Signed = $false
+            PhysicalAcceptanceVerified = $false
+          } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $first 'Finesse-IndependentBuild.json') -Encoding utf8
+          Write-Host "FINESSE_INDEPENDENT_UNSIGNED_BUILD_MATCH=$match FIRST=$hashA SECOND=$hashB SDK=$sdk"
+          if (-not $match) { throw 'Independent unsigned builds differ; inspect evidence before signing.' }
       - name: Attach unsigned Finesse hardware-test EXE (never a GitHub Release)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -74,6 +117,7 @@ jobs:
           path: |
             ${{ runner.temp }}/Finesse-Host-BuildOnly/Finesse.exe
             ${{ runner.temp }}/Finesse-Host-BuildOnly/Finesse.exe.sha256
+            ${{ runner.temp }}/Finesse-Host-BuildOnly/Finesse-IndependentBuild.json
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
