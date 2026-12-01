@@ -3,7 +3,7 @@ name: Finesse Windows executable build (not a release)
 on:
   workflow_dispatch:
   push:
-    branches: [finesse-development]
+    branches: [finesse-development, development/26.11.2]
     paths:
       - 'Source/**'
       - '.github/workflows/windows-host-build.yml'
@@ -126,7 +126,7 @@ jobs:
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: Finesse-26.11.1-Hardware-Test-UNSIGNED-${{ github.sha }}
+          name: Finesse-${{ github.ref_name == 'development/26.11.2' && '26.11.2' || '26.11.1' }}-Hardware-Test-UNSIGNED-${{ github.sha }}
           path: |
             ${{ runner.temp }}/Finesse-Host-BuildOnly/Finesse.exe
             ${{ runner.temp }}/Finesse-Host-BuildOnly/Finesse.exe.sha256

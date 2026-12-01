@@ -16,7 +16,8 @@ namespace Finesse.Compatibility;
 /// </summary>
 internal static class OriginalAmdCatalogRegistration
 {
-    private const string ManagedName = "Finesse-AMD-26111-Official-WHCP.cat";
+    private static string ManagedName => FinesseRelease.Is26112
+        ? "Finesse-AMD-26112-Official-WHCP.cat" : "Finesse-AMD-26111-Official-WHCP.cat";
     private static readonly Guid DriverActionVerify =
         new("F750E6C3-38EE-11D1-85E5-00C04FC295EE");
 
@@ -72,7 +73,7 @@ internal static class OriginalAmdCatalogRegistration
         if (d.RegisteredOriginalCoverage != 14)
         {
             string path = Path.GetFullPath(originalAmdCatalog);
-            string pinned = LiveSigningPreflight.PinnedOriginalAmdMainCatalogSha256;
+            string pinned = FinesseRelease.CatalogSha256;
             if (Sha(path) != pinned)
                 throw new InvalidDataException("FINESSE_REGISTRATION_SOURCE_CAT_CHANGED");
 

@@ -199,6 +199,11 @@ internal static class WindowsAmdSettingsInstall
                         WindowsAmdSettingsMsiIdentity.EnumerateRelatedDesktopProducts();
                     IReadOnlyList<AmdSettings26111.RegisteredProduct> exact =
                         AmdSettings26111.RequireVerifiedBlockers(blockers, registered);
+                    if (FinesseRelease.Is26112 &&
+                        (!Version.TryParse(AmdSettings26111.ProductVersion, out var targetVersion) ||
+                         exact.Any(product => !Version.TryParse(product.Version, out var installedVersion) ||
+                             installedVersion > targetVersion)))
+                        throw new InvalidDataException("FINESSE_NEWER_OR_UNKNOWN_DESKTOP_ADRENALIN_PRESERVED");
                     _ = await RequireGpuAsync();
                     int index = 2;
                     foreach (var product in exact)

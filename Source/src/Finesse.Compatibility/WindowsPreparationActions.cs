@@ -48,7 +48,7 @@ public sealed class WindowsPreparationActions :
         ArgumentException.ThrowIfNullOrWhiteSpace(settings.Pinned7zrExePath);
         ArgumentException.ThrowIfNullOrWhiteSpace(settings.PinnedInf2CatExePath);
         ArgumentException.ThrowIfNullOrWhiteSpace(settings.AuthorizedProfilePolicyRows);
-        _ = Amd26111SourceInventory.ParsePinned26111(settings.Original194ManifestText);
+        _ = FinesseRelease.ParseDesktopManifest(settings.Original194ManifestText);
         _settings = settings;
     }
 
@@ -145,11 +145,11 @@ public sealed class WindowsPreparationActions :
             return FinesseAmdCache.AcquireAsync(_settings.FreshOfficialDownloadRoot,
                 _settings.DownloadProgress, token, _settings.AcquisitionProgress);
         if (!string.IsNullOrWhiteSpace(_settings.LocalOfficialAmdInstaller))
-            return OfficialAmdInstallerVerifier.Verify26111Async(
+            return FinesseRelease.VerifyAsync(
                 _settings.LocalOfficialAmdInstaller, token, _settings.AcquisitionProgress);
-        return OfficialAmd26111Downloader.DownloadFreshAsync(
+        return FinesseRelease.DownloadAsync(
             _settings.FreshOfficialDownloadRoot,
-            progress: _settings.DownloadProgress, cancellationToken: token,
+            progress: _settings.DownloadProgress, token: token,
             acquisitionProgress: _settings.AcquisitionProgress);
     }
 
@@ -158,12 +158,14 @@ public sealed class WindowsPreparationActions :
     {
         ArgumentNullException.ThrowIfNull(source);
         if (source.Sha256 !=
-            OfficialAmd26111SourceContract.VerifiedRelease26111.InstallerSha256)
-            throw new InvalidDataException("FINESSE_EXTRACT_RECEIPT_NOT_AMD26111");
+            FinesseRelease.Source.InstallerSha256)
+            throw new InvalidDataException("FINESSE_EXTRACT_RECEIPT_NOT_PINNED_AMD");
         return Amd26111ArchiveExtraction.ExtractAsync(
             source.FullPath, _settings.Pinned7zrExePath,
             _settings.FreshOriginalExtractionRoot,
-            _settings.Original194ManifestText, token, _settings.PreparationProgress);
+            FinesseRelease.ParseDesktopManifest(_settings.Original194ManifestText),
+            FinesseRelease.Source, FinesseRelease.Is26112 ? FinesseRelease.CatalogSha256 : null,
+            token, _settings.PreparationProgress);
     }
 
     public Task<Amd26111TwoPhasePreparation.PreparationReceipt> BuildUnsignedCandidateAsync(
@@ -175,10 +177,10 @@ public sealed class WindowsPreparationActions :
         var gpu = RequireObservedGpu(device);
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(extracted);
-        if (source.Sha256 != OfficialAmd26111SourceContract.VerifiedRelease26111.InstallerSha256 ||
+        if (source.Sha256 != FinesseRelease.Source.InstallerSha256 ||
             extracted.OriginalFilesVerified != 194 ||
             extracted.SourceManifestSha256 !=
-                Amd26111SourceInventory.PinnedOriginalManifestSha256)
+                FinesseRelease.ManifestSha256)
             throw new InvalidDataException("FINESSE_PREPARE_SOURCE_RECEIPT_INVALID");
         return Amd26111TwoPhasePreparation.VerifyAndStageAsync(
             source.FullPath, extracted.DisplayRoot,
@@ -192,7 +194,9 @@ public sealed class WindowsPreparationActions :
         ArgumentNullException.ThrowIfNull(prepared);
         var result = await Amd26111UnsignedCatalogGenerator.GenerateAsync(
             prepared.UnsignedStage, prepared.Candidate,
-            _settings.Original194ManifestText, _settings.PinnedInf2CatExePath, token, _settings.PreparationProgress);
+            FinesseRelease.ParseDesktopManifest(_settings.Original194ManifestText),
+            FinesseRelease.CandidateManifestHash(prepared.Candidate.Profile), FinesseRelease.Source,
+            _settings.PinnedInf2CatExePath, token, _settings.PreparationProgress);
         return new LifecycleSequence.GeneratedCatalog(
             result.UnsignedCatalogPath, result.Sha256,
             result.VerifiedDriverFiles, result.CatalogContainsSigners);

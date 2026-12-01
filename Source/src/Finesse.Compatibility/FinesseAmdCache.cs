@@ -10,7 +10,7 @@ internal static class FinesseAmdCache
         CancellationToken token,
         IProgress<(string Phase, long Copied, long Total)>? acquisitionProgress = null)
     {
-        var contract = OfficialAmd26111SourceContract.VerifiedRelease26111;
+        var contract = FinesseRelease.Source;
         string? cache = null;
         try { cache = Path.Combine(FinessePaths.AmdCacheRoot(), contract.InstallerFileName); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException) { }
@@ -45,10 +45,10 @@ internal static class FinesseAmdCache
                         acquisitionProgress?.Report(("Copying cached AMD package", copied, contract.ExactInstallerBytes));
                     }
                 }
-                await OfficialAmdInstallerVerifier.Verify26111Async(staged, token, acquisitionProgress);
+                await FinesseRelease.VerifyAsync(staged, token, acquisitionProgress);
                 acquisitionProgress?.Report(("Finalizing protected AMD package", 0, 0));
                 Directory.Move(attempt, root);
-                return await OfficialAmdInstallerVerifier.Verify26111Async(
+                return await FinesseRelease.VerifyAsync(
                     Path.Combine(root, contract.InstallerFileName), token, acquisitionProgress);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException or InvalidDataException)
@@ -64,6 +64,6 @@ internal static class FinesseAmdCache
         }
         // Only official AMD acquisition supplies the fallback. Persistent cache
         // publishing is deferred to a non-elevated user-context operation.
-        return await OfficialAmd26111Downloader.DownloadFreshAsync(root, progress, token, acquisitionProgress);
+        return await FinesseRelease.DownloadAsync(root, progress, token, acquisitionProgress);
     }
 }

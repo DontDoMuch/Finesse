@@ -12,11 +12,19 @@ namespace Finesse.Compatibility;
 /// setter, no additional download, no driver binding or restart.</summary>
 internal static class WindowsDvr26111
 {
-    internal const string ProductCode = "{950E3302-BBCC-4AFE-9834-6AF9B8C8BBE2}";
-    internal const string ProductVersion = "26.20.26313.2245";
+    internal static string ProductCode => FinesseRelease.Is26112
+        ? "{25CDAD6A-C18B-4BA7-9380-1FCD366B8497}"
+        : "{950E3302-BBCC-4AFE-9834-6AF9B8C8BBE2}";
+    internal static string ProductVersion => FinesseRelease.Is26112
+        ? "26.20.26320.1325"
+        : "26.20.26313.2245";
     internal const string ProductName = "AMD DVR";
-    internal const long MsiBytes = 47_251_456;
-    internal const string MsiSha256 = "81EA1D60FDED46BF4F6D5695216131AA16821461674E406C999EDF23B9B64A7D";
+    internal static long MsiBytes => FinesseRelease.Is26112
+        ? 47_271_936
+        : 47_251_456;
+    internal static string MsiSha256 => FinesseRelease.Is26112
+        ? "16D7E770DF78C7B3DC0B24EAFE1BD113BD6F00F15A335A7A53784FEE58CE4413"
+        : "81EA1D60FDED46BF4F6D5695216131AA16821461674E406C999EDF23B9B64A7D";
     internal const string UpgradeCode = "{C3B77F8F-F1FB-4CB6-8098-5AC21D8C5F36}";
 
     internal static bool MatchesSourceHash(string? hash) =>

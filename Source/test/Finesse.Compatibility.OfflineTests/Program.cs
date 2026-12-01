@@ -25,6 +25,36 @@ if (args.Length > 0 && args[0] == "--pinned-tool-runtime-probe")
     return;
 }
 
+if (args is ["--desktop-26112-contract-probe", var manifestPath, var previousManifestPath])
+{
+    FinesseRelease.Select26112Desktop();
+    var inventory = FinesseRelease.ParseDesktopManifest(File.ReadAllText(manifestPath));
+    var files = inventory.Entries.ToDictionary(file => file.Relative,
+        file => file.Sha256, StringComparer.OrdinalIgnoreCase);
+    if (FinesseRelease.Source.DriverVersion != "32.0.32029.2010" ||
+        FinesseRelease.Source.DriverVersion != AmdSettings26111.TargetDriverVersion ||
+        PostbootTicketContract.TaskPrefix != "Finesse-26.11.2-Postboot-" ||
+        (OperatingSystem.IsWindows() &&
+         !Path.GetFileName(FinessePaths.AmdCacheRoot()).Equals("26.11.2", StringComparison.Ordinal)) ||
+        AmdDualTrustTargets.DesktopTargets.Count != 14 ||
+        AmdDualTrustTargets.DesktopTargets.Any(target =>
+            !files.TryGetValue(target.Relative, out var hash) || hash != target.OriginalSha256) ||
+        files[AmdSettings26111.SourceCccRelative] != AmdSettings26111.CccSha256 ||
+        files[WindowsFsr26111.ProviderRelative] != WindowsFsr26111.ProviderSha256)
+        throw new InvalidDataException("Desktop 26.11.2 contract does not match its pinned source.");
+
+    try
+    {
+        _ = FinesseRelease.ParseDesktopManifest(File.ReadAllText(previousManifestPath));
+        throw new InvalidOperationException("Desktop accepted the 26.11.1 manifest.");
+    }
+    catch (InvalidDataException)
+    {
+        Console.WriteLine("FINESSE_DESKTOP_26112_CONTRACT_PASS");
+    }
+    return;
+}
+
 // Vendor-independent synthetic fixtures. These tests do not assert a valid
 // release-specific MetroHash header or GPU driver installation success.
 int passed = 0;

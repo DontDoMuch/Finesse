@@ -41,7 +41,7 @@ internal static class LiveCatalogSigner
         }
         if (Hash(verified.UnsignedMainCatalog) != verified.UnsignedCatalogSha256 ||
             Hash(verified.PinnedSignTool) != LiveSigningPreflight.PinnedMicrosoftSignToolSha256 ||
-            Hash(verified.OriginalAmdCatalog) != LiveSigningPreflight.PinnedOriginalAmdMainCatalogSha256)
+            Hash(verified.OriginalAmdCatalog) != FinesseRelease.CatalogSha256)
             throw new InvalidDataException("FINESSE_SIGN_FILE_CHANGED_AFTER_PREFLIGHT");
         VerifyAllMembers(verified);
         string dir = verified.EvidenceDirectory;
@@ -121,7 +121,7 @@ internal static class LiveCatalogSigner
         string finalSha = Hash(verified.UnsignedMainCatalog);
         VerifyAllMembers(verified);
         if (Hash(verified.OriginalAmdCatalog) !=
-                LiveSigningPreflight.PinnedOriginalAmdMainCatalogSha256)
+                FinesseRelease.CatalogSha256)
             throw new InvalidDataException("FINESSE_SIGN_ORIGINAL_AMD_CATALOG_CHANGED");
         if (p.GetProperty("CatalogSha256").GetString() != finalSha ||
             finalSha == verified.UnsignedCatalogSha256)
@@ -154,7 +154,7 @@ internal static class LiveCatalogSigner
             string relative = Path.GetRelativePath(verified.PackageRoot, file)
                 .Replace('\\', '/');
             Amd26111SourceInventory.ValidateRelative(relative);
-            if (relative.Equals("u0206030.cat", StringComparison.OrdinalIgnoreCase))
+            if (relative.Equals(FinesseRelease.Source.OriginalMainCatalogRelative, StringComparison.OrdinalIgnoreCase))
                 continue;
             if (!verified.ExpectedMemberHashes.TryGetValue(relative, out string? sha) ||
                 sha != FileSha(file))

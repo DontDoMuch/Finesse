@@ -40,7 +40,7 @@ public static class DualCatalogCoverage
         if (snapshot.Files.Count != 14)
             throw new InvalidDataException("FINESSE_DUAL_TRUST_EXACTLY_14_TARGETS_REQUIRED");
 
-        var expected = AmdDualTrustTargets.For26111.ToDictionary(
+        var expected = AmdDualTrustTargets.DesktopTargets.ToDictionary(
             t => t.Relative, t => t.OriginalSha256,
             StringComparer.OrdinalIgnoreCase);
         var errors = new List<string>();

@@ -13,6 +13,7 @@ internal static class Program
     {
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("Finesse supports Windows only.");
+        FinesseRelease.Select26112Desktop();
         // Read-only CI probe: validate the actual bundled manifest before any
         // UI, identity, elevation, driver or workspace operation.
         if (args.Length == 1 && args[0] == "--verify-embedded-manifest")
@@ -192,7 +193,7 @@ internal static class Program
         // The original inventory validates every source SHA before any
         // signing or driver binding. The EXE contains only SHA manifests,
         // never AMD original INF/DAT/SYS/DLL/CAT bytes.
-        _ = Amd26111SourceInventory.ParsePinned26111(original);
+        _ = FinesseRelease.ParseDesktopManifest(original);
         return original;
     }
 

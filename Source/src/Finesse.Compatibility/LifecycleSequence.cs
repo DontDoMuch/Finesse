@@ -144,15 +144,15 @@ public static class LifecycleSequence
             Advance(Step.AcquireAmdDriver, "Verifying the official AMD installer");
             var source = await actions.AcquireVerifiedAmdInstallerAsync(token);
             if (source is null ||
-                source.Sha256 != OfficialAmd26111SourceContract.VerifiedRelease26111.InstallerSha256 ||
-                source.Bytes != OfficialAmd26111SourceContract.VerifiedRelease26111.ExactInstallerBytes ||
+                source.Sha256 != FinesseRelease.Source.InstallerSha256 ||
+                source.Bytes != FinesseRelease.Source.ExactInstallerBytes ||
                 string.IsNullOrWhiteSpace(source.SignerThumbprint))
                 throw new InvalidDataException("FINESSE_LIFECYCLE_AMD_SOURCE_RECEIPT_MISMATCH");
 
             Advance(Step.ExtractAmdDriver, "Checking the original AMD graphics files");
             var extracted = await actions.ExtractOriginalAmdAsync(source, token);
             if (extracted is null || extracted.OriginalFilesVerified != 194 ||
-                extracted.SourceManifestSha256 != Amd26111SourceInventory.PinnedOriginalManifestSha256 ||
+                extracted.SourceManifestSha256 != FinesseRelease.ManifestSha256 ||
                 string.IsNullOrWhiteSpace(extracted.OriginalCatalogSha256))
                 throw new InvalidDataException("FINESSE_LIFECYCLE_ORIGINAL_194_FILES_UNVERIFIED");
 
@@ -164,7 +164,7 @@ public static class LifecycleSequence
                 prepared.UnsignedStage.VerifiedFiles != 194 ||
                 prepared.UnsignedStage.SignedOrInstallable ||
                 prepared.UnsignedStage.CandidateInventorySha256 !=
-                    Amd26111SourceInventory.PinnedCandidateManifestHash(device.Profile) ||
+                    FinesseRelease.CandidateManifestHash(device.Profile) ||
                 prepared.Installer.Sha256 != source.Sha256)
                 throw new InvalidDataException("FINESSE_LIFECYCLE_UNSIGNED_CANDIDATE_IDENTITY_FAILED");
 
@@ -186,7 +186,7 @@ public static class LifecycleSequence
             if (bound is null || !bound.SignedOnce ||
                 bound.DualTrustedCriticalFiles is < 0 or > 14 ||
                 bound.TargetDriverVersion !=
-                    OfficialAmd26111SourceContract.VerifiedRelease26111.DriverVersion ||
+                    FinesseRelease.Source.DriverVersion ||
                 string.IsNullOrWhiteSpace(bound.PublishedInf) ||
                 string.IsNullOrWhiteSpace(bound.MainSignedCatalogSha256))
                 throw new InvalidDataException("FINESSE_LIFECYCLE_SIGN_BIND_CORE_IDENTITY_INCOMPLETE");

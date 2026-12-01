@@ -10,8 +10,12 @@ namespace Finesse.Compatibility;
 /// No frontend capability spoof, ML frame generation change, or AMD binary edit.</summary>
 internal static class WindowsFsr26111
 {
-    internal const string ProviderSha256 = "95176889A16DFDC1F1DFF4C3C535301065F2DC1761519A0C92FE2067EDBC6218";
-    internal const string ProviderRelative = "B026778/amdxcffx64.dll";
+    internal static string ProviderSha256 => FinesseRelease.Is26112
+        ? "E892012E6CCD53ED51986B9EAD9CB10D965E28CE1F45E6FF80BCF3474636AD36"
+        : "95176889A16DFDC1F1DFF4C3C535301065F2DC1761519A0C92FE2067EDBC6218";
+    internal static string ProviderRelative => FinesseRelease.Is26112
+        ? "B026806/amdxcffx64.dll"
+        : "B026778/amdxcffx64.dll";
 
     internal static bool RequiresOverride(HandheldProfile profile) =>
         profile == HandheldProfiles.Go1 || profile == HandheldProfiles.GoS;
@@ -50,7 +54,7 @@ internal static class WindowsFsr26111
                 status = "NATIVE_CONFIGURATION_PRESERVED";
                 return;
             }
-            if (originalExtraction.SourceManifestSha256 != Amd26111SourceInventory.PinnedOriginalManifestSha256 ||
+            if (originalExtraction.SourceManifestSha256 != FinesseRelease.ManifestSha256 ||
                 assigned.TargetDriverVersion != AmdSettings26111.TargetDriverVersion ||
                 (await WindowsPrebootObservation.ObserveAsync(device, assigned, token))
                     .Classification == LifecycleSequence.PrebootState.Reject)
@@ -62,9 +66,9 @@ internal static class WindowsFsr26111
             if (!MatchesProvider(sourceHash))
                 throw new InvalidDataException("FINESSE_FSR_ORIGINAL_PROVIDER_HASH_MISMATCH");
             var package = WindowsDriverStoreLocator.Locate(assigned.PublishedInf);
-            if (!string.Equals(Path.GetFileName(package.DriverStoreInfPath), "u0206030.inf",
+            if (!string.Equals(Path.GetFileName(package.DriverStoreInfPath), FinesseRelease.Source.OriginalInfRelative,
                     StringComparison.OrdinalIgnoreCase) ||
-                !string.Equals(Hash(Path.Combine(package.DriverStoreRoot, "u0206030.cat")),
+                !string.Equals(Hash(Path.Combine(package.DriverStoreRoot, FinesseRelease.Source.OriginalMainCatalogRelative)),
                     assigned.MainSignedCatalogSha256, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("FINESSE_FSR_ASSIGNED_PACKAGE_MISMATCH");
             providerPath = Path.Combine(package.DriverStoreRoot,

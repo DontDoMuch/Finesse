@@ -13,7 +13,7 @@ public static class PostbootTicketContract
     public const string StateFileName = "Finesse-Postboot-State.json";
     internal const string LegacyStateFileName = "M195-Postboot-State.json";
     public const string ExecutableName = "Finesse.exe";
-    public const string TaskPrefix = "Finesse-26.11.1-Postboot-";
+    public static string TaskPrefix => $"Finesse-{FinesseRelease.Version}-Postboot-";
     internal const string LegacyTaskPrefix = "Finesse-M195-Postboot-";
 
     public static void RequireValid(LifecycleSequence.PendingPostboot state)
@@ -25,12 +25,12 @@ public static class PostbootTicketContract
             string.IsNullOrWhiteSpace(state.InstanceId) ||
             HandheldProfiles.Resolve(state.ExactHardwareId) is null ||
             !string.Equals(state.ExpectedDriverVersion,
-                OfficialAmd26111SourceContract.VerifiedRelease26111.DriverVersion,
+                FinesseRelease.Source.DriverVersion,
                 StringComparison.Ordinal) ||
             string.IsNullOrWhiteSpace(state.OriginalDriverVersion) ||
             !IsSha(state.ExpectedInstallerSha256) ||
             !string.Equals(state.ExpectedInstallerSha256,
-                OfficialAmd26111SourceContract.VerifiedRelease26111.InstallerSha256,
+                FinesseRelease.Source.InstallerSha256,
                 StringComparison.Ordinal) ||
             !IsSha(state.ExpectedMainCatalogSha256) ||
             !IsBootUtc(state.RegisteredBootIdentity))

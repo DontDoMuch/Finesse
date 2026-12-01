@@ -43,6 +43,42 @@ public static class AmdDualTrustTargets
                 "B15E0AF75AC379D5C723F1FE46C4E8A7FA01D5C5AA7E922A708914D62311B804")
         });
 
+    public static IReadOnlyList<CriticalTarget> For26112 { get; } =
+        Array.AsReadOnly(new[]
+        {
+            new CriticalTarget("B026806/amdkmdag.sys",
+                "84BF65785C9D59206D9800915FDD4B4A5CF13A702836347124328E7A780F57CD"),
+            new CriticalTarget("B026806/amdxc32.dll",
+                "0370F2146F85F97CCC7F4A914A4896A3B2348DD39502B863B196D3C0D2EBE4D5"),
+            new CriticalTarget("B026806/amdxc64.dll",
+                "67B564E684796142371AF3BF5BA04055FD9301FD3501F508113FA9EF0034B779"),
+            new CriticalTarget("B026806/amdxcffx64.dll",
+                "E892012E6CCD53ED51986B9EAD9CB10D965E28CE1F45E6FF80BCF3474636AD36"),
+            new CriticalTarget("B026806/amdxcstub32.dll",
+                "9FA0B2216D2E4869F933977F9AC36DBB3E01625FE1064820D5B4F52893DE5605"),
+            new CriticalTarget("B026806/amdxcstub64.dll",
+                "EF70BD34D70AAE8D3C815CEE1044D7D75FFC7D10FB64B80CBF6F6F322461348C"),
+            new CriticalTarget("B026806/amdxn32.dll",
+                "CBBBCEB7273BE59C4D0EE9ED81CCADDB6749167EEEB4380EF6E12B0165A0F5C4"),
+            new CriticalTarget("B026806/amdxn64.dll",
+                "D29A8164417222E29E17F6DE48AAC2DBB2B2383FD32AE3089F49A29B763BF9DE"),
+            new CriticalTarget("B026806/amdxx32.dll",
+                "455F2BD9908951814AE2591F16D571B2723EA6639D9CBDB0072E6960E1FD0FEC"),
+            new CriticalTarget("B026806/amdxx64.dll",
+                "B3FD6EF2DE66524667D8962A5B535FC1421F53A5AD876497567C9D8563CE7FD3"),
+            new CriticalTarget("B026806/atidx9loader32.dll",
+                "D5C2930B3D4B76FDE80B47C2E9C5B7C3BE20C1B5419FE973EBA1C8F985D0B0D4"),
+            new CriticalTarget("B026806/atidx9loader64.dll",
+                "F6B0DDA0A67C49CA580B1AAAFDCB3874014142650A9CE8EB310D9FD198CD2C7A"),
+            new CriticalTarget("B026806/atidxxstub32.dll",
+                "C92AC0AED523F1C6C2F5AD8459C6B4B507D40DA3F908F1ABDA02203ECF9B1117"),
+            new CriticalTarget("B026806/atidxxstub64.dll",
+                "7042D81CC1549FF9339A07427DB8F9A7BD0B8294F7F381D1C352E40211B48661")
+        });
+
+    internal static IReadOnlyList<CriticalTarget> DesktopTargets =>
+        FinesseRelease.Is26112 ? For26112 : For26111;
+
     public static void VerifySourceInventory(
         AmdVerifiedSourceInventory original)
     {

@@ -9,20 +9,34 @@ namespace Finesse.Compatibility;
 /// </summary>
 public static class AmdSettings26111
 {
-    public const string TargetDriverVersion = "32.0.32015.16001";
-    public const string SourceCccRelative = "B026778/ccc2_install.exe";
-    public const long CccBytes = 246_780_968;
-    public const string CccSha256 =
-        "4E3437C2DFF51B6B72A814A010F77679B273A8C355AB849BAD836206FB9B3915";
+    public static string TargetDriverVersion => FinesseRelease.Is26112
+        ? "32.0.32029.2010"
+        : "32.0.32015.16001";
+    public static string SourceCccRelative => FinesseRelease.Is26112
+        ? "B026806/ccc2_install.exe"
+        : "B026778/ccc2_install.exe";
+    public static long CccBytes => FinesseRelease.Is26112
+        ? 246_886_136
+        : 246_780_968;
+    public static string CccSha256 => FinesseRelease.Is26112
+        ? "538F6E0DB034C596230527B41054BE051252F276E395838ADB72E088F7021818"
+        : "4E3437C2DFF51B6B72A814A010F77679B273A8C355AB849BAD836206FB9B3915";
     public const string MsiRelative = "CN/cnext/cnext64/ccc-next64.msi";
-    public const long MsiBytes = 155_561_984;
-    public const string MsiSha256 =
-        "B1AFF2C1494877E15E23025D6B09F898E8E422777DA00CA013695181D7F116F2";
-    public const string ProductCode = "{9E860308-0949-4D1D-BABD-980EEC7CE8CD}";
+    public static long MsiBytes => FinesseRelease.Is26112
+        ? 155_627_520
+        : 155_561_984;
+    public static string MsiSha256 => FinesseRelease.Is26112
+        ? "56349B7C4BEB862A11A75255A90FE0E177DC9430D00549A0334547B6057A879E"
+        : "B1AFF2C1494877E15E23025D6B09F898E8E422777DA00CA013695181D7F116F2";
+    public static string ProductCode => FinesseRelease.Is26112
+        ? "{E3BB2460-DEAA-497C-AE8F-C32498867CB7}"
+        : "{9E860308-0949-4D1D-BABD-980EEC7CE8CD}";
     public const string UpgradeCode = "{A837E2B7-5BA6-4286-BC21-A002FCDD9A85}";
     public const string ProductName = "AMD Settings";
     public const string PublisherContains = "Advanced Micro Devices";
-    public const string ProductVersion = "2026.1109.2249.2112";
+    public static string ProductVersion => FinesseRelease.Is26112
+        ? "2026.1116.1328.2112"
+        : "2026.1109.2249.2112";
     public const string Portable7zipReleaseSha256 =
         "9B697F65ECC2D9B0152F5EE96D72DDE522A7827690349D9307935DACF40F42EC";
     public const string Portable7zipReleaseFileName = "7z2606-x64.exe";

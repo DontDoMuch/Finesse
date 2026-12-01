@@ -38,7 +38,7 @@ internal static class WindowsStep8Native
 
         if (prepared.Candidate.Profile != device.Profile ||
             prepared.Installer.Sha256 !=
-                OfficialAmd26111SourceContract.VerifiedRelease26111.InstallerSha256)
+                FinesseRelease.Source.InstallerSha256)
             throw new InvalidDataException("FINESSE_STEP8_PREPARED_RECEIPT_WRONG_PROFILE_OR_RELEASE");
 
         string receipt = Path.Combine(preflight.EvidenceDirectory,

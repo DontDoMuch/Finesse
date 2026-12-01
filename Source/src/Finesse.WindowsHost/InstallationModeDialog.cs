@@ -28,7 +28,7 @@ internal sealed class InstallationModeDialog : Form
         var panel = ResponsiveLayout.ScrollStack(this, Back, out var root);
         Controls.Add(panel);
         ResponsiveLayout.Append(root, MakeLabel("Finesse", Bright, 25f, true));
-        ResponsiveLayout.Append(root, MakeLabel(device + "  •  AMD 26.11.1", Good, 10f));
+        ResponsiveLayout.Append(root, MakeLabel(device + "  •  AMD 26.11.2", Good, 10f));
         ResponsiveLayout.Append(root, MakeLabel(confirmDriverOnly
             ? "Continue with driver-only installation?"
             : "Install AMD Software: Adrenalin Edition?", Bright, 17f, true));

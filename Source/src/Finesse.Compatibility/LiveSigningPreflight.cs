@@ -37,22 +37,22 @@ public static class LiveSigningPreflight
         ArgumentException.ThrowIfNullOrWhiteSpace(signToolExe);
 
         AmdVerifiedSourceInventory originals =
-            Amd26111SourceInventory.ParsePinned26111(original194ManifestText);
+            FinesseRelease.ParseDesktopManifest(original194ManifestText);
         string candidateManifest =
-            Amd26111SourceInventory.PinnedCandidateManifestHash(candidate.Profile);
+            FinesseRelease.CandidateManifestHash(candidate.Profile);
         if (staged.VerifiedFiles != 194 || staged.SignedOrInstallable ||
             unsigned.VerifiedDriverFiles != 194 || unsigned.CatalogContainsSigners ||
             unsigned.ExitCode != 0 ||
             staged.OriginalInventorySha256 != originals.CanonicalSha256 ||
             staged.CandidateInventorySha256 != candidateManifest ||
             Amd26111SourceInventory.CandidateManifestSha256(
-                originals, candidate) != candidateManifest)
+                originals, candidate, FinesseRelease.Source) != candidateManifest)
             throw new InvalidDataException("FINESSE_LIVE_SIGN_INVALID_SOURCE_OR_CANDIDATE_RECEIPT");
 
         string root = Path.GetFullPath(staged.PackageRoot);
-        string inf = Path.Combine(root, "u0206030.inf");
-        string dat = Path.Combine(root, "B026778", "amdgcf.dat");
-        string catalog = Path.Combine(root, "u0206030.cat");
+        string inf = Path.Combine(root, FinesseRelease.Source.OriginalInfRelative);
+        string dat = Path.Combine(root, FinesseRelease.Source.OriginalDatRelative);
+        string catalog = Path.Combine(root, FinesseRelease.Source.OriginalMainCatalogRelative);
         string originalCatalog = Path.GetFullPath(staged.PreservedOriginalCatalog);
         string signTool = Path.GetFullPath(signToolExe);
         string evidence = Path.GetDirectoryName(Path.GetFullPath(staged.EvidencePath)) ??
@@ -70,7 +70,7 @@ public static class LiveSigningPreflight
             throw new InvalidDataException("FINESSE_LIVE_SIGN_FILE_IDENTITY_MISMATCH");
         if (HashFile(signTool) != PinnedMicrosoftSignToolSha256)
             throw new InvalidDataException("FINESSE_LIVE_SIGN_MICROSOFT_TOOL_SHA_MISMATCH");
-        if (HashFile(originalCatalog) != PinnedOriginalAmdMainCatalogSha256 ||
+        if (HashFile(originalCatalog) != FinesseRelease.CatalogSha256 ||
             HashFile(originalCatalog) != staged.OriginalCatalogSha256)
             throw new InvalidDataException("FINESSE_LIVE_SIGN_ORIGINAL_AMD_CATALOG_CHANGED");
         if (HashFile(catalog) != unsigned.Sha256 ||
@@ -84,9 +84,9 @@ public static class LiveSigningPreflight
         var expected = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (AmdSourceFileProof proof in originals.Entries)
         {
-            string sha = proof.Relative.Equals("u0206030.inf",
+            string sha = proof.Relative.Equals(FinesseRelease.Source.OriginalInfRelative,
                 StringComparison.OrdinalIgnoreCase) ? candidate.InfSha256 :
-                proof.Relative.Equals("B026778/amdgcf.dat",
+                proof.Relative.Equals(FinesseRelease.Source.OriginalDatRelative,
                 StringComparison.OrdinalIgnoreCase) ? candidate.DatSha256 : proof.Sha256;
             if (!expected.TryAdd(proof.Relative, sha))
                 throw new InvalidDataException("FINESSE_LIVE_SIGN_DUPLICATE_FILE_CONTRACT");
@@ -102,7 +102,7 @@ public static class LiveSigningPreflight
             RejectReparseAncestor(file);
             string relative = Path.GetRelativePath(root, file).Replace('\\', '/');
             Amd26111SourceInventory.ValidateRelative(relative);
-            if (relative.Equals("u0206030.cat", StringComparison.OrdinalIgnoreCase))
+            if (relative.Equals(FinesseRelease.Source.OriginalMainCatalogRelative, StringComparison.OrdinalIgnoreCase))
                 continue;
             if (!expected.Remove(relative, out string? hash) || HashFile(file) != hash)
                 throw new InvalidDataException("FINESSE_LIVE_SIGN_SOURCE_FILE_CHANGED: " + relative);

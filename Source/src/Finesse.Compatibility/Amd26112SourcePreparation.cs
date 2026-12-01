@@ -9,9 +9,9 @@ public static class Amd26112SourcePreparation
     private static readonly OfficialAmd26111SourceContract Contract =
         OfficialAmd26111SourceContract.VerifiedRelease26112;
 
-    private const string SourceManifestSha256 =
+    internal const string SourceManifestSha256 =
         "09B2E1B8CC965E4694CA9D0DDFB422B6C9FC15D601B4EDA848BAAE4D6CB8A82C";
-    private const string OriginalCatalogSha256 =
+    internal const string OriginalCatalogSha256 =
         "1B53FA77D2C0CD1BE20D5A044F6A60895945AB3BC5447F612D7EC75ECFE8E954";
     private const string ReleaseMarker =
         "26.20.29.02-261116a-206168C-AMD-Software-Adrenalin-Edition";
@@ -49,8 +49,20 @@ public static class Amd26112SourcePreparation
         string freshOutputDirectory, string? inf2Cat, CancellationToken token)
     {
         string policy = FrozenProfileRegistryPolicies.RequireAuthorized(profile);
-        (string expectedProfileInf, string expectedCleanedInf, string expectedDat,
-            string expectedInventory) = profile.Id switch
+        var pins = PinsFor(profile);
+        var candidate = await BuildCandidateAsync(displayRoot, profile, policy, token);
+        var staged = await AmdSourceFirstStager.StageAsync(
+            displayRoot, freshOutputDirectory, inventory, candidate,
+            pins.Inventory, Contract, OriginalCatalogSha256, token, null);
+        if (inf2Cat is not null)
+            await Amd26111UnsignedCatalogGenerator.GenerateAsync(
+                staged, candidate, inventory, pins.Inventory, Contract, inf2Cat, token, null);
+        return staged;
+    }
+
+    internal static (string ProfileInf, string CleanedInf, string Dat, string Inventory)
+        PinsFor(HandheldProfile profile) =>
+        profile.Id switch
         {
             "LegionGo1" => (
                 "0C7E3D1E29E87BA24D05E81C32F4B5A4BA6DE56F4D710CBA4801266D8F19A191",
@@ -69,6 +81,11 @@ public static class Amd26112SourcePreparation
                 "690E644C8E9767D0056EBCB22F25CDF2C6AF1D3F645BCBEA9D25E0D9B52E487A"),
             _ => throw new InvalidDataException("Unsupported 26.11.2 profile.")
         };
+
+    internal static async Task<Amd26111CandidateRecipe.VerifiedCandidate> BuildCandidateAsync(
+        string displayRoot, HandheldProfile profile, string policy, CancellationToken token)
+    {
+        var (expectedProfileInf, expectedCleanedInf, expectedDat, _) = PinsFor(profile);
 
         byte[] originalInf = await File.ReadAllBytesAsync(
             Path.Combine(displayRoot, Contract.OriginalInfRelative), token);
@@ -94,14 +111,7 @@ public static class Amd26112SourcePreparation
             AmdInfSourceRebuilder.Sha256(dat) != expectedDat)
             throw new InvalidDataException("AMD 26.11.2 rebuilt INF/DAT hashes do not match.");
 
-        var candidate = new Amd26111CandidateRecipe.VerifiedCandidate(
+        return new Amd26111CandidateRecipe.VerifiedCandidate(
             profile, inf, dat, expectedCleanedInf, expectedDat, ReleaseMarker);
-        var staged = await AmdSourceFirstStager.StageAsync(
-            displayRoot, freshOutputDirectory, inventory, candidate,
-            expectedInventory, Contract, OriginalCatalogSha256, token, null);
-        if (inf2Cat is not null)
-            await Amd26111UnsignedCatalogGenerator.GenerateAsync(
-                staged, candidate, inventory, expectedInventory, Contract, inf2Cat, token, null);
-        return staged;
     }
 }

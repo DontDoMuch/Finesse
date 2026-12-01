@@ -170,8 +170,9 @@ internal sealed class WindowsFullLifecycleActions :
         // hashes. Never fabricate an Inf2Cat.Result from its reduced DTO.
         _unsignedResult = await Amd26111UnsignedCatalogGenerator.GenerateAsync(
             prepared.UnsignedStage, prepared.Candidate,
-            _settings.Preparation.Original194ManifestText,
-            _settings.Preparation.PinnedInf2CatExePath, token);
+            FinesseRelease.ParseDesktopManifest(_settings.Preparation.Original194ManifestText),
+            FinesseRelease.CandidateManifestHash(prepared.Candidate.Profile), FinesseRelease.Source,
+            _settings.Preparation.PinnedInf2CatExePath, token, null);
         _unsigned = new LifecycleSequence.GeneratedCatalog(
             _unsignedResult.UnsignedCatalogPath, _unsignedResult.Sha256,
             _unsignedResult.VerifiedDriverFiles,

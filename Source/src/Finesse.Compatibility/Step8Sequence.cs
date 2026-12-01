@@ -87,7 +87,7 @@ public static class Step8Sequence
                 !string.Equals(assignment.PublishedInf, published,
                     StringComparison.OrdinalIgnoreCase) ||
                 !string.Equals(assignment.DriverVersion,
-                    OfficialAmd26111SourceContract.VerifiedRelease26111.DriverVersion,
+                    FinesseRelease.Source.DriverVersion,
                     StringComparison.Ordinal) ||
                 assignment.ProblemCode is not (0 or 43))
                 throw new InvalidDataException("FINESSE_STEP8_BIND_ASSIGNMENT_NOT_VERIFIED");

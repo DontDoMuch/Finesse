@@ -116,7 +116,7 @@ internal static class PostbootEvidenceExporter
             FinessePaths.ReportsRoot());
         RejectReparseAncestors(reports);
         Directory.CreateDirectory(reports);
-        string archiveBaseName = "Finesse-26.11.1-Postboot-" + transactionId;
+        string archiveBaseName = PostbootTicketContract.TaskPrefix + transactionId;
         string finalZip = Path.Combine(reports, archiveBaseName + ".zip");
         string shaFile = Path.Combine(reports, archiveBaseName + ".zip.sha256");
         string temporary = Path.Combine(reports, "." + archiveBaseName +

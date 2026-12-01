@@ -26,6 +26,9 @@ jobs:
       - name: Run compatibility checks
         shell: pwsh
         run: dotnet run --project Source/test/Finesse.Compatibility.OfflineTests --configuration Release
+      - name: Check desktop release routing and source pins
+        shell: pwsh
+        run: dotnet run --no-build --project Source/test/Finesse.Compatibility.OfflineTests --configuration Release -- --desktop-26112-contract-probe Source/contracts/releases/amd-26.11.2-original-194.sha256 Source/contracts/releases/amd-26.11.1-original-194.sha256
       - name: Acquire pinned portable tools
         shell: pwsh
         run: |

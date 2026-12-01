@@ -52,7 +52,7 @@ internal static class WindowsDriverStoreStage
                 StringComparison.OrdinalIgnoreCase) ||
             HashFile(signed.CatalogPath) != signed.SignedCatalogSha256 ||
             HashFile(preflight.OriginalAmdCatalog) !=
-                LiveSigningPreflight.PinnedOriginalAmdMainCatalogSha256)
+                FinesseRelease.CatalogSha256)
             throw new InvalidDataException("FINESSE_STAGE_SIGNER_OR_CATALOG_NOT_VERIFIED");
 
         // Re-identify the unique present device immediately before native

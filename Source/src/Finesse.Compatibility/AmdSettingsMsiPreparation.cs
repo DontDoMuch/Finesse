@@ -31,14 +31,14 @@ internal static class AmdSettingsMsiPreparation
         ArgumentNullException.ThrowIfNull(extracted);
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("AMD Settings extraction requires Windows.");
-        var sourceContract = OfficialAmd26111SourceContract.VerifiedRelease26111;
+        var sourceContract = FinesseRelease.Source;
         if (originalAmd.Sha256 != sourceContract.InstallerSha256 ||
             originalAmd.Bytes != sourceContract.ExactInstallerBytes ||
             extracted.SourceManifestSha256 !=
-                Amd26111SourceInventory.PinnedOriginalManifestSha256 ||
+                FinesseRelease.ManifestSha256 ||
             extracted.OriginalFilesVerified != 194)
             throw new InvalidDataException("FINESSE_ORIGINAL_AMD_SOURCE_NOT_VERIFIED");
-        var actualAmd = await OfficialAmdInstallerVerifier.Verify26111Async(
+        var actualAmd = await FinesseRelease.VerifyAsync(
             originalAmd.FullPath, token);
         if (actualAmd.Sha256 != originalAmd.Sha256)
             throw new InvalidDataException("FINESSE_ORIGINAL_AMD_CHANGED");

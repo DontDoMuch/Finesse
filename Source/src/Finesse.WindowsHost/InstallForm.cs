@@ -65,7 +65,7 @@ internal sealed class InstallForm : Form
         header.AutoSize = true;
         header.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         var heading = new Label { Text = "Finesse", Font = new Font("Segoe UI Semibold", 29f, FontStyle.Bold) };
-        var sub = new Label { Text = "AMD Adrenalin 26.11.1  •  Legion Go 1, Go S and Go 2", ForeColor = Secondary };
+        var sub = new Label { Text = "AMD Adrenalin 26.11.2  •  Legion Go 1, Go S and Go 2", ForeColor = Secondary };
         ResponsiveLayout.Label(heading);
         ResponsiveLayout.Label(sub);
         header.Controls.Add(heading, 0, 0);
@@ -416,9 +416,9 @@ internal sealed class InstallForm : Form
                     string reportDir = FinessePaths.ReportsRoot();
                     Directory.CreateDirectory(reportDir);
                     string output = Path.Combine(reportDir,
-                        "Finesse-26.11.1-Failed-" + Path.GetFileName(sessionFolder) + ".txt");
+                        "Finesse-26.11.2-Failed-" + Path.GetFileName(sessionFolder) + ".txt");
                     var report = new System.Text.StringBuilder();
-                    report.AppendLine("Finesse 26.11.1 — failed installation evidence");
+                    report.AppendLine("Finesse 26.11.2 — failed installation evidence");
                     report.AppendLine("Timestamp UTC: " + DateTimeOffset.UtcNow.ToString("O"));
                     report.AppendLine("Failed step: " + stepName);
                     report.AppendLine("Original session: " + sessionFolder);

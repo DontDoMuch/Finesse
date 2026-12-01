@@ -38,10 +38,10 @@ public static class WindowsDualCatalogAudit
 
         string root = Path.GetFullPath(preparedCandidateRoot);
         string originalCat = Path.GetFullPath(originalAmdCatalog);
-        string localCat = Path.Combine(root, "u0206030.cat");
+        string localCat = Path.Combine(root, FinesseRelease.Source.OriginalMainCatalogRelative);
         string signTool = Path.GetFullPath(verifiedSignToolExe);
         string evidence = Path.GetFullPath(freshEvidenceFile);
-        string originalSha = LiveSigningPreflight.PinnedOriginalAmdMainCatalogSha256;
+        string originalSha = FinesseRelease.CatalogSha256;
         string localSha = RequireSha(expectedLocalCatalogSha256);
         if (originalSha == localSha)
             throw new InvalidDataException("FINESSE_AUDIT_CATALOG_IDENTITIES_COLLIDE");
@@ -57,7 +57,7 @@ public static class WindowsDualCatalogAudit
             throw new InvalidDataException("FINESSE_AUDIT_CATALOG_OR_SIGNTOOL_SHA_FAILED");
 
         var located = WindowsDriverStoreLocator.RequireFinesse26111Package(
-            publishedInf, Path.Combine(root, "u0206030.inf"), localCat, localSha);
+            publishedInf, Path.Combine(root, FinesseRelease.Source.OriginalInfRelative), localCat, localSha);
         var receipts = new List<object>();
         bool whcp = await VerifyWhcpIdentityAsync(originalCat, receipts, token);
         bool originalKp = await SignToolAsync(signTool,
@@ -66,7 +66,7 @@ public static class WindowsDualCatalogAudit
             ["verify", "/pa", "/v", localCat], "finesse-pnp-policy", receipts, token);
 
         var members = new List<DualCatalogCoverage.FileEvidence>(14);
-        var expectedTargets = AmdDualTrustTargets.For26111;
+        var expectedTargets = AmdDualTrustTargets.DesktopTargets;
         if (expectedTargets.Count != 14)
             throw new InvalidDataException("FINESSE_AUDIT_TARGET_COUNT_NOT_14");
         foreach (var (target, index) in expectedTargets.Select((t, i) => (t, i)))
@@ -147,7 +147,7 @@ public static class WindowsDualCatalogAudit
             !string.Equals(observed.Display.PublishedInf, exactInf,
                 StringComparison.OrdinalIgnoreCase) ||
             !string.Equals(observed.Display.Version,
-                OfficialAmd26111SourceContract.VerifiedRelease26111.DriverVersion,
+                FinesseRelease.Source.DriverVersion,
                 StringComparison.Ordinal))
             throw new InvalidDataException("FINESSE_AUDIT_PUBLISHED_INF_NOT_ASSIGNED_TO_TARGET_GPU");
     }

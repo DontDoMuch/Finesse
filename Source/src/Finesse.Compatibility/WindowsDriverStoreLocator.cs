@@ -48,7 +48,7 @@ public static class WindowsDriverStoreLocator
     }
 
     /// <summary>
-    /// Signed candidate-specific proof. Exactly the mapped "u0206030.inf"
+    /// Signed candidate-specific proof. Exactly the mapped FinesseRelease.Source.OriginalInfRelative
     /// and the adjacent signed main CAT must match this transaction's bytes.
     /// A matching published oemNN.inf alone does not prove the Driver Store.
     /// </summary>
@@ -61,7 +61,7 @@ public static class WindowsDriverStoreLocator
         ArgumentException.ThrowIfNullOrWhiteSpace(signedCatalogSha256);
         var located = Locate(publishedInf);
         if (!string.Equals(Path.GetFileName(located.DriverStoreInfPath),
-                "u0206030.inf", StringComparison.OrdinalIgnoreCase))
+                FinesseRelease.Source.OriginalInfRelative, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("FINESSE_DRIVERSTORE_NOT_PINNED_26111_INF");
         RejectReparseAncestors(preparedOriginalInf);
         RejectReparseAncestors(signedCatalog);
@@ -69,7 +69,7 @@ public static class WindowsDriverStoreLocator
             Sha(preparedOriginalInf) != located.InfSha256 ||
             Sha(located.PublishedInfPath) != located.InfSha256)
             throw new InvalidDataException("FINESSE_DRIVERSTORE_INF_NOT_SOURCE_IDENTICAL");
-        string cat = Path.Combine(located.DriverStoreRoot, "u0206030.cat");
+        string cat = Path.Combine(located.DriverStoreRoot, FinesseRelease.Source.OriginalMainCatalogRelative);
         RejectReparseAncestors(cat);
         if (!File.Exists(cat) ||
             !string.Equals(Sha(cat), signedCatalogSha256,

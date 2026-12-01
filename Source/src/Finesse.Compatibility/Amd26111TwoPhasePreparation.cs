@@ -40,10 +40,10 @@ public static class Amd26111TwoPhasePreparation
         // name-matching AMD files. This is a REAL WinVerifyTrust check.
         progress?.Report(("Authenticating AMD installer", 0, 0));
         OfficialAmdInstallerVerifier.VerifiedSource source =
-            await OfficialAmdInstallerVerifier.Verify26111Async(
+            await FinesseRelease.VerifyAsync(
                 officialAmdInstallerPath, cancellationToken);
 
-        var contract = OfficialAmd26111SourceContract.VerifiedRelease26111;
+        var contract = FinesseRelease.Source;
         string root = Path.GetFullPath(extractedDisplayRoot);
         if (!Directory.Exists(root))
             throw new DirectoryNotFoundException("FINESSE_OFFICIAL_DISPLAY_ROOT_NOT_EXTRACTED");
@@ -53,20 +53,24 @@ public static class Amd26111TwoPhasePreparation
             contract.OriginalDatRelative.Replace('/', Path.DirectorySeparatorChar));
         // The staging layer requires the whole 194-file inventory, including
         // the original original INF and DAT. Validate manifest identity first.
-        _ = Amd26111SourceInventory.ParsePinned26111(original194Manifest);
+        var inventory = FinesseRelease.ParseDesktopManifest(original194Manifest);
         if (!File.Exists(infPath) || !File.Exists(datPath))
             throw new FileNotFoundException("FINESSE_ORIGINAL_AMD_INF_OR_DAT_MISSING");
 
         progress?.Report(("Rebuilding device-specific INF and DAT", 0, 0));
-        byte[] originalInf = await File.ReadAllBytesAsync(infPath, cancellationToken);
-        byte[] originalDat = await File.ReadAllBytesAsync(datPath, cancellationToken);
-        Amd26111CandidateRecipe.VerifiedCandidate candidate =
-            Amd26111CandidateRecipe.Build(
-                originalInf, originalDat, authorizedLenovoRegistryPolicy, exactProfile);
+        Amd26111CandidateRecipe.VerifiedCandidate candidate = FinesseRelease.Is26112
+            ? await Amd26112SourcePreparation.BuildCandidateAsync(
+                root, exactProfile, authorizedLenovoRegistryPolicy, cancellationToken)
+            : Amd26111CandidateRecipe.Build(
+                await File.ReadAllBytesAsync(infPath, cancellationToken),
+                await File.ReadAllBytesAsync(datPath, cancellationToken),
+                authorizedLenovoRegistryPolicy, exactProfile);
 
         AmdSourceFirstStager.UnsignedStageResult staged =
-            await AmdSourceFirstStager.StagePinned26111Async(
-                root, freshOutputDirectory, original194Manifest, candidate, cancellationToken, progress);
+            await AmdSourceFirstStager.StageAsync(
+                root, freshOutputDirectory, inventory, candidate,
+                FinesseRelease.CandidateManifestHash(exactProfile), contract,
+                FinesseRelease.Is26112 ? FinesseRelease.CatalogSha256 : null, cancellationToken, progress);
         if (staged.VerifiedFiles != contract.SelectedFileCount || staged.SignedOrInstallable)
             throw new InvalidDataException("FINESSE_UNEXPECTED_SIGNED_OR_INCOMPLETE_STAGE");
 

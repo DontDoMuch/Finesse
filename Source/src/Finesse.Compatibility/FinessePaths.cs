@@ -34,7 +34,7 @@ public static class FinessePaths
 
     public static string UserRoot() => Path.Combine(DownloadsRoot(), "Finesse");
     public static string ReportsRoot() => Path.Combine(UserRoot(), "Reports");
-    public static string AmdCacheRoot() => Path.Combine(UserRoot(), "Cache", "AMD", "26.11.1");
+    public static string AmdCacheRoot() => Path.Combine(UserRoot(), "Cache", "AMD", FinesseRelease.Version);
     public static string ToolCacheRoot() => Path.Combine(UserRoot(), "Cache", "Tools");
     public static string BackupsRoot() => Path.Combine(UserRoot(), "Backups");
 
