@@ -1,0 +1,116 @@
+name: Finesse 26.11.2 Windows catalog audit
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [development/26.11.2]
+    paths:
+      - 'Source/**'
+      - 'global.json'
+      - '.github/workflows/windows-26112-catalog-audit.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  catalog-audit:
+    runs-on: windows-2025
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@d4c94342e560b34958eacfc5d055d21461ed1c5d
+        with:
+          global-json-file: global.json
+      - name: Run compatibility checks
+        shell: pwsh
+        run: dotnet run --project Source/test/Finesse.Compatibility.OfflineTests --configuration Release
+      - name: Acquire pinned portable tools
+        shell: pwsh
+        run: |
+          dotnet run --project Source/test/Finesse.Compatibility.OfflineTests --configuration Release -- --pinned-tool-runtime-probe (Join-Path $env:RUNNER_TEMP 'Finesse-AuditTools')
+      - name: Acquire and prepare the official AMD source for all three profiles
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $project = 'Source/tools/Finesse.OfficialSourcePreparation'
+          $tools = Join-Path $env:RUNNER_TEMP 'Finesse-AuditTools'
+          $source = Join-Path $env:RUNNER_TEMP 'Finesse-AuditSource'
+          $installer = Join-Path $source 'whql-amd-software-adrenalin-edition-26.11.2-win11-c.exe'
+          $extractor = Join-Path $tools 'tools\7zr\26.04\7zr.exe'
+          $inf2cat = Join-Path $tools 'toolchain\extracted-tools\WDK-28000\x86\Inf2Cat.exe'
+          $manifest = 'Source/contracts/releases/amd-26.11.2-original-194.sha256'
+
+          dotnet run --project $project --configuration Release -- --download-26.11.2 $source
+          if ($LASTEXITCODE -ne 0) { throw 'Official AMD source acquisition failed.' }
+          foreach ($profile in @('Go1', 'GoS', 'Go2')) {
+            $output = Join-Path $env:RUNNER_TEMP "Finesse-CatalogAudit-$profile"
+            dotnet run --no-build --project $project --configuration Release -- --prepare-26.11.2 $installer $extractor $manifest $profile $output $inf2cat
+            if ($LASTEXITCODE -ne 0) { throw "Catalog preparation failed for $profile." }
+          }
+      - name: Verify original and locally signed catalog membership
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tools = Join-Path $env:RUNNER_TEMP 'Finesse-AuditTools'
+          $signTool = Join-Path $tools 'toolchain\extracted-tools\SDK-28000\x64\signtool.exe'
+          $manifest = 'Source/contracts/releases/amd-26.11.2-original-194.sha256'
+          $expected = @{}
+          foreach ($line in Get-Content -LiteralPath $manifest) {
+            if ($line.Length -gt 0) { $expected[$line.Substring(66)] = $line.Substring(0, 64) }
+          }
+          $members = @(
+            'amdkmdag.sys', 'amdxc32.dll', 'amdxc64.dll', 'amdxcffx64.dll',
+            'amdxcstub32.dll', 'amdxcstub64.dll', 'amdxn32.dll', 'amdxn64.dll',
+            'amdxx32.dll', 'amdxx64.dll', 'atidx9loader32.dll', 'atidx9loader64.dll',
+            'atidxxstub32.dll', 'atidxxstub64.dll'
+          )
+          function Invoke-SignTool {
+            & $signTool @args
+            if ($LASTEXITCODE -ne 0) { throw "SignTool failed ($LASTEXITCODE): $args" }
+          }
+
+          # The disposable runner trusts this unique audit certificate for the
+          # duration of this job only. No driver or catalog is registered.
+          $subject = 'CN=Finesse Catalog Audit ' + [guid]::NewGuid().ToString('N')
+          $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject $subject -CertStoreLocation Cert:\CurrentUser\My
+          $thumbprint = $cert.Thumbprint
+          $rootCertificate = "Cert:\CurrentUser\Root\$thumbprint"
+          try {
+            $certificateFile = Join-Path $env:RUNNER_TEMP "$thumbprint.cer"
+            Export-Certificate -Cert $cert -FilePath $certificateFile | Out-Null
+            Import-Certificate -FilePath $certificateFile -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
+
+            foreach ($profile in @('Go1', 'GoS', 'Go2')) {
+              $output = Join-Path $env:RUNNER_TEMP "Finesse-CatalogAudit-$profile\UnsignedCandidate"
+              $prepared = Join-Path $output 'PreparedDriver'
+              $original = Join-Path $output 'OriginalAMD\u0206168.cat'
+              $candidate = Join-Path $prepared 'u0206168.cat'
+              $signature = Get-AuthenticodeSignature -LiteralPath $original
+              if ($signature.Status -ne 'Valid' -or
+                  $signature.SignerCertificate.Subject -notlike '*Microsoft Windows Hardware Compatibility Publisher*') {
+                throw "Original AMD catalog failed publisher verification for $profile."
+              }
+              Invoke-SignTool verify /kp /v $original
+              Invoke-SignTool sign /fd SHA256 /s My /sha1 $thumbprint $candidate
+              Invoke-SignTool verify /pa /v $candidate
+              Invoke-SignTool verify /pa /v /c $candidate (Join-Path $prepared 'u0206168.inf')
+              Invoke-SignTool verify /pa /v /c $candidate (Join-Path $prepared 'B026806\amdgcf.dat')
+
+              foreach ($member in $members) {
+                $relative = "B026806/$member"
+                $file = Join-Path $prepared $relative
+                if (!$expected.ContainsKey($relative) -or
+                    (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $expected[$relative]) {
+                  throw "Driver member hash mismatch for $profile ($relative)."
+                }
+                Invoke-SignTool verify /pa /v /c $original $file
+                Invoke-SignTool verify /pa /v /c $candidate $file
+              }
+              Write-Host "Finesse 26.11.2 $profile original=14/14 signed-candidate=14/14"
+            }
+          } finally {
+            if (Test-Path -LiteralPath $rootCertificate) { Remove-Item -LiteralPath $rootCertificate }
+            Remove-Item -LiteralPath "Cert:\CurrentUser\My\$thumbprint" -DeleteKey
+          }
