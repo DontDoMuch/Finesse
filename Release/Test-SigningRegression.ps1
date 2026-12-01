@@ -26,13 +26,12 @@ function Assert-Rejected([scriptblock]$Operation, [string]$ExpectedMessage) {
 }
 try {
     $certificate = Join-Path $root 'Disposable.cer'
-    $backupA = Join-Path $root 'BackupA'
-    $backupB = Join-Path $root 'BackupB'
-    New-Item -ItemType Directory -Path $backupA,$backupB | Out-Null
+    $backupDir = Join-Path $root 'Backup'
+    New-Item -ItemType Directory -Path $backupDir | Out-Null
     $password = ConvertTo-SecureString ([Guid]::NewGuid().ToString('N')) -AsPlainText -Force
-    $created = & (Join-Path $PSScriptRoot 'New-BYOFSigningIdentity.ps1') -PublicCertificatePath $certificate -PrimaryBackupDirectory $backupA -SecondaryBackupDirectory $backupB -BackupPassword $password -Confirm:$false
-    if ($created.BackupCount -ne 2) { throw 'Missing recovery backups.' }
-    $backup = Join-Path $backupB 'BYOF-Finesse.pfx'
+    $created = & (Join-Path $PSScriptRoot 'New-BYOFSigningIdentity.ps1') -PublicCertificatePath $certificate -BackupDirectory $backupDir -BackupPassword $password -Confirm:$false
+    if ($created.BackupCount -ne 1) { throw 'Missing recovery backup.' }
+    $backup = Join-Path $backupDir 'BYOF-Finesse.pfx'
     Remove-Item -LiteralPath ('Cert:\CurrentUser\My\' + $created.Thumbprint) -DeleteKey -Force
     $recovered = & (Join-Path $PSScriptRoot 'Restore-BYOFSigningIdentity.ps1') -PfxPath $backup -BackupPassword $password -ExpectedCertificateSha256 $created.CertificateSha256 -ExpectedPfxSha256 $created.PfxSha256 -Confirm:$false
     if ($recovered.Thumbprint -ne $created.Thumbprint) { throw 'Recovery thumbprint mismatch.' }
@@ -74,7 +73,7 @@ try {
     }
     if (-not $rejected) { throw 'Tampered executable accepted with refreshed checksum.' }
     Write-Host 'PASS: Authenticode-covered modification rejected even with updated whole-file checksum'
-    Assert-Rejected { & (Join-Path $PSScriptRoot 'New-BYOFSigningIdentity.ps1') -PublicCertificatePath (Join-Path $root 'Duplicate.cer') -PrimaryBackupDirectory $backupA -SecondaryBackupDirectory $backupB -BackupPassword $password -Confirm:$false } '*A BYOF identity already exists*'
+    Assert-Rejected { & (Join-Path $PSScriptRoot 'New-BYOFSigningIdentity.ps1') -PublicCertificatePath (Join-Path $root 'Duplicate.cer') -BackupDirectory $backupDir -BackupPassword $password -Confirm:$false } '*A BYOF identity already exists*'
     Write-Host 'FINESSE_DISPOSABLE_SIGNING_REGRESSION_PASS'
 }
 finally {
