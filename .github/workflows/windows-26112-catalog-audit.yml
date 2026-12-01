@@ -50,6 +50,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Catalog preparation failed for $profile." }
           }
       - name: Verify original and locally signed catalog membership
+        timeout-minutes: 8
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -76,17 +77,19 @@ jobs:
           $subject = 'CN=Finesse Catalog Audit ' + [guid]::NewGuid().ToString('N')
           $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject $subject -CertStoreLocation Cert:\CurrentUser\My
           $thumbprint = $cert.Thumbprint
-          $rootCertificate = "Cert:\CurrentUser\Root\$thumbprint"
+          $rootCertificate = "Cert:\LocalMachine\Root\$thumbprint"
           try {
             $certificateFile = Join-Path $env:RUNNER_TEMP "$thumbprint.cer"
             Export-Certificate -Cert $cert -FilePath $certificateFile | Out-Null
-            Import-Certificate -FilePath $certificateFile -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
+            Import-Certificate -FilePath $certificateFile -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
 
+            Write-Host "Disposable audit root imported: $thumbprint"
             foreach ($profile in @('Go1', 'GoS', 'Go2')) {
               $output = Join-Path $env:RUNNER_TEMP "Finesse-CatalogAudit-$profile\UnsignedCandidate"
               $prepared = Join-Path $output 'PreparedDriver'
               $original = Join-Path $output 'OriginalAMD\u0206168.cat'
               $candidate = Join-Path $prepared 'u0206168.cat'
+              Write-Host "Verifying $profile catalogs"
               $signature = Get-AuthenticodeSignature -LiteralPath $original
               if ($signature.Status -ne 'Valid' -or
                   $signature.SignerCertificate.Subject -notlike '*Microsoft Windows Hardware Compatibility Publisher*') {
