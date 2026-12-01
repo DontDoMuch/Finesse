@@ -107,9 +107,10 @@ internal static class WindowsPostbootRegistration
                     StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("FINESSE_STEP11_TICKET_READBACK_CHANGED");
             status = "REGISTERING_TASK";
+            EnsureSilentLauncher();
             var executed = await RunPowerShellAsync(BuildRegistrationScript(
-                SystemPowerShellPath(), task, sid),
-                TimeSpan.FromMinutes(3), token, BuildPostbootLauncherArguments(state));
+                SystemScriptHostPath(), task, sid),
+                TimeSpan.FromMinutes(3), token, BuildScheduledLauncherArguments(state));
             exit = executed.ExitCode;
             stdout = executed.Stdout;
             stderr = executed.Stderr;
@@ -372,8 +373,88 @@ internal static class WindowsPostbootRegistration
             Convert.ToBase64String(Encoding.Unicode.GetBytes(expanded));
     }
 
+    // WScript is a GUI-subsystem Windows host. The fixed, admin-owned
+    // wrapper only launches the existing independently pinned PowerShell
+    // action with SW_HIDE and waits; it never runs the installer directly.
+    internal const string SilentLauncherScript = """
+        if (WScript.Arguments.length !== 1) WScript.Quit(2);
+        var payload = String(WScript.Arguments.Item(0));
+        if (!/^[A-Za-z0-9+\/]+={0,2}$/.test(payload)) WScript.Quit(2);
+        var fs = new ActiveXObject("Scripting.FileSystemObject");
+        var shell = new ActiveXObject("WScript.Shell");
+        var ps = fs.BuildPath(fs.GetParentFolderName(WScript.FullName),
+            "WindowsPowerShell\\v1.0\\powershell.exe");
+        WScript.Quit(shell.Run('"' + ps + '" -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand ' + payload, 0, true));
+        """;
+
+    private static string SystemScriptHostPath() => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.Windows), "System32", "wscript.exe");
+
+    private static string SilentLauncherPath() => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+        "Finesse-PostbootLauncher-v1", "Launch.js");
+
+    internal static string BuildScheduledLauncherArguments(DurableState state) =>
+        "//B //Nologo //E:JScript \"" + SilentLauncherPath() + "\" " +
+        BuildPostbootLauncherArguments(state).Split(' ')[^1];
+
+    private static void EnsureSilentLauncher()
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        string path = SilentLauncherPath();
+        string directory = Path.GetDirectoryName(path)!;
+        string parent = Path.GetDirectoryName(directory)!;
+        RequireNoReparse(parent);
+        FinesseRuntimeCleanup.RequireProtectedAcl(new DirectoryInfo(parent), false, false);
+        if (!Directory.Exists(directory))
+        {
+            var admins = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+            var system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
+            var users = new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null);
+            var acl = new System.Security.AccessControl.DirectorySecurity();
+            acl.SetAccessRuleProtection(true, false);
+            acl.SetOwner(admins);
+            foreach (var sid in new[] { admins, system, users })
+                acl.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(sid,
+                    sid.Equals(users) ? System.Security.AccessControl.FileSystemRights.ReadAndExecute :
+                        System.Security.AccessControl.FileSystemRights.FullControl,
+                    System.Security.AccessControl.InheritanceFlags.ContainerInherit |
+                        System.Security.AccessControl.InheritanceFlags.ObjectInherit,
+                    System.Security.AccessControl.PropagationFlags.None,
+                    System.Security.AccessControl.AccessControlType.Allow));
+            System.IO.FileSystemAclExtensions.Create(new DirectoryInfo(directory), acl);
+        }
+        RequireNoReparse(directory);
+        FinesseRuntimeCleanup.RequireProtectedAcl(new DirectoryInfo(directory), true, false);
+        if (!File.Exists(path))
+        {
+            using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                stream.Write(Encoding.ASCII.GetBytes(SilentLauncherScript));
+            var file = new FileInfo(path);
+            var acl = System.IO.FileSystemAclExtensions.GetAccessControl(file);
+            acl.SetOwner(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null));
+            System.IO.FileSystemAclExtensions.SetAccessControl(file, acl);
+        }
+        VerifySilentLauncher();
+    }
+
+    private static void VerifySilentLauncher()
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        string path = SilentLauncherPath();
+        RequireNoReparse(path);
+        string directory = Path.GetDirectoryName(path)!;
+        FinesseRuntimeCleanup.RequireProtectedAcl(new DirectoryInfo(Path.GetDirectoryName(directory)!), false, false);
+        FinesseRuntimeCleanup.RequireProtectedAcl(new DirectoryInfo(directory), true, false);
+        FinesseRuntimeCleanup.RequireProtectedAcl(new FileInfo(path), true, false);
+        if (!File.Exists(SystemScriptHostPath()) || !File.Exists(SystemPowerShellPath()) ||
+            !File.ReadAllBytes(path).SequenceEqual(Encoding.ASCII.GetBytes(SilentLauncherScript)))
+            throw new InvalidDataException("FINESSE_POSTBOOT_SILENT_LAUNCHER_CHANGED");
+    }
+
     private static async Task VerifyRegisteredTaskAsync(DurableState state, CancellationToken token)
     {
+        VerifySilentLauncher();
         static string Enc(string value) => Convert.ToBase64String(Encoding.UTF8.GetBytes(value));
         const string script = """
             $ErrorActionPreference='Stop'
@@ -410,10 +491,10 @@ internal static class WindowsPostbootRegistration
             Write-Output 'FINESSE_TASK_LAUNCH_ANCHOR_VERIFIED'
             """;
         string expanded = script.Replace("@TASK@", Enc(state.TaskName), StringComparison.Ordinal)
-            .Replace("@EXE@", Enc(SystemPowerShellPath()), StringComparison.Ordinal)
+            .Replace("@EXE@", Enc(SystemScriptHostPath()), StringComparison.Ordinal)
             .Replace("@SID@", Enc(state.RegisteredPrincipalSid), StringComparison.Ordinal);
         var result = await RunPowerShellAsync(expanded, TimeSpan.FromMinutes(1), token,
-            BuildPostbootLauncherArguments(state));
+            BuildScheduledLauncherArguments(state));
         if (result.ExitCode != 0 || !result.Stdout.Contains("FINESSE_TASK_LAUNCH_ANCHOR_VERIFIED", StringComparison.Ordinal))
             throw new InvalidDataException("FINESSE_POSTBOOT_SCHEDULER_ANCHOR_NOT_VERIFIED");
     }
@@ -554,7 +635,7 @@ internal static class WindowsPostbootRegistration
             Write-Output 'FINESSE_TASK_ABSENT'
             """;
         script = script.Replace("@TASK@", Enc(state.TaskName), StringComparison.Ordinal)
-            .Replace("@EXE@", Enc(SystemPowerShellPath()), StringComparison.Ordinal)
+            .Replace("@EXE@", Enc(SystemScriptHostPath()), StringComparison.Ordinal)
             .Replace("@SID@", Enc(state.RegisteredPrincipalSid), StringComparison.Ordinal);
         var start = new ProcessStartInfo(ps) {
             UseShellExecute = false, CreateNoWindow = true,
@@ -564,7 +645,7 @@ internal static class WindowsPostbootRegistration
             "-NoProfile", "-NonInteractive", "-EncodedCommand",
             Convert.ToBase64String(Encoding.Unicode.GetBytes(script)) })
             start.ArgumentList.Add(arg);
-        start.Environment["FINESSE_TASK_ACTION_ARGUMENTS"] = BuildPostbootLauncherArguments(state);
+        start.Environment["FINESSE_TASK_ACTION_ARGUMENTS"] = BuildScheduledLauncherArguments(state);
         using Process child = Process.Start(start) ??
             throw new IOException("FINESSE_STEP12_TASK_CLEANUP_DID_NOT_START");
         var output = child.StandardOutput.ReadToEndAsync(token);

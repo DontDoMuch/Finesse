@@ -1642,6 +1642,40 @@ Check(WindowsPostbootRegistration.ConfirmedStateSha256(anchoredTicket) == confir
       launcherText.Contains(anchoredTicket.ExecutableSha256, StringComparison.Ordinal) &&
       launcherText.Contains("--postboot-consent", StringComparison.Ordinal),
     "limited scheduler action independently pins the exact executable and confirmed ticket");
+string scheduledArguments = WindowsPostbootRegistration.BuildScheduledLauncherArguments(anchoredTicket);
+Check(scheduledArguments.StartsWith("//B //Nologo //E:JScript \"", StringComparison.Ordinal) &&
+      scheduledArguments.EndsWith(" " + launcherArguments.Split(' ')[^1], StringComparison.Ordinal) &&
+      WindowsPostbootRegistration.SilentLauncherScript.Contains("payload, 0, true", StringComparison.Ordinal),
+    "GUI-subsystem wrapper retains the exact pinned payload and requests hidden synchronous execution");
+if (OperatingSystem.IsWindows())
+{
+    string silentTest = Path.Combine(Path.GetTempPath(), "Finesse-LauncherTest-" + Guid.NewGuid().ToString("N") + ".js");
+    try
+    {
+        File.WriteAllText(silentTest, WindowsPostbootRegistration.SilentLauncherScript, System.Text.Encoding.ASCII);
+        int RunSilentTest(string payload)
+        {
+            var psi = new System.Diagnostics.ProcessStartInfo(Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.Windows), "System32", "wscript.exe")) {
+                UseShellExecute = false, CreateNoWindow = true,
+                ArgumentList = { "//B", "//Nologo", "//E:JScript", silentTest, payload }
+            };
+            using var child = System.Diagnostics.Process.Start(psi) ??
+                throw new IOException("GUI launcher test could not start.");
+            if (!child.WaitForExit(30000))
+            {
+                child.Kill(entireProcessTree: true);
+                child.WaitForExit();
+                throw new TimeoutException("GUI launcher test exceeded 30 seconds.");
+            }
+            return child.ExitCode;
+        }
+        Check(RunSilentTest(Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes("exit 37"))) == 37,
+            "Windows GUI launcher executes a harmless encoded command and propagates its exit code");
+        Check(RunSilentTest("invalid!payload") == 2, "GUI launcher rejects malformed payload");
+    }
+    finally { File.Delete(silentTest); }
+}
 Check(launcherArguments != WindowsPostbootRegistration.BuildPostbootLauncherArguments(
           anchoredTicket with { Pending = postbootTicketValid with { InstallAdrenalin = false } }),
     "changing validation ticket options changes the scheduler launch anchor");

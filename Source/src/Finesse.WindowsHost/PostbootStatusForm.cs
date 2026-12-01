@@ -19,59 +19,85 @@ internal sealed class PostbootStatusForm : Form
     internal PostbootStatusForm()
     {
         Text = "Finesse — Driver verification";
-        ClientSize = new Size(680, 430);
-        MinimumSize = new Size(610, 410);
+        AutoScaleDimensions = new SizeF(96f, 96f);
         AutoScaleMode = AutoScaleMode.Dpi;
+        ClientSize = new Size(680, 430);
+        MinimumSize = new Size(480, 360);
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Color.FromArgb(19, 16, 29);
         ForeColor = Color.FromArgb(244, 239, 251);
         Font = new Font("Segoe UI", 10f);
         var root = new TableLayoutPanel {
-            Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 7,
-            Padding = new Padding(28, 25, 28, 20)
+            Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 8,
+            Padding = new Padding(24, 20, 24, 20), AutoScroll = true
         };
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        foreach (int height in new[] { 58, 52 })
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, height));
+        for (int i = 0; i < 3; i++) root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 23));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         Controls.Add(root);
-        root.Controls.Add(new Label {
-            Text = "Finesse", Dock = DockStyle.Fill,
-            Font = new Font("Segoe UI Semibold", 27f, FontStyle.Bold),
+        var brand = new Label {
+            Text = "Finesse", Font = new Font("Segoe UI Semibold", 27f, FontStyle.Bold),
             ForeColor = ForeColor
-        }, 0, 0);
+        };
         _heading.Text = "Verifying your graphics driver";
         _heading.Font = new Font("Segoe UI Semibold", 17f);
-        _heading.Dock = DockStyle.Fill;
-        root.Controls.Add(_heading, 0, 1);
         _detail.Text = "Checking the graphics driver and the selected installation requirements after the Windows restart.";
         _detail.ForeColor = Color.FromArgb(184, 174, 208);
-        _detail.Dock = DockStyle.Fill;
-        root.Controls.Add(_detail, 0, 2);
-        root.Controls.Add(new Label {
+        var caption = new Label {
             Text = "Final verification and evidence collection",
-            Dock = DockStyle.Fill, ForeColor = Color.FromArgb(167, 133, 227)
-        }, 0, 3);
-        _progress.Dock = DockStyle.Fill;
-        root.Controls.Add(_progress, 0, 4);
+            ForeColor = Color.FromArgb(167, 133, 227)
+        };
         _report.Text = "Diagnostic report: pending";
-        _report.Dock = DockStyle.Fill;
         _report.ForeColor = Color.FromArgb(184, 174, 208);
-        root.Controls.Add(_report, 0, 5);
-        var buttons = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
+        foreach (var label in new[] { brand, _heading, _detail, caption, _report })
+        {
+            label.AutoSize = true;
+            label.Dock = DockStyle.Top;
+            label.Margin = new Padding(0, 4, 0, 8);
+        }
+        root.Controls.Add(brand, 0, 0);
+        root.Controls.Add(_heading, 0, 1);
+        root.Controls.Add(_detail, 0, 2);
+        root.Controls.Add(caption, 0, 4);
+        _progress.Dock = DockStyle.Top;
+        _progress.Height = 12;
+        _progress.Margin = new Padding(0, 0, 0, 8);
+        root.Controls.Add(_progress, 0, 5);
+        root.Controls.Add(_report, 0, 6);
+        var buttons = new TableLayoutPanel {
+            Dock = DockStyle.Top, ColumnCount = 2, RowCount = 1,
+            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Margin = new Padding(0, 10, 0, 0)
+        };
         buttons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 65));
         buttons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35));
+        buttons.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         ConfigureButton(_openReports, "Open Reports Folder");
         ConfigureButton(_close, "Close");
+        foreach (var button in new[] { _openReports, _close })
+        {
+            button.AutoSize = true;
+            button.MinimumSize = new Size(0, 44);
+            button.Padding = new Padding(6);
+        }
         _openReports.Click += (_, _) => OpenReports();
         _close.Click += (_, _) => Close();
         buttons.Controls.Add(_openReports, 0, 0);
         buttons.Controls.Add(_close, 1, 0);
-        root.Controls.Add(buttons, 0, 6);
+        root.Controls.Add(buttons, 0, 7);
+        void WrapLabels()
+        {
+            int width = Math.Max(1, root.ClientSize.Width - root.Padding.Horizontal -
+                SystemInformation.VerticalScrollBarWidth);
+            foreach (var label in new[] { brand, _heading, _detail, caption, _report })
+                label.MaximumSize = new Size(width, 0);
+        }
+        root.ClientSizeChanged += (_, _) => WrapLabels();
+        WrapLabels();
         Shown += async (_, _) => await VerifyAsync();
     }
 

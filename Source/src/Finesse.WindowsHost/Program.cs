@@ -25,9 +25,9 @@ internal static class Program
              !PostbootDispatch.IsExactResumeCommand(args) && args[0] != "--postboot-consent"))
             return 2;
 
+        Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         using WindowsIdentity identity = WindowsIdentity.GetCurrent();
         bool elevated = new WindowsPrincipal(identity).IsInRole(
             WindowsBuiltInRole.Administrator);
@@ -50,18 +50,6 @@ internal static class Program
                     {
                         return 22;
                     }
-                    if (!elevated)
-                    {
-                        try
-                        {
-                            FinesseUserRetention.PublishAsync(state.SourceSessionWorkspace,
-                                state.Pending.TransactionId, CancellationToken.None).GetAwaiter().GetResult();
-                        }
-                        catch (Exception)
-                        {
-                            // Retention is optional; protected originals remain available.
-                        }
-                    }
                     string report = Path.Combine(FinessePaths.ReportsRoot(),
                         "Finesse-ValidationDeclined-" + state.Pending.TransactionId + ".json");
                     if (File.Exists(report)) return 22;
@@ -69,6 +57,37 @@ internal static class Program
                         "Finesse requires administrator permission to perform one final validation check and confirm your installation was successful. Would you like to proceed?",
                         "Finesse — Final installation verification", MessageBoxButtons.YesNo,
                         MessageBoxIcon.Question) == DialogResult.Yes;
+                    if (!elevated)
+                    {
+                        try
+                        {
+                            using var preparing = new Form {
+                                Text = "Finesse — Preparing verification",
+                                StartPosition = FormStartPosition.CenterScreen,
+                                AutoScaleMode = AutoScaleMode.Dpi,
+                                ClientSize = new System.Drawing.Size(420, 120),
+                                FormBorderStyle = FormBorderStyle.FixedDialog,
+                                ControlBox = false, ShowInTaskbar = false
+                            };
+                            preparing.Controls.Add(new Label {
+                                Text = "Preserving your driver backup and installer files…",
+                                Dock = DockStyle.Fill, TextAlign = System.Drawing.ContentAlignment.MiddleCenter
+                            });
+                            bool preparationComplete = false;
+                            preparing.FormClosing += (_, e) => e.Cancel = !preparationComplete;
+                            preparing.Shown += async (_, _) => {
+                                try { await Task.Run(() => FinesseUserRetention.PublishAsync(state.SourceSessionWorkspace,
+                                    state.Pending.TransactionId, CancellationToken.None)); }
+                                catch (Exception) { /* Protected originals remain available. */ }
+                                finally { preparationComplete = true; preparing.Close(); }
+                            };
+                            Application.Run(preparing);
+                        }
+                        catch (Exception)
+                        {
+                            // Retention is optional; protected originals remain available.
+                        }
+                    }
                     if (accepted && RequestElevation(PostbootTicketContract.ResumeArgument))
                         return 0;
                     bool taskRemoved = false;
