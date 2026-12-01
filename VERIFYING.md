@@ -10,14 +10,14 @@ The maintainer reports final Go 1 installation acceptance, AFMF 2.1 and Radeon I
 | --- | --- |
 | Compiled source commit | `5be2b9f255d24fab6e20f2b7ad5c684ae8667544` |
 | Unsigned executable SHA-256 | `1EE460D68350AE66A0A1CE277542EB6FC61117FE62CD461BE15ED08DCE4BF4E3` |
-| Signed candidate SHA-256 (maintainer verification) | `1C563B5C50DFBDC3BEF1A09FA338ADB03E1D5BC5CAEBA42A10DDDAC55C85FEB9` |
+| Signed candidate SHA-256 (maintainer and CI verification) | `1C563B5C50DFBDC3BEF1A09FA338ADB03E1D5BC5CAEBA42A10DDDAC55C85FEB9` |
 | Public certificate SHA-256 | `DFD146DA843AAA3CD5F0EDAED2D0BC10CF8AE1A28756733EC0315DE00F7F7BA6` |
 | Publisher | CN=BYOF Finesse |
 | Windows public trust | Not established; self-signed |
 | Timestamp | None |
-| GitHub signed-candidate attestation | Pending |
+| GitHub signed-candidate attestation | [Verified — run 46759657528](https://github.com/DontDoMuch/Finesse/actions/runs/46759657528) |
 
-[Windows build evidence](https://github.com/DontDoMuch/Finesse/actions/runs/46729163873) records matching unsigned builds from separate source trees on one runner. [Offline checks](https://github.com/DontDoMuch/Finesse/actions/runs/46729163943) passed 452 tests. [Recovery regression](https://github.com/DontDoMuch/Finesse/actions/runs/46751949172) passed using a disposable signing identity. Permanent identity creation, signing and verification were performed locally by the maintainer; GitHub has not independently verified the signed candidate yet.
+[Windows build evidence](https://github.com/DontDoMuch/Finesse/actions/runs/46729163873) records matching unsigned builds from separate source trees on one runner. [Offline checks](https://github.com/DontDoMuch/Finesse/actions/runs/46729163943) passed 452 tests. [Recovery regression](https://github.com/DontDoMuch/Finesse/actions/runs/46751949172) passed using a disposable signing identity. Permanent identity creation, signing and verification were performed locally by the maintainer; The manually authorized [signed-candidate approval workflow](https://github.com/DontDoMuch/Finesse/actions/runs/46759657528) independently downloaded all four draft assets, checked original CI build evidence, pinned executable and certificate hashes and Authenticode verification, generated the custom approval attestation, and verified it. This attestation does not independently establish the local signing operation or physical acceptance. The original local signing receipt records attestation status at signing time; the later workflow is the separate attestation evidence.
 
 ## Official release policy
 
@@ -40,7 +40,7 @@ For a released artifact with actual published checksums and provenance:
 ```powershell
 Get-FileHash -Algorithm SHA256 -LiteralPath '.\Finesse.exe'
 Get-AuthenticodeSignature -LiteralPath '.\Finesse.exe' | Format-List Status,StatusMessage,SignerCertificate
-gh attestation verify '.\Finesse.exe' -R DontDoMuch/Finesse --predicate-type https://github.com/DontDoMuch/Finesse/attestations/signed-candidate-approval/v1
+gh attestation verify '.\Finesse.exe' -R DontDoMuch/Finesse --predicate-type https://github.com/DontDoMuch/Finesse/attestations/signed-candidate-approval/v1 --signer-workflow DontDoMuch/Finesse/.github/workflows/attest-signed-candidate.yml
 ```
 
 The Authenticode status may report an untrusted chain for a self-signed certificate; inspection alone is not a complete signature-verification procedure. Use the attestation command only when an attestation actually exists. For the candidate above, use the repository's Release/Test-FinesseRelease.ps1 with the independently obtained signed executable and certificate SHA-256 values. Verify the script itself against the repository before running it.
