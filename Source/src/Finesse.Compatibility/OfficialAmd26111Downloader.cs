@@ -27,7 +27,7 @@ public static class OfficialAmd26111Downloader
     {
         if (uri is null || !uri.IsAbsoluteUri)
             return false;
-        string name = OfficialAmd26111SourceContract.VerifiedFrozenM194.InstallerFileName;
+        string name = OfficialAmd26111SourceContract.VerifiedRelease26111.InstallerFileName;
         return uri.Scheme == Uri.UriSchemeHttps &&
             uri.Port == 443 && string.IsNullOrEmpty(uri.UserInfo) &&
             string.IsNullOrEmpty(uri.Query) && string.IsNullOrEmpty(uri.Fragment) &&
@@ -62,7 +62,7 @@ public static class OfficialAmd26111Downloader
             throw new InvalidDataException("FINESSE_AMD_DOWNLOAD_NO_PARENT");
         RejectReparseAncestors(parent);
 
-        var contract = OfficialAmd26111SourceContract.VerifiedFrozenM194;
+        var contract = OfficialAmd26111SourceContract.VerifiedRelease26111;
         string temp = Path.Combine(parent,
             ".finesse-amd-download-" + Guid.NewGuid().ToString("N"));
         using var handler = new HttpClientHandler

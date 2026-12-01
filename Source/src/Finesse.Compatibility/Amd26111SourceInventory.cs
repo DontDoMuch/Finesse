@@ -26,7 +26,7 @@ public static class Amd26111SourceInventory
 
     public static AmdVerifiedSourceInventory ParsePinned26111(string manifestText) =>
         ParseAndVerify(manifestText,
-            OfficialAmd26111SourceContract.VerifiedFrozenM194,
+            OfficialAmd26111SourceContract.VerifiedRelease26111,
             PinnedOriginalManifestSha256);
 
     /// <summary>

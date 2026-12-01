@@ -20,7 +20,7 @@ internal static class FinesseUserRetention
         if (!string.Equals(Path.GetDirectoryName(root), FinessePaths.SessionsRoot(),
             StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("FINESSE_RETENTION_INVALID_SESSION");
-        var contract = OfficialAmd26111SourceContract.VerifiedFrozenM194;
+        var contract = OfficialAmd26111SourceContract.VerifiedRelease26111;
         var errors = new List<string>();
         try
         {

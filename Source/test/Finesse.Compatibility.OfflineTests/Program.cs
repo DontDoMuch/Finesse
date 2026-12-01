@@ -322,7 +322,7 @@ foreach (HandheldProfile profile in new[] { HandheldProfiles.Go1, HandheldProfil
 }
 
 
-var officialContract = OfficialAmd26111SourceContract.VerifiedFrozenM194;
+var officialContract = OfficialAmd26111SourceContract.VerifiedRelease26111;
 Check(officialContract.InstallerFileName ==
       "amd-software-adrenalin-edition-26.11.1-win11-c.exe" &&
       officialContract.ExactInstallerBytes == 1_780_861_240 &&
@@ -525,7 +525,7 @@ try
         .GetAwaiter().GetResult(), "reject AMD installer with unpinned filename");
 
     string pinnedName = Path.Combine(trustTestRoot,
-        OfficialAmd26111SourceContract.VerifiedFrozenM194.InstallerFileName);
+        OfficialAmd26111SourceContract.VerifiedRelease26111.InstallerFileName);
     await File.WriteAllTextAsync(pinnedName, "SYNTHETIC-NOT-AMD");
     Reject(() => OfficialAmdInstallerVerifier.Verify26111Async(pinnedName)
         .GetAwaiter().GetResult(),
@@ -580,7 +580,7 @@ finally
 // files + the original main CAT, no private candidate or stale package.
 string[] selectedOriginal = Amd26111ArchiveExtraction.BuildPinnedOriginalSelection(
     publishedInventoryText);
-string expectedArchivePrefix = OfficialAmd26111SourceContract.VerifiedFrozenM194
+string expectedArchivePrefix = OfficialAmd26111SourceContract.VerifiedRelease26111
     .RootInInstallerArchive.TrimEnd('/') + "/";
 Check(selectedOriginal.Length == 195 &&
       selectedOriginal.All(x => x.StartsWith(expectedArchivePrefix,
@@ -633,7 +633,7 @@ Check(!OfficialAmd26111Downloader.IsApprovedDownloadUri(
 
 // M195 lifecycle ordering contract: pure fake Windows adapters; never binds
 // drivers, signs catalogs, installs software or reboots test runners.
-var lifecycle = new FakeM195Lifecycle();
+var lifecycle = new FakeFinesseLifecycle();
 var lifecycleSteps = new List<L.Step>();
 L.PendingPostboot pending = await L.RunPrebootAsync(lifecycle,
     (step, _) => lifecycleSteps.Add(step));
@@ -645,7 +645,7 @@ Check(lifecycle.Calls.IndexOf("Software") < lifecycle.Calls.IndexOf("RegisterPos
       lifecycle.Calls.IndexOf("RegisterPostboot") < lifecycle.Calls.IndexOf("Reboot") &&
       pending.PrebootCode43 &&
       pending.ExpectedDriverVersion ==
-          OfficialAmd26111SourceContract.VerifiedFrozenM194.DriverVersion,
+          OfficialAmd26111SourceContract.VerifiedRelease26111.DriverVersion,
       "Code43 remains provisional; AMD Software precedes registration and single reboot");
 L.PostbootOutcome postboot = await L.RunPostbootAsync(pending, lifecycle,
     (step, _) => lifecycleSteps.Add(step));
@@ -655,7 +655,7 @@ Check(lifecycleSteps.Count == 12 && lifecycleSteps[11] == L.Step.VerifyPostboot 
       !lifecycle.Calls.Contains("RecoverPostboot"),
       "postboot target Code0 confirms only after a new boot and first observation");
 
-var badSoftware = new FakeM195Lifecycle { FailSoftware = true };
+var badSoftware = new FakeFinesseLifecycle { FailSoftware = true };
 Reject(() => L.RunPrebootAsync(badSoftware).GetAwaiter().GetResult(),
     "abort installation when AMD Software fails before any reboot");
 Check(!badSoftware.Calls.Contains("RegisterPostboot") &&
@@ -663,22 +663,22 @@ Check(!badSoftware.Calls.Contains("RegisterPostboot") &&
       badSoftware.Calls.Contains("PrebootRollback"),
       "software failure restores original driver and never schedules reboot");
 
-var incompleteM191Evidence = new FakeM195Lifecycle { DualTrustedCount = 13 };
+var incompleteM191Evidence = new FakeFinesseLifecycle { DualTrustedCount = 13 };
 L.PendingPostboot incompleteM191Pending = await L.RunPrebootAsync(incompleteM191Evidence);
 Check(incompleteM191Pending.ExpectedDriverVersion ==
-          OfficialAmd26111SourceContract.VerifiedFrozenM194.DriverVersion &&
+          OfficialAmd26111SourceContract.VerifiedRelease26111.DriverVersion &&
       incompleteM191Evidence.Calls.Contains("Software") &&
       incompleteM191Evidence.Calls.Contains("Reboot") &&
       !incompleteM191Evidence.Calls.Contains("PrebootRollback"),
     "M194 optional M191 catalog evidence does not introduce an unconditional install blocker");
 
-var badBaseline = new FakeM195Lifecycle { UseGo2 = true, VerifiedBaseline = false };
+var badBaseline = new FakeFinesseLifecycle { UseGo2 = true, VerifiedBaseline = false };
 Reject(() => L.RunPrebootAsync(badBaseline).GetAwaiter().GetResult(),
     "Go2 tester requires verified existing-driver export before mutation");
 Check(!badBaseline.Calls.Contains("Acquire") && !badBaseline.Calls.Contains("Reboot"),
       "missing tester recovery baseline stops before source acquisition");
 
-var failedPostboot = new FakeM195Lifecycle { PostbootProblemCode = 43 };
+var failedPostboot = new FakeFinesseLifecycle { PostbootProblemCode = 43 };
 L.PendingPostboot ticket = await L.RunPrebootAsync(failedPostboot);
 var reverted = await L.RunPostbootAsync(ticket, failedPostboot);
 Check(reverted.Status == L.PostbootState.TargetFailedRecovered &&
@@ -688,7 +688,7 @@ Check(reverted.Status == L.PostbootState.TargetFailedRecovered &&
       failedPostboot.Calls.Count(c => c == "Reboot") == 1,
       "failed postboot target observed before recovery; recovery never called target success");
 
-var noBoot = new FakeM195Lifecycle { PostbootIdentity = "boot-A" };
+var noBoot = new FakeFinesseLifecycle { PostbootIdentity = "boot-A" };
 L.PendingPostboot beforeRealRestart = await L.RunPrebootAsync(noBoot);
 Reject(() => L.RunPostbootAsync(beforeRealRestart, noBoot).GetAwaiter().GetResult(),
     "reject fake postboot success without real boot identity change");
@@ -1054,7 +1054,7 @@ if (OperatingSystem.IsWindows())
             "$ErrorActionPreference='Stop'\r\n" +
             "$tokens=$null; $parseErrors=$null\r\n" +
             "[void][System.Management.Automation.Language.Parser]::ParseFile(" +
-            "$env:FINESSE_M195_SCRIPT_PARSE_TARGET,[ref]$tokens,[ref]$parseErrors)\r\n" +
+            "$env:FINESSE_SCRIPT_PARSE_TARGET,[ref]$tokens,[ref]$parseErrors)\r\n" +
             "if(@($parseErrors).Count -ne 0){" +
             "foreach($entry in @($parseErrors)){Write-Output $entry.ToString()}; exit 1}\r\n" +
             "Write-Output 'FINESSE_PS51_SCRIPT_PARSE_PASS'\r\n");
@@ -1067,7 +1067,7 @@ if (OperatingSystem.IsWindows())
             RedirectStandardOutput = true,
             RedirectStandardError = true
         };
-        psi.Environment["FINESSE_M195_SCRIPT_PARSE_TARGET"] = signerScript;
+        psi.Environment["FINESSE_SCRIPT_PARSE_TARGET"] = signerScript;
         foreach (string argument in new[] {
             "-NoLogo", "-NoProfile", "-NonInteractive",
             "-File", parser })
@@ -1111,7 +1111,7 @@ Check(AmdDualTrustTargets.For26111.Any(t =>
       AmdDualTrustTargets.For26111.Any(t =>
         t.Relative.EndsWith("/amdkmdag.sys", StringComparison.OrdinalIgnoreCase) &&
         t.OriginalSha256 ==
-            OfficialAmd26111SourceContract.VerifiedFrozenM194.OriginalKernelSha256),
+            OfficialAmd26111SourceContract.VerifiedRelease26111.OriginalKernelSha256),
       "kernel and AMDXC critical graphics hashes are preserved from authenticated original");
 
 
@@ -1236,7 +1236,7 @@ foreach (HandheldProfile testProfile in new[] {
     HandheldProfiles.Go1, HandheldProfiles.GoS, HandheldProfiles.Go2
 })
 {
-    string version = OfficialAmd26111SourceContract.VerifiedFrozenM194.DriverVersion;
+    string version = OfficialAmd26111SourceContract.VerifiedRelease26111.DriverVersion;
     var observed = DisplayFor(testProfile, instance: "PCI\\FINESSE_TEST_GPU",
         inf: "oem88.inf", problem: 43) with { Version = version };
     var gpu = new WindowsGpuInventory.ExactGpu(observed, testProfile);
@@ -1570,8 +1570,8 @@ if (OperatingSystem.IsWindows())
 var postbootTicketValid = new L.PendingPostboot(
     "79b8509e5b1d408ab5a36dd0ba833912", "PCI\\FAKE_GPU",
     HandheldProfiles.Go2.HardwareId, "oem71.inf",
-    OfficialAmd26111SourceContract.VerifiedFrozenM194.DriverVersion,
-    OfficialAmd26111SourceContract.VerifiedFrozenM194.InstallerSha256,
+    OfficialAmd26111SourceContract.VerifiedRelease26111.DriverVersion,
+    OfficialAmd26111SourceContract.VerifiedRelease26111.InstallerSha256,
     new string('A', 64), "oem3.inf", "32.0.32015.7029",
     "FAKE_BUT_VERIFIED_EXPORT", true,
     "2026-11-23T00:00:00.0000000+00:00");
@@ -1698,7 +1698,7 @@ Reject(() => PostbootTicketContract.RequireValid(
 Reject(() => PostbootTicketContract.RequireValid(
     postbootTicketValid with { RegisteredBootIdentity = "boot-A" }),
     "postboot ticket refuses non-roundtrip UTC boot identity");
-var noRealBoot = new FakeM195Lifecycle {
+var noRealBoot = new FakeFinesseLifecycle {
     PostbootIdentity = "2026-11-23T00:00:00.0000000+00:00",
     PostbootProblemCode = 43
 };
@@ -1711,7 +1711,7 @@ Check(noRealBoot.Calls.Contains("ObserveFirstPostboot") &&
 
 
 // Driver-only consent must survive serialization and must never invoke MSI.
-var driverOnly = new FakeM195Lifecycle {
+var driverOnly = new FakeFinesseLifecycle {
     InstallAdrenalin = false, FailSoftware = true, PostbootSoftwareInstalled = false
 };
 var driverOnlyTicket = await L.RunPrebootAsync(driverOnly);
@@ -1724,7 +1724,7 @@ Check(driverOnlyRoundTrip == driverOnlyTicket,
 var driverOnlyOutcome = await L.RunPostbootAsync(driverOnlyRoundTrip, driverOnly);
 Check(driverOnlyOutcome.TargetDriverConfirmed && !driverOnly.Calls.Contains("RecoverPostboot"),
     "missing AMD Software does not trigger driver-only recovery");
-var badDriverOnly = new FakeM195Lifecycle {
+var badDriverOnly = new FakeFinesseLifecycle {
     InstallAdrenalin = false, PostbootSoftwareInstalled = false, PostbootProblemCode = 43
 };
 var badDriverOnlyTicket = await L.RunPrebootAsync(badDriverOnly);
@@ -1733,7 +1733,7 @@ Check(!(await L.RunPostbootAsync(badDriverOnlyTicket, badDriverOnly)).TargetDriv
 
 // Lifecycle Step12 cannot claim target success on mismatched native state,
 // even when the GPU reports Code0 and AMD Software is present.
-foreach (var caseSpec in new (string Name, FakeM195Lifecycle Fake)[] {
+foreach (var caseSpec in new (string Name, FakeFinesseLifecycle Fake)[] {
     ("wrong published INF", new() { PostbootPublishedInf = "oem998.inf" }),
     ("wrong driver version", new() { PostbootObservedVersion = "0.0.0.0" }),
     ("wrong physical instance", new() { PostbootObservedInstanceId = "PCI\\WRONG" }),
@@ -1750,7 +1750,7 @@ foreach (var caseSpec in new (string Name, FakeM195Lifecycle Fake)[] {
         "Step12 rejects false Code0/software success and observes before recovery: " +
         caseSpec.Name);
 }
-var incompleteRollback = new FakeM195Lifecycle {
+var incompleteRollback = new FakeFinesseLifecycle {
     PostbootProblemCode = 43, PostbootRecoveryVerified = false
 };
 var incompleteTicket = await L.RunPrebootAsync(incompleteRollback);
@@ -1776,9 +1776,9 @@ Check(PostbootDispatch.IsExactResumeCommand(
       !PostbootDispatch.IsExactResumeCommand(["--M195-postboot"]) &&
       !PostbootDispatch.IsExactResumeCommand(["--install"]),
     "postboot dispatch only accepts a single exact resume argument");
-int? m195NoCommand = await PostbootDispatch.TryHandleAsync(
+int? finesseNoCommand = await PostbootDispatch.TryHandleAsync(
     ["--unrelated"], CancellationToken.None);
-Check(m195NoCommand is null,
+Check(finesseNoCommand is null,
     "non-postboot argument never starts GPU, MSI or postboot recovery actions");
 PostbootTicketContract.RequireFinesseHostPath(
     Path.Combine("C:", "Program Files", "Finesse", "Finesse.exe"));
@@ -1788,79 +1788,79 @@ Reject(() => PostbootTicketContract.RequireFinesseHostPath("dotnet.exe"),
 Reject(() => PostbootTicketContract.RequireFinesseHostPath("other.exe"),
     "one-shot boot task refuses foreign executable name");
 
-var m195FullPrepSettings = new WindowsPreparationActions.Settings(
-    "UNCREATED_M195_FULL_RECOVERY", "UNCREATED_M195_FULL_AMD",
-    "UNCREATED_M195_FULL_EXTRACTION", "UNCREATED_M195_FULL_CANDIDATE",
+var finesseFullPrepSettings = new WindowsPreparationActions.Settings(
+    "UNCREATED_FINESSE_FULL_RECOVERY", "UNCREATED_FINESSE_FULL_AMD",
+    "UNCREATED_FINESSE_FULL_EXTRACTION", "UNCREATED_FINESSE_FULL_CANDIDATE",
     "PINNED_7ZR_FOR_FUTURE_TEST.EXE", "PINNED_INF2CAT_FOR_FUTURE_TEST.EXE",
     publishedInventoryText, "HKR,,OfflineDummyPolicy,0x00010001,0",
-    FreshPostbootEvidenceRoot: "UNCREATED_M195_FULL_POSTBOOT");
-var m195Full = new WindowsFullLifecycleActions(
+    FreshPostbootEvidenceRoot: "UNCREATED_FINESSE_FULL_POSTBOOT");
+var finesseFull = new WindowsFullLifecycleActions(
     new WindowsFullLifecycleActions.Settings(
-        m195FullPrepSettings, "PINNED_SIGNTOOL.EXE",
-        "PINNED_7Z_RELEASE.EXE", "UNCREATED_M195_FULL_SOFTWARE",
-        "UNCREATED_M195_FULL_MSI_LOGS", "UNCREATED_M195_FULL_ROLLBACK",
-        "UNCREATED_M195_FULL_SCOPED_CLEANUP"));
-bool m195FullBootBlocked = false;
-try { _ = await m195Full.ReadPreRebootBootIdentityAsync(CancellationToken.None); }
-catch (InvalidOperationException) { m195FullBootBlocked = true; }
-Check(m195FullBootBlocked,
+        finesseFullPrepSettings, "PINNED_SIGNTOOL.EXE",
+        "PINNED_7Z_RELEASE.EXE", "UNCREATED_FINESSE_FULL_SOFTWARE",
+        "UNCREATED_FINESSE_FULL_MSI_LOGS", "UNCREATED_FINESSE_FULL_ROLLBACK",
+        "UNCREATED_FINESSE_FULL_SCOPED_CLEANUP"));
+bool finesseFullBootBlocked = false;
+try { _ = await finesseFull.ReadPreRebootBootIdentityAsync(CancellationToken.None); }
+catch (InvalidOperationException) { finesseFullBootBlocked = true; }
+Check(finesseFullBootBlocked,
     "full Windows adapter rejects boot identity step before verified AMD software");
-bool m195FullRestartBlocked = false;
+bool finesseFullRestartBlocked = false;
 try {
-    await m195Full.RequestSingleRestartAsync(
+    await finesseFull.RequestSingleRestartAsync(
         new L.RegisteredPostboot(Guid.NewGuid().ToString("N"), true),
         CancellationToken.None);
 }
-catch (InvalidOperationException) { m195FullRestartBlocked = true; }
-Check(m195FullRestartBlocked,
+catch (InvalidOperationException) { finesseFullRestartBlocked = true; }
+Check(finesseFullRestartBlocked,
     "full Windows adapter refuses ANY restart before actual MSI verification");
-Reject(() => m195Full.SignOnceStageBindAndVerifyDualTrustAsync(
+Reject(() => finesseFull.SignOnceStageBindAndVerifyDualTrustAsync(
         null!, null!, null!, null!, CancellationToken.None).GetAwaiter().GetResult(),
     "full native sign/bind adapter refuses synthetic Stage7 receipts before mutation");
 
-string m195ZipRoot = Path.Combine(Path.GetTempPath(),
+string finesseZipRoot = Path.Combine(Path.GetTempPath(),
     "Finesse-OfflineEvidenceZip-" + Guid.NewGuid().ToString("N"));
-string m195ZipSource = Path.Combine(m195ZipRoot, "SourceReceipts");
-string m195ZipDest = Path.Combine(m195ZipRoot, "Downloads", "Finesse", "Reports");
-Directory.CreateDirectory(m195ZipSource);
-string m195ZipTx = Guid.NewGuid().ToString("N");
-string m195FirstName = "Finesse-FirstPostboot-" + m195ZipTx + ".json";
-File.WriteAllText(Path.Combine(m195ZipSource, m195FirstName),
+string finesseZipSource = Path.Combine(finesseZipRoot, "SourceReceipts");
+string finesseZipDest = Path.Combine(finesseZipRoot, "Downloads", "Finesse", "Reports");
+Directory.CreateDirectory(finesseZipSource);
+string finesseZipTx = Guid.NewGuid().ToString("N");
+string finesseFirstName = "Finesse-FirstPostboot-" + finesseZipTx + ".json";
+File.WriteAllText(Path.Combine(finesseZipSource, finesseFirstName),
     "{\"FirstProblemCode\":43,\"RecoveryAttempted\":false}");
-File.WriteAllText(Path.Combine(m195ZipSource, "Finesse-Postboot-Outcome.json"),
+File.WriteAllText(Path.Combine(finesseZipSource, "Finesse-Postboot-Outcome.json"),
     "{\"TargetDriverConfirmed\":false}");
-File.WriteAllText(Path.Combine(m195ZipSource, "UserPrivateFile.txt"),
+File.WriteAllText(Path.Combine(finesseZipSource, "UserPrivateFile.txt"),
     "This unrelated file MUST NOT be archived.");
 try
 {
-    var m195Archive = await PostbootEvidenceExporter.ExportAsync(
-        m195ZipSource, m195ZipTx, m195ZipDest);
-    Check(m195Archive.FilesIncluded == 2 && !m195Archive.IsPartial &&
-          m195Archive.OmittedFiles == 0 &&
-          File.Exists(m195Archive.ZipFile) &&
-          File.Exists(m195Archive.Sha256Sidecar) &&
-          m195Archive.ZipSha256 ==
+    var finesseArchive = await PostbootEvidenceExporter.ExportAsync(
+        finesseZipSource, finesseZipTx, finesseZipDest);
+    Check(finesseArchive.FilesIncluded == 2 && !finesseArchive.IsPartial &&
+          finesseArchive.OmittedFiles == 0 &&
+          File.Exists(finesseArchive.ZipFile) &&
+          File.Exists(finesseArchive.Sha256Sidecar) &&
+          finesseArchive.ZipSha256 ==
             Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
-                File.ReadAllBytes(m195Archive.ZipFile))),
-        "actual ZIP report preserves SHA256 sidecar and exactly two M195 receipts");
-    using var m195ZipRead = System.IO.Compression.ZipFile.OpenRead(m195Archive.ZipFile);
-    Check(m195ZipRead.Entries.Count == 3 &&
-          m195ZipRead.Entries.Any(e => e.FullName == m195FirstName) &&
-          m195ZipRead.Entries.Any(e => e.FullName == "Finesse-Postboot-Outcome.json") &&
-          m195ZipRead.Entries.Any(e => e.FullName == "Finesse-Export-Manifest.json") &&
-          !m195ZipRead.Entries.Any(e => e.FullName == "UserPrivateFile.txt"),
+                File.ReadAllBytes(finesseArchive.ZipFile))),
+        "actual ZIP report preserves SHA256 sidecar and exactly two Finesse receipts");
+    using var finesseZipRead = System.IO.Compression.ZipFile.OpenRead(finesseArchive.ZipFile);
+    Check(finesseZipRead.Entries.Count == 3 &&
+          finesseZipRead.Entries.Any(e => e.FullName == finesseFirstName) &&
+          finesseZipRead.Entries.Any(e => e.FullName == "Finesse-Postboot-Outcome.json") &&
+          finesseZipRead.Entries.Any(e => e.FullName == "Finesse-Export-Manifest.json") &&
+          !finesseZipRead.Entries.Any(e => e.FullName == "UserPrivateFile.txt"),
         "ZIP includes immutable first GPU snapshot and outcome but no unrelated files");
-    File.WriteAllBytes(Path.Combine(m195ZipSource, "Finesse-EmptyDiagnostic.log"), []);
-    string oversized = Path.Combine(m195ZipSource, "Finesse-OversizedDiagnostic.log");
+    File.WriteAllBytes(Path.Combine(finesseZipSource, "Finesse-EmptyDiagnostic.log"), []);
+    string oversized = Path.Combine(finesseZipSource, "Finesse-OversizedDiagnostic.log");
     using (var large = File.Create(oversized)) large.SetLength(30_000_001);
     var boundedArchive = await PostbootEvidenceExporter.ExportAsync(
-        m195ZipSource, m195ZipTx, Path.Combine(m195ZipRoot, "BoundedReports"));
+        finesseZipSource, finesseZipTx, Path.Combine(finesseZipRoot, "BoundedReports"));
     Check(boundedArchive.IsPartial && boundedArchive.OmittedFiles == 1 &&
           !boundedArchive.PrebootSourceRequested,
         "bounded archive returns accurate partial-export status and omission count");
     var missingPrebootArchive = await PostbootEvidenceExporter.ExportAsync(
-        m195ZipSource, m195ZipTx, Path.Combine(m195ZipRoot, "MissingPrebootReports"),
-        prebootSessionDirectory: Path.Combine(m195ZipRoot, "NonexistentPreboot"));
+        finesseZipSource, finesseZipTx, Path.Combine(finesseZipRoot, "MissingPrebootReports"),
+        prebootSessionDirectory: Path.Combine(finesseZipRoot, "NonexistentPreboot"));
     Check(missingPrebootArchive.IsPartial && missingPrebootArchive.PrebootSourceRequested &&
           !missingPrebootArchive.PrebootSourceAvailable,
         "requested but unavailable preboot source returns partial-export status");
@@ -1868,19 +1868,19 @@ try
     {
         Check(boundedRead.GetEntry("Finesse-EmptyDiagnostic.log")?.Length == 0 &&
               boundedRead.GetEntry("Finesse-OversizedDiagnostic.log") is null &&
-              boundedRead.GetEntry(m195FirstName) is not null,
+              boundedRead.GetEntry(finesseFirstName) is not null,
             "evidence exporter retains empty diagnostics and essential snapshot despite oversized log");
         using var manifestReader = new StreamReader(boundedRead.GetEntry("Finesse-Export-Manifest.json")!.Open());
         Check(manifestReader.ReadToEnd().Contains("Finesse-OversizedDiagnostic.log", StringComparison.Ordinal),
             "evidence manifest explicitly identifies omitted oversized diagnostic");
     }
-    string legacySource = Path.Combine(m195ZipRoot, "LegacyReceipts");
+    string legacySource = Path.Combine(finesseZipRoot, "LegacyReceipts");
     Directory.CreateDirectory(legacySource);
-    string legacyFirst = "M195-FirstPostboot-" + m195ZipTx + ".json";
+    string legacyFirst = "M195-FirstPostboot-" + finesseZipTx + ".json";
     File.WriteAllText(Path.Combine(legacySource, legacyFirst), "{\"FirstProblemCode\":0}");
     File.WriteAllText(Path.Combine(legacySource, "M195-Postboot-Outcome.json"), "{\"TargetDriverConfirmed\":true}");
     var legacyArchive = await PostbootEvidenceExporter.ExportAsync(
-        legacySource, m195ZipTx, Path.Combine(m195ZipRoot, "LegacyReports"));
+        legacySource, finesseZipTx, Path.Combine(finesseZipRoot, "LegacyReports"));
     using (var legacyRead = System.IO.Compression.ZipFile.OpenRead(legacyArchive.ZipFile))
     {
         Check(legacyArchive.FilesIncluded == 2 &&
@@ -1889,36 +1889,36 @@ try
             "legacy-only evidence directory exports both original receipt names");
     }
     File.WriteAllText(Path.Combine(legacySource, legacyFirst), "");
-    Reject(() => PostbootEvidenceExporter.ExportAsync(legacySource, m195ZipTx,
-        Path.Combine(m195ZipRoot, "EmptyLegacyReports")).GetAwaiter().GetResult(),
+    Reject(() => PostbootEvidenceExporter.ExportAsync(legacySource, finesseZipTx,
+        Path.Combine(finesseZipRoot, "EmptyLegacyReports")).GetAwaiter().GetResult(),
         "legacy empty first snapshot cannot satisfy evidence export");
     if (OperatingSystem.IsWindows())
     {
-        string lockedPath = Path.Combine(m195ZipSource, "Finesse-LockedDiagnostic.log");
+        string lockedPath = Path.Combine(finesseZipSource, "Finesse-LockedDiagnostic.log");
         File.WriteAllText(lockedPath, "locked diagnostic");
         using (var held = new FileStream(lockedPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
             var lockedArchive = await PostbootEvidenceExporter.ExportAsync(
-                m195ZipSource, m195ZipTx, Path.Combine(m195ZipRoot, "LockedReports"));
+                finesseZipSource, finesseZipTx, Path.Combine(finesseZipRoot, "LockedReports"));
             using var lockedRead = System.IO.Compression.ZipFile.OpenRead(lockedArchive.ZipFile);
             Check(lockedArchive.IsPartial && lockedArchive.OmittedFiles == 2 &&
                   lockedRead.GetEntry("Finesse-LockedDiagnostic.log") is null &&
-                  lockedRead.GetEntry(m195FirstName) is not null,
+                  lockedRead.GetEntry(finesseFirstName) is not null,
                 "locked optional diagnostic is omitted without a truncated entry");
         }
         File.Delete(lockedPath);
-        using (var held = new FileStream(Path.Combine(m195ZipSource, m195FirstName),
+        using (var held = new FileStream(Path.Combine(finesseZipSource, finesseFirstName),
             FileMode.Open, FileAccess.ReadWrite, FileShare.None))
-            Reject(() => PostbootEvidenceExporter.ExportAsync(m195ZipSource, m195ZipTx,
-                Path.Combine(m195ZipRoot, "LockedSnapshotReports")).GetAwaiter().GetResult(),
+            Reject(() => PostbootEvidenceExporter.ExportAsync(finesseZipSource, finesseZipTx,
+                Path.Combine(finesseZipRoot, "LockedSnapshotReports")).GetAwaiter().GetResult(),
                 "locked essential first snapshot prevents archive publication");
     }
     File.Delete(oversized);
-    File.Delete(Path.Combine(m195ZipSource, "Finesse-EmptyDiagnostic.log"));
+    File.Delete(Path.Combine(finesseZipSource, "Finesse-EmptyDiagnostic.log"));
     // A complete run carries the preboot workspace root in the durable
     // postboot ticket. Collect source/signing/MSI receipts, NEVER any .inf,
     // .dat, .cat, .sys, .dll, EXE or private signing key.
-    string prebootRoot = Path.Combine(m195ZipRoot, "PrebootWorkspace");
+    string prebootRoot = Path.Combine(finesseZipRoot, "PrebootWorkspace");
     string prebootSign = Path.Combine(prebootRoot, "UnsignedCandidate", "Evidence");
     string prebootRecovery = Path.Combine(prebootRoot, "OriginalDriverBackup");
     Directory.CreateDirectory(prebootSign);
@@ -1937,35 +1937,35 @@ try
         "PRIVATE AMD DLL MUST NEVER ENTER ARCHIVE");
     File.WriteAllText(Path.Combine(prebootSign, "unrelated-personal-note.txt"),
         "NO PERSONAL FILES");
-    var m195CombinedArchive = await PostbootEvidenceExporter.ExportAsync(
-        m195ZipSource, m195ZipTx, Path.Combine(m195ZipRoot, "FullEvidenceReports"),
+    var finesseCombinedArchive = await PostbootEvidenceExporter.ExportAsync(
+        finesseZipSource, finesseZipTx, Path.Combine(finesseZipRoot, "FullEvidenceReports"),
         prebootSessionDirectory: prebootRoot);
-    Check(m195CombinedArchive.FilesIncluded == 5 &&
-          m195CombinedArchive.PrebootFilesIncluded == 3 &&
-          m195CombinedArchive.PrebootSourceAvailable && !m195CombinedArchive.IsPartial &&
-          File.Exists(m195CombinedArchive.Sha256Sidecar),
+    Check(finesseCombinedArchive.FilesIncluded == 5 &&
+          finesseCombinedArchive.PrebootFilesIncluded == 3 &&
+          finesseCombinedArchive.PrebootSourceAvailable && !finesseCombinedArchive.IsPartial &&
+          File.Exists(finesseCombinedArchive.Sha256Sidecar),
         "one user ZIP combines 3 authentic-format preboot receipts and 2 immutable postboot receipts");
-    using var m195CombinedRead =
-        System.IO.Compression.ZipFile.OpenRead(m195CombinedArchive.ZipFile);
-    Check(m195CombinedRead.Entries.Any(e =>
+    using var finesseCombinedRead =
+        System.IO.Compression.ZipFile.OpenRead(finesseCombinedArchive.ZipFile);
+    Check(finesseCombinedRead.Entries.Any(e =>
             e.FullName == "Preboot/UnsignedCandidate/Evidence/Finesse-Step8-Transaction.json") &&
-          m195CombinedRead.Entries.Any(e =>
+          finesseCombinedRead.Entries.Any(e =>
             e.FullName == "Preboot/UnsignedCandidate/Evidence/Finesse-Inf2Cat-stdout.txt") &&
-          m195CombinedRead.Entries.Any(e =>
+          finesseCombinedRead.Entries.Any(e =>
             e.FullName == "Preboot/OriginalDriverBackup/SHA256SUMS.txt") &&
-          m195CombinedRead.Entries.All(e =>
+          finesseCombinedRead.Entries.All(e =>
             !e.FullName.EndsWith(".inf", StringComparison.OrdinalIgnoreCase) &&
             !e.FullName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) &&
             !e.FullName.EndsWith(".sys", StringComparison.OrdinalIgnoreCase) &&
             !e.FullName.EndsWith(".cat", StringComparison.OrdinalIgnoreCase) &&
             !e.FullName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) &&
-          !m195CombinedRead.Entries.Any(e =>
+          !finesseCombinedRead.Entries.Any(e =>
             e.FullName.Contains("personal", StringComparison.OrdinalIgnoreCase)),
         "final ZIP contains scoped diagnostics but no driver binaries or unrelated user files");
-    Check(File.ReadAllText(m195Archive.Sha256Sidecar).Trim() ==
-          m195Archive.ZipSha256 + "  " + Path.GetFileName(m195Archive.ZipFile),
+    Check(File.ReadAllText(finesseArchive.Sha256Sidecar).Trim() ==
+          finesseArchive.ZipSha256 + "  " + Path.GetFileName(finesseArchive.ZipFile),
         "published checksum names and authenticates the exact archive");
-    string collisionRoot = Path.Combine(m195ZipRoot, "PairCollision");
+    string collisionRoot = Path.Combine(finesseZipRoot, "PairCollision");
     Directory.CreateDirectory(collisionRoot);
     string preparedZip = Path.Combine(collisionRoot, "prepared.zip");
     string preparedSha = Path.Combine(collisionRoot, "prepared.sha");
@@ -1988,32 +1988,32 @@ try
     Check(zipCollision && File.ReadAllText(finalZip) == "existing archive" &&
           !File.Exists(finalSha) && File.Exists(preparedZip),
         "second rename collision removes only newly published checksum");
-    string cancelledReports = Path.Combine(m195ZipRoot, "CancelledReports");
+    string cancelledReports = Path.Combine(finesseZipRoot, "CancelledReports");
     using (var cancelled = new CancellationTokenSource())
     {
         cancelled.Cancel();
         bool cancelledExport = false;
-        try { await PostbootEvidenceExporter.ExportAsync(m195ZipSource, m195ZipTx,
+        try { await PostbootEvidenceExporter.ExportAsync(finesseZipSource, finesseZipTx,
             cancelledReports, cancelled.Token); }
         catch (OperationCanceledException) { cancelledExport = true; }
         Check(cancelledExport && (!Directory.Exists(cancelledReports) ||
               !Directory.EnumerateFileSystemEntries(cancelledReports).Any()),
             "cancelled evidence export leaves no published files or partials");
     }
-    bool m195ZipRefusesOverwrite = false;
+    bool finesseZipRefusesOverwrite = false;
     try { _ = await PostbootEvidenceExporter.ExportAsync(
-        m195ZipSource, m195ZipTx, m195ZipDest); }
-    catch (IOException) { m195ZipRefusesOverwrite = true; }
-    Check(m195ZipRefusesOverwrite,
+        finesseZipSource, finesseZipTx, finesseZipDest); }
+    catch (IOException) { finesseZipRefusesOverwrite = true; }
+    Check(finesseZipRefusesOverwrite,
         "same transaction cannot silently overwrite an existing evidence ZIP");
     Reject(() => PostbootEvidenceExporter.ExportAsync(
-        m195ZipSource, "not-a-transaction", m195ZipDest).GetAwaiter().GetResult(),
+        finesseZipSource, "not-a-transaction", finesseZipDest).GetAwaiter().GetResult(),
         "evidence archive refuses non-GUID transaction identity");
 }
 finally
 {
-    if (Directory.Exists(m195ZipRoot))
-        Directory.Delete(m195ZipRoot, recursive: true);
+    if (Directory.Exists(finesseZipRoot))
+        Directory.Delete(finesseZipRoot, recursive: true);
 }
 
 
@@ -2092,7 +2092,7 @@ Check(PinnedToolBootstrap.RequiredPortableInf2CatFiles == 6 &&
 Console.WriteLine($"OFFLINE_COMPATIBILITY_TESTS_PASS={passed}");
 
 
-sealed class FakeM195Lifecycle : L.IWindowsInstallationActions, L.IPostbootActions
+sealed class FakeFinesseLifecycle : L.IWindowsInstallationActions, L.IPostbootActions
 {
     public List<string> Calls { get; } = [];
     public bool InstallAdrenalin { get; init; } = true;
@@ -2134,7 +2134,7 @@ sealed class FakeM195Lifecycle : L.IWindowsInstallationActions, L.IPostbootActio
         CancellationToken token)
     {
         Calls.Add("Acquire");
-        var contract = OfficialAmd26111SourceContract.VerifiedFrozenM194;
+        var contract = OfficialAmd26111SourceContract.VerifiedRelease26111;
         return Task.FromResult(new OfficialAmdInstallerVerifier.VerifiedSource(
             "FAKE_VERIFIED_AMD_SOURCE_NOT_ON_DISK", contract.InstallerSha256,
             contract.ExactInstallerBytes, "Advanced Micro Devices, Inc.",
@@ -2185,7 +2185,7 @@ sealed class FakeM195Lifecycle : L.IWindowsInstallationActions, L.IPostbootActio
     {
         Calls.Add("Bind");
         return Task.FromResult(new L.BoundDriver(
-            "oem49.inf", OfficialAmd26111SourceContract.VerifiedFrozenM194.DriverVersion,
+            "oem49.inf", OfficialAmd26111SourceContract.VerifiedRelease26111.DriverVersion,
             new string('D', 64), DualTrustedCount, true, true, true));
     }
     public Task<L.PrebootObservation> ObservePrebootAsync(
@@ -2288,7 +2288,7 @@ sealed class FakeStep8Phases : Step8Sequence.IActions
         return Task.FromResult(new Step8Sequence.BoundAssignment(
             staged.PublishedInf,
             WrongBoundVersion ? "0.0.0.0" :
-                OfficialAmd26111SourceContract.VerifiedFrozenM194.DriverVersion,
+                OfficialAmd26111SourceContract.VerifiedRelease26111.DriverVersion,
             43, true, true));
     }
 

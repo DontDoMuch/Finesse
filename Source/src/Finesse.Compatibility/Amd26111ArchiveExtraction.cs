@@ -69,7 +69,7 @@ public static class Amd26111ArchiveExtraction
 
         // The only extraction list is derived from the pinned original SHA
         // manifest and exactly one original AMD main catalog path.
-        string archiveRoot = OfficialAmd26111SourceContract.VerifiedFrozenM194
+        string archiveRoot = OfficialAmd26111SourceContract.VerifiedRelease26111
             .RootInInstallerArchive.TrimEnd('/');
         string[] selected = BuildPinnedOriginalSelection(publicOriginal194Manifest);
 
@@ -148,7 +148,7 @@ public static class Amd26111ArchiveExtraction
             }
             progress?.Report(("Checking original catalog and file closure", 0, 0));
             string catalogPath = Path.Combine(display,
-                OfficialAmd26111SourceContract.VerifiedFrozenM194.OriginalMainCatalogRelative);
+                OfficialAmd26111SourceContract.VerifiedRelease26111.OriginalMainCatalogRelative);
             RequireNoReparseAncestors(catalogPath);
             if (!File.Exists(catalogPath))
                 throw new InvalidDataException("FINESSE_EXTRACTED_ORIGINAL_CAT_MISSING");
@@ -203,12 +203,12 @@ public static class Amd26111ArchiveExtraction
     {
         AmdVerifiedSourceInventory inventory =
             Amd26111SourceInventory.ParsePinned26111(manifestText);
-        string archiveRoot = OfficialAmd26111SourceContract.VerifiedFrozenM194
+        string archiveRoot = OfficialAmd26111SourceContract.VerifiedRelease26111
             .RootInInstallerArchive.TrimEnd('/');
         var selected = inventory.Entries
             .Select(entry => archiveRoot + "/" + entry.Relative)
             .Append(archiveRoot + "/" +
-                OfficialAmd26111SourceContract.VerifiedFrozenM194.OriginalMainCatalogRelative)
+                OfficialAmd26111SourceContract.VerifiedRelease26111.OriginalMainCatalogRelative)
             .ToArray();
         if (selected.Length != 195 || selected.Distinct(
                 StringComparer.OrdinalIgnoreCase).Count() != 195)

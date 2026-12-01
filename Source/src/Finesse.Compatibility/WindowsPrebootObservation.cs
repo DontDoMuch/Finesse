@@ -30,7 +30,7 @@ public static class WindowsPrebootObservation
             string.Equals(expectedBound.TargetDriverVersion,
                 observed.Display.Version, StringComparison.Ordinal) &&
             string.Equals(expectedBound.TargetDriverVersion,
-                OfficialAmd26111SourceContract.VerifiedFrozenM194.DriverVersion,
+                OfficialAmd26111SourceContract.VerifiedRelease26111.DriverVersion,
                 StringComparison.Ordinal);
         uint code = observed.Display.ProblemCode;
         var classification = exactTarget && code == 0

@@ -31,7 +31,7 @@ internal static class AmdSettingsMsiPreparation
         ArgumentNullException.ThrowIfNull(extracted);
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("AMD Settings extraction requires Windows.");
-        var sourceContract = OfficialAmd26111SourceContract.VerifiedFrozenM194;
+        var sourceContract = OfficialAmd26111SourceContract.VerifiedRelease26111;
         if (originalAmd.Sha256 != sourceContract.InstallerSha256 ||
             originalAmd.Bytes != sourceContract.ExactInstallerBytes ||
             extracted.SourceManifestSha256 !=

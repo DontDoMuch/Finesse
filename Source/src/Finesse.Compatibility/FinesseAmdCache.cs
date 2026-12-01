@@ -10,7 +10,7 @@ internal static class FinesseAmdCache
         CancellationToken token,
         IProgress<(string Phase, long Copied, long Total)>? acquisitionProgress = null)
     {
-        var contract = OfficialAmd26111SourceContract.VerifiedFrozenM194;
+        var contract = OfficialAmd26111SourceContract.VerifiedRelease26111;
         string? cache = null;
         try { cache = Path.Combine(FinessePaths.AmdCacheRoot(), contract.InstallerFileName); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException) { }

@@ -43,7 +43,7 @@ public static class Amd26111TwoPhasePreparation
             await OfficialAmdInstallerVerifier.Verify26111Async(
                 officialAmdInstallerPath, cancellationToken);
 
-        var contract = OfficialAmd26111SourceContract.VerifiedFrozenM194;
+        var contract = OfficialAmd26111SourceContract.VerifiedRelease26111;
         string root = Path.GetFullPath(extractedDisplayRoot);
         if (!Directory.Exists(root))
             throw new DirectoryNotFoundException("FINESSE_OFFICIAL_DISPLAY_ROOT_NOT_EXTRACTED");

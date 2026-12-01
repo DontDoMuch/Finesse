@@ -158,7 +158,7 @@ public sealed class WindowsPreparationActions :
     {
         ArgumentNullException.ThrowIfNull(source);
         if (source.Sha256 !=
-            OfficialAmd26111SourceContract.VerifiedFrozenM194.InstallerSha256)
+            OfficialAmd26111SourceContract.VerifiedRelease26111.InstallerSha256)
             throw new InvalidDataException("FINESSE_EXTRACT_RECEIPT_NOT_AMD26111");
         return Amd26111ArchiveExtraction.ExtractAsync(
             source.FullPath, _settings.Pinned7zrExePath,
@@ -175,7 +175,7 @@ public sealed class WindowsPreparationActions :
         var gpu = RequireObservedGpu(device);
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(extracted);
-        if (source.Sha256 != OfficialAmd26111SourceContract.VerifiedFrozenM194.InstallerSha256 ||
+        if (source.Sha256 != OfficialAmd26111SourceContract.VerifiedRelease26111.InstallerSha256 ||
             extracted.OriginalFilesVerified != 194 ||
             extracted.SourceManifestSha256 !=
                 Amd26111SourceInventory.PinnedOriginalManifestSha256)

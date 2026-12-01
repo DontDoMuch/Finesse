@@ -144,8 +144,8 @@ public static class LifecycleSequence
             Advance(Step.AcquireAmdDriver, "Verifying the official AMD installer");
             var source = await actions.AcquireVerifiedAmdInstallerAsync(token);
             if (source is null ||
-                source.Sha256 != OfficialAmd26111SourceContract.VerifiedFrozenM194.InstallerSha256 ||
-                source.Bytes != OfficialAmd26111SourceContract.VerifiedFrozenM194.ExactInstallerBytes ||
+                source.Sha256 != OfficialAmd26111SourceContract.VerifiedRelease26111.InstallerSha256 ||
+                source.Bytes != OfficialAmd26111SourceContract.VerifiedRelease26111.ExactInstallerBytes ||
                 string.IsNullOrWhiteSpace(source.SignerThumbprint))
                 throw new InvalidDataException("FINESSE_LIFECYCLE_AMD_SOURCE_RECEIPT_MISMATCH");
 
@@ -186,7 +186,7 @@ public static class LifecycleSequence
             if (bound is null || !bound.SignedOnce ||
                 bound.DualTrustedCriticalFiles is < 0 or > 14 ||
                 bound.TargetDriverVersion !=
-                    OfficialAmd26111SourceContract.VerifiedFrozenM194.DriverVersion ||
+                    OfficialAmd26111SourceContract.VerifiedRelease26111.DriverVersion ||
                 string.IsNullOrWhiteSpace(bound.PublishedInf) ||
                 string.IsNullOrWhiteSpace(bound.MainSignedCatalogSha256))
                 throw new InvalidDataException("FINESSE_LIFECYCLE_SIGN_BIND_CORE_IDENTITY_INCOMPLETE");

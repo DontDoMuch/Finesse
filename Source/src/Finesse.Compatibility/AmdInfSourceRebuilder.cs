@@ -34,7 +34,7 @@ public static class AmdInfSourceRebuilder
         ArgumentNullException.ThrowIfNull(officialInf);
         ArgumentNullException.ThrowIfNull(profile);
         string originalHash = Sha256(officialInf);
-        if (!string.Equals(originalHash, OfficialAmd26111SourceContract.VerifiedFrozenM194.OriginalInfSha256, StringComparison.Ordinal))
+        if (!string.Equals(originalHash, OfficialAmd26111SourceContract.VerifiedRelease26111.OriginalInfSha256, StringComparison.Ordinal))
             throw new InvalidDataException("AMD_26111_OFFICIAL_INF_SOURCE_HASH_MISMATCH");
 
         string preHash = profile.Id switch

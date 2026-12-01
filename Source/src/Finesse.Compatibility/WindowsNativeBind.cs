@@ -221,7 +221,7 @@ public static class WindowsNativeBind
         string.Equals(observed.Display.PublishedInf, plan.StagedPublishedInf,
             StringComparison.OrdinalIgnoreCase) &&
         string.Equals(observed.Display.Version,
-            OfficialAmd26111SourceContract.VerifiedFrozenM194.DriverVersion,
+            OfficialAmd26111SourceContract.VerifiedRelease26111.DriverVersion,
             StringComparison.Ordinal);
 
     private static string? VerifyRecoveryExport(
@@ -323,7 +323,7 @@ public static class WindowsNativeBind
         if (device.Profile != HandheldProfiles.Resolve(device.ExactHardwareId) ||
             !bound.SignedOnce ||
             !string.Equals(bound.TargetDriverVersion,
-                OfficialAmd26111SourceContract.VerifiedFrozenM194.DriverVersion,
+                OfficialAmd26111SourceContract.VerifiedRelease26111.DriverVersion,
                 StringComparison.Ordinal))
             throw new InvalidDataException("FINESSE_PREBOOT_RECOVERY_TARGET_PROFILE_INVALID");
 

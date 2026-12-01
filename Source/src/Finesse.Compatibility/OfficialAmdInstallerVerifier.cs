@@ -32,7 +32,7 @@ public static class OfficialAmdInstallerVerifier
             throw new PlatformNotSupportedException("Authenticode requires Windows.");
         string full = Path.GetFullPath(installerPath);
         RejectReparseAncestors(full);
-        var contract = OfficialAmd26111SourceContract.VerifiedFrozenM194;
+        var contract = OfficialAmd26111SourceContract.VerifiedRelease26111;
         if (!string.Equals(Path.GetFileName(full), contract.InstallerFileName,
                 StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("AMD_SOURCE_FILENAME_NOT_PINNED");

@@ -22,7 +22,7 @@ public sealed record OfficialAmd26111SourceContract(
     string OriginalMainCatalogRelative,
     int SelectedFileCount)
 {
-    public static OfficialAmd26111SourceContract VerifiedFrozenM194 { get; } = new(
+    public static OfficialAmd26111SourceContract VerifiedRelease26111 { get; } = new(
         "amd-software-adrenalin-edition-26.11.1-win11-c.exe",
         1_780_861_240,
         "5A2B7A334D3E91E0B278F45CAD981CE5C0DFE610311DC7E5F2CA0D6D87119211",

@@ -92,7 +92,7 @@ internal static class FinesseRuntimeCleanup
         }
         // Delete only exact pinned input files, not entire download or tool
         // directories. Retained cache bytes are never executed or modified here.
-        var amd = OfficialAmd26111SourceContract.VerifiedFrozenM194;
+        var amd = OfficialAmd26111SourceContract.VerifiedRelease26111;
         TryRemoveRedundantInput(
             Path.Combine(root, "OfficialAmdDownload", amd.InstallerFileName),
             () => Path.Combine(FinessePaths.AmdCacheRoot(), amd.InstallerFileName),

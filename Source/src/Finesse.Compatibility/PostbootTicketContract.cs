@@ -25,12 +25,12 @@ public static class PostbootTicketContract
             string.IsNullOrWhiteSpace(state.InstanceId) ||
             HandheldProfiles.Resolve(state.ExactHardwareId) is null ||
             !string.Equals(state.ExpectedDriverVersion,
-                OfficialAmd26111SourceContract.VerifiedFrozenM194.DriverVersion,
+                OfficialAmd26111SourceContract.VerifiedRelease26111.DriverVersion,
                 StringComparison.Ordinal) ||
             string.IsNullOrWhiteSpace(state.OriginalDriverVersion) ||
             !IsSha(state.ExpectedInstallerSha256) ||
             !string.Equals(state.ExpectedInstallerSha256,
-                OfficialAmd26111SourceContract.VerifiedFrozenM194.InstallerSha256,
+                OfficialAmd26111SourceContract.VerifiedRelease26111.InstallerSha256,
                 StringComparison.Ordinal) ||
             !IsSha(state.ExpectedMainCatalogSha256) ||
             !IsBootUtc(state.RegisteredBootIdentity))

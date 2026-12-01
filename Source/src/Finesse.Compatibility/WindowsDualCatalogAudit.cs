@@ -147,7 +147,7 @@ public static class WindowsDualCatalogAudit
             !string.Equals(observed.Display.PublishedInf, exactInf,
                 StringComparison.OrdinalIgnoreCase) ||
             !string.Equals(observed.Display.Version,
-                OfficialAmd26111SourceContract.VerifiedFrozenM194.DriverVersion,
+                OfficialAmd26111SourceContract.VerifiedRelease26111.DriverVersion,
                 StringComparison.Ordinal))
             throw new InvalidDataException("FINESSE_AUDIT_PUBLISHED_INF_NOT_ASSIGNED_TO_TARGET_GPU");
     }

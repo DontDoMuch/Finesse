@@ -11,7 +11,7 @@ public static class Amd26111CandidateRecipe
     public const string ReleaseMarker =
         "26.20.15.16-261109a-206030E-AMD-Software-Adrenalin-Edition";
     public static string OriginalDatSha256 =>
-        OfficialAmd26111SourceContract.VerifiedFrozenM194.OriginalDatSha256;
+        OfficialAmd26111SourceContract.VerifiedRelease26111.OriginalDatSha256;
 
     public sealed record VerifiedCandidate(
         HandheldProfile Profile,
