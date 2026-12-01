@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace Finesse.Compatibility;
 
 /// <summary>
-/// Internal M195 native implementation of M179/M191 Step 8. It consumes the
+/// Internal Finesse native implementation of M179/M191 Step 8. It consumes the
 /// actual source/Inf2Cat receipts and uses one retained signer, SetupAPI staging,
 /// NewDev binding, and the original/local 14x4 catalog evidence. It is NOT
 /// connected to the production GUI or WindowsPreparationActions: Steps

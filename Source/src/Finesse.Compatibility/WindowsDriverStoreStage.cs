@@ -8,7 +8,7 @@ namespace Finesse.Compatibility;
 
 /// <summary>
 /// Real native M179 driver-store STAGING only (SetupCopyOEMInfW) for an exact
-/// previously signed M195 candidate. This does not bind the GPU and does not
+/// previously signed Finesse candidate. This does not bind the GPU and does not
 /// claim 14/14 dual-catalog trust or postboot success.
 /// The live GUI must not call it until binding, catalog registration and
 /// recovery are integrated into the same transaction.

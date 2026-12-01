@@ -1,7 +1,7 @@
 namespace Finesse.Compatibility;
 
 /// <summary>
-/// M195 source-first lifecycle coordinator extracted from the actual frozen
+/// Finesse source-first lifecycle coordinator extracted from the actual frozen
 /// M182InstallLifecycleWorkflow ordering. This class performs no native Windows
 /// operations itself: only concrete Windows implementations of the interface
 /// may perform signing, staging, binding or reboot.

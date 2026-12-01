@@ -6,7 +6,7 @@ using System.Text.Json;
 namespace Finesse.Compatibility;
 
 /// <summary>
-/// Read-only diagnostic collection of M195 postboot JSON/log receipts.
+/// Read-only diagnostic collection of Finesse postboot JSON/log receipts.
 /// Creates a new SHA-256-sidecar ZIP under the existing user's
 /// Downloads/Finesse/Reports without altering any evidence source, GPU,
 /// Windows trust, MSI installation, scheduled task, or reboot decision.

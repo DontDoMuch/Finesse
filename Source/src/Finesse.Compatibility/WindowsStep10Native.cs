@@ -1,7 +1,7 @@
 namespace Finesse.Compatibility;
 
 /// <summary>
-/// Real 26.11.1 Step 10 integration point for the future full M195 lifecycle.
+/// Real 26.11.1 Step 10 integration point for the future full Finesse lifecycle.
 /// INTERNAL and disconnected from WindowsPreparationActions / GUI until
 /// Steps 11-12 implement verified postboot and rollback.
 /// </summary>

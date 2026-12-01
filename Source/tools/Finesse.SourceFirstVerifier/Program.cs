@@ -1,7 +1,7 @@
 using System.Text;
 using Finesse.Compatibility;
 
-// Offline-only M195 integration harness for source-first original AMD package
+// Offline-only Finesse integration harness for source-first original AMD package
 // acquisition -> exact INF/DAT candidate -> 194-file unsigned staging.
 //
 // The caller supplies an official AMD 26.11.1 EXE and its isolated original

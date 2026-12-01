@@ -12,7 +12,7 @@ namespace Finesse.Compatibility;
 /// critical AMD graphics bytes have been authenticated in that catalog.
 /// This intentionally does not register the locally signed catalog, stage
 /// drivers, alter cert stores, bind the GPU, or reboot.
-/// INTERNAL: no GUI wiring before complete M195 signing/bind/rollback.
+/// INTERNAL: no GUI wiring before complete Finesse signing/bind/rollback.
 /// </summary>
 internal static class OriginalAmdCatalogRegistration
 {

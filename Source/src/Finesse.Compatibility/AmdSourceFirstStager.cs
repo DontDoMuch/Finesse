@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace Finesse.Compatibility;
 
 /// <summary>
-/// M195 two-phase handoff after AMD's original installer was authenticated and
+/// Finesse two-phase handoff after AMD's original installer was authenticated and
 /// extracted by the WINDOWS acquisition layer. Copies the exact 194 source
 /// files and replaces only INF/DAT with independently verified candidate bytes.
 /// Does NOT sign, bind, install, register catalogs, or change Windows trust.

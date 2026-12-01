@@ -8,7 +8,7 @@ namespace Finesse.Compatibility;
 /// <summary>
 /// M191/M182 first-observation-before-recovery port. This is internal and
 /// not called by any GUI or startup route until the completed EXE has a
-/// verified --m195-postboot dispatch. No automatic reboot here.
+/// verified postboot resume dispatch. No automatic reboot here.
 /// </summary>
 internal sealed class WindowsPostbootActions : LifecycleSequence.IPostbootActions
 {

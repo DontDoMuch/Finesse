@@ -254,7 +254,7 @@ Reject(() => AmdDatReleaseRebuilder.BuildForVerifiedProfile(cleanOriginal, relea
     "reject spoofed/modified profile object");
 
 
-// M195 source-driven INF clone tests use entirely SYNTHETIC AMD-like sections.
+// Finesse source-driven INF clone tests use entirely SYNTHETIC AMD-like sections.
 // No actual AMD or Lenovo source file is checked in.
 string SyntheticOriginalInf(string family)
 {
@@ -631,7 +631,7 @@ Check(!OfficialAmd26111Downloader.IsApprovedDownloadUri(
       "reject different release or nonstandard port");
 
 
-// M195 lifecycle ordering contract: pure fake Windows adapters; never binds
+// Finesse lifecycle ordering contract: pure fake Windows adapters; never binds
 // drivers, signs catalogs, installs software or reboots test runners.
 var lifecycle = new FakeFinesseLifecycle();
 var lifecycleSteps = new List<L.Step>();
@@ -761,7 +761,7 @@ if (OperatingSystem.IsWindows())
 }
 
 
-// M195 REAL Windows device/inventory code, tested with fake data plus one
+// Finesse REAL Windows device/inventory code, tested with fake data plus one
 // read-only SetupAPI enumeration on the Windows GitHub runner. No live driver
 // binding, pnputil export, certificate or reboot operation runs in these tests.
 WindowsGpuInventory.ObservedDisplay DisplayFor(
@@ -845,7 +845,7 @@ if (OperatingSystem.IsWindows())
 
 
 
-// Real M195 Windows preparation adapter MUST NOT silently implement the
+// Real Finesse Windows preparation adapter MUST NOT silently implement the
 // missing native signing/binding/MSI/reboot stage. No OS mutation in this test.
 var realPrepOnly = new WindowsPreparationActions(
     new WindowsPreparationActions.Settings(
@@ -981,7 +981,7 @@ foreach (HandheldProfile p in new[] {
 }
 
 
-// M195 retained M179 signer identity / READ-ONLY preflight tests.
+// Finesse retained M179 signer identity / READ-ONLY preflight tests.
 // These do not create a certificate, run SignTool, or stage a GPU driver.
 Check(LiveSigningPreflight.PinnedMicrosoftSignToolSha256 ==
       "80972965E7FC311D293222B1A0E2C1BFB60F363239173964DBE2A71638314B9F" &&
@@ -1331,7 +1331,7 @@ foreach (HandheldProfile profile in new[] {
 }
 
 
-// M195 production Step8 ordering: fake phases only. These fixtures never
+// Finesse production Step8 ordering: fake phases only. These fixtures never
 // sign, stage or bind drivers on the Windows CI runner.
 foreach (HandheldProfile testedProfile in new[] {
     HandheldProfiles.Go1, HandheldProfiles.GoS, HandheldProfiles.Go2
@@ -1566,7 +1566,7 @@ if (OperatingSystem.IsWindows())
 }
 
 
-// M195 M182/M191 postboot immutable transaction + monotonic boot boundary.
+// Finesse M182/M191 postboot immutable transaction + monotonic boot boundary.
 var postbootTicketValid = new L.PendingPostboot(
     "79b8509e5b1d408ab5a36dd0ba833912", "PCI\\FAKE_GPU",
     HandheldProfiles.Go2.HardwareId, "oem71.inf",
@@ -1762,10 +1762,10 @@ Check(incompleteOutcome.Status == L.PostbootState.TargetFailedRecoveryUnverified
     "Step12 rollback that did not achieve Code0 cannot be reported as successful target");
 
 
-// M195 internal full-lifecycle glue, strict dispatch and actual evidence ZIP.
+// Finesse internal full-lifecycle glue, strict dispatch and actual evidence ZIP.
 // No native GPU, MSI, trust, task, or reboot operations are attempted.
 Check(!typeof(WindowsFullLifecycleActions).IsPublic,
-    "M195 full Windows installer adapter remains INTERNAL, not a public entrypoint");
+    "Finesse full Windows installer adapter remains INTERNAL, not a public entrypoint");
 Check(PostbootDispatch.IsExactResumeCommand(
         [PostbootTicketContract.ResumeArgument]) &&
       PostbootDispatch.IsExactResumeCommand(["--m195-postboot"]) &&

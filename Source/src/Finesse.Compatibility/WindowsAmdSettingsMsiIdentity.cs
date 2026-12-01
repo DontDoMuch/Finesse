@@ -28,7 +28,7 @@ public static class WindowsAmdSettingsMsiIdentity
                 StringComparison.Ordinal) ||
             !identity.Manufacturer.Contains(AmdSettings26111.PublisherContains,
                 StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("FINESSE_M169_MSI_PROPERTY_IDENTITY_MISMATCH");
+            throw new InvalidDataException("FINESSE_MSI_PROPERTY_IDENTITY_MISMATCH");
     }
 
     public static PackageIdentity ReadExactMsiProperties(string msi)
@@ -42,7 +42,7 @@ public static class WindowsAmdSettingsMsiIdentity
         // Persist=0 is MSIDBOPEN_READONLY; the database is NEVER modified.
         uint code = MsiOpenDatabase(path, IntPtr.Zero, out IntPtr db);
         if (code != 0 || db == IntPtr.Zero)
-            throw new InvalidDataException("FINESSE_M169_OPEN_MSI_FAILED_" + code);
+            throw new InvalidDataException("FINESSE_OPEN_MSI_FAILED_" + code);
         try
         {
             string Field(string field)
@@ -52,22 +52,22 @@ public static class WindowsAmdSettingsMsiIdentity
                     field + "'";
                 uint status = MsiDatabaseOpenView(db, sql, out IntPtr view);
                 if (status != 0 || view == IntPtr.Zero)
-                    throw new InvalidDataException("FINESSE_M169_OPEN_MSI_VIEW_FAILED_" + field + "_" + status);
+                    throw new InvalidDataException("FINESSE_OPEN_MSI_VIEW_FAILED_" + field + "_" + status);
                 try
                 {
                     status = MsiViewExecute(view, IntPtr.Zero);
                     if (status != 0)
-                        throw new InvalidDataException("FINESSE_M169_QUERY_MSI_FAILED_" + field + "_" + status);
+                        throw new InvalidDataException("FINESSE_QUERY_MSI_FAILED_" + field + "_" + status);
                     status = MsiViewFetch(view, out IntPtr record);
                     if (status != 0 || record == IntPtr.Zero)
-                        throw new InvalidDataException("FINESSE_M169_MSI_PROPERTY_MISSING_" + field);
+                        throw new InvalidDataException("FINESSE_MSI_PROPERTY_MISSING_" + field);
                     try
                     {
                         uint size = 4096;
                         var sb = new StringBuilder(4097);
                         status = MsiRecordGetString(record, 1, sb, ref size);
                         if (status != 0 || size is 0 or > 4096)
-                            throw new InvalidDataException("FINESSE_M169_MSI_PROPERTY_READ_FAILED_" + field);
+                            throw new InvalidDataException("FINESSE_MSI_PROPERTY_READ_FAILED_" + field);
                         return sb.ToString();
                     }
                     finally { MsiCloseHandle(record); }

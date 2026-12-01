@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace Finesse.Compatibility;
 
 /// <summary>
-/// INTERNAL source-first M195 adapter that stitches together the ACTUAL
+/// INTERNAL source-first Finesse adapter that stitches together the ACTUAL
 /// Step1-7 receipt objects with independently ported native Steps 8, 10, 11.
 /// It is deliberately not reachable through any published executable or GUI.
 /// No public entrypoint, SDK end-user dependency or live hardware test is

@@ -2,7 +2,7 @@ using System.Text;
 using Finesse.Compatibility;
 
 /// <summary>
-/// M195 development-only full OFFLINE preparation from official 26.11.1 AMD EXE.
+/// Finesse development-only full OFFLINE preparation from official 26.11.1 AMD EXE.
 /// This process NEVER runs pnputil, adds certificates, changes Windows driver
 /// state, installs AMD Software, schedules restart or calls the live M194 GUI.
 /// </summary>
