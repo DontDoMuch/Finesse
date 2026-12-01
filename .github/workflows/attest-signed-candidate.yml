@@ -39,7 +39,8 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 15
     permissions:
-      contents: read
+      # Draft releases require push-capable repository access. This job only reads release data.
+      contents: write
       actions: read
       id-token: write
       attestations: write
@@ -65,8 +66,13 @@ jobs:
               $env:SIGNED_SHA -notmatch '^[a-fA-F0-9]{64}$' -or
               $env:CERT_SHA -notmatch '^[a-fA-F0-9]{64}$' -or
               [string]::IsNullOrWhiteSpace($env:PHYSICAL_EVIDENCE)) { throw 'Invalid approval inputs.' }
-          $release = gh release view $env:DRAFT_TAG -R $env:GITHUB_REPOSITORY --json isDraft,assets,tagName | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0 -or -not $release.isDraft) { throw 'An unpublished draft release is required.' }
+          $releaseJson = gh api --paginate --slurp "repos/$env:GITHUB_REPOSITORY/releases?per_page=100"
+          if ($LASTEXITCODE -ne 0) { throw 'Draft release listing failed.' }
+          $pages = ConvertFrom-Json -InputObject ($releaseJson -join "`n") -NoEnumerate
+          $matches = @(foreach ($page in $pages) { foreach ($candidate in $page) { if ($candidate.tag_name -ceq $env:DRAFT_TAG -and $candidate.draft -eq $true) { $candidate } } })
+          if ($matches.Count -ne 1) { throw "Expected exactly one unpublished draft with tag $env:DRAFT_TAG; found $($matches.Count)." }
+          $release = $matches[0]
+          Write-Host "FINESSE_DRAFT_FOUND id=$($release.id)"
           $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:BUILD_RUN" | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or $run.conclusion -ne 'success' -or
               $run.head_sha -ine $env:SOURCE_COMMIT -or
@@ -85,8 +91,16 @@ jobs:
               $proof.Signed -ne $false -or $proof.SeparateSourceTrees -ne $true -or
               $proof.Match -ne $true -or $proof.SourceCommit -ine $env:SOURCE_COMMIT -or
               $proof.FirstSha256 -ine $unsigned -or $proof.SecondSha256 -ine $unsigned) { throw 'Independent unsigned build evidence mismatch.' }
-          gh release download $env:DRAFT_TAG -R $env:GITHUB_REPOSITORY -D $dest -p Finesse.exe -p BYOF-Finesse.cer -p Finesse-Verification.json -p SHA256SUMS.txt
-          if ($LASTEXITCODE -ne 0) { throw 'Draft candidate assets unavailable.' }
+          foreach ($name in @('Finesse.exe','BYOF-Finesse.cer','Finesse-Verification.json','SHA256SUMS.txt')) {
+            $assets = @($release.assets | Where-Object { $_.name -ceq $name -and $_.state -eq 'uploaded' })
+            if ($assets.Count -ne 1) { throw "Expected one uploaded draft asset: $name" }
+            $assetPath = Join-Path $dest $name
+            # Use native binary-safe file output (PowerShell 7.4+ preserves native stdout bytes).
+            if ($PSVersionTable.PSVersion -lt [version]'7.4') { throw 'PowerShell 7.4+ required for binary-safe asset download.' }
+            gh api "repos/$env:GITHUB_REPOSITORY/releases/assets/$($assets[0].id)" -H 'Accept: application/octet-stream' > $assetPath
+            if ($LASTEXITCODE -ne 0 -or (Get-Item -LiteralPath $assetPath).Length -ne $assets[0].size) { throw "Draft asset download failed: $name" }
+            Write-Host "FINESSE_DRAFT_ASSET_DOWNLOADED $name"
+          }
           $receipt = Get-Content -LiteralPath (Join-Path $dest 'Finesse-Verification.json') -Raw | ConvertFrom-Json
           if ($receipt.SourceCommit -ine $env:SOURCE_COMMIT -or $receipt.UnsignedExecutableSha256 -ine $unsigned -or
               $receipt.SignedExecutableSha256 -ine $env:SIGNED_SHA -or $receipt.CertificateSha256 -ine $env:CERT_SHA) { throw 'Signing receipt mismatch.' }
