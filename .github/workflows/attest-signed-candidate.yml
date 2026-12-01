@@ -1,0 +1,124 @@
+name: Finesse signed candidate approval attestation (no publication)
+on:
+  workflow_dispatch:
+    inputs:
+      draft_tag:
+        description: 'Existing unpublished draft release tag'
+        required: true
+        type: string
+      source_commit:
+        description: 'Exact compiled source commit (40 hex)'
+        required: true
+        type: string
+      build_run:
+        description: 'Successful Windows build run ID'
+        required: true
+        type: string
+      signed_sha256:
+        description: 'Independently approved signed executable SHA256'
+        required: true
+        type: string
+      certificate_sha256:
+        description: 'Independently approved BYOF certificate SHA256'
+        required: true
+        type: string
+      physical_evidence:
+        description: 'Maintainer reference to physical acceptance evidence'
+        required: true
+        type: string
+      approve:
+        description: 'I approve attestation of this exact signed candidate'
+        required: true
+        type: boolean
+        default: false
+permissions: {}
+jobs:
+  attest:
+    if: inputs.approve && github.repository == 'DontDoMuch/Finesse' && github.ref == 'refs/heads/main'
+    environment: release-approval
+    runs-on: windows-2025
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Validate draft, CI build evidence and exact signed candidate
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT_TAG: ${{ inputs.draft_tag }}
+          SOURCE_COMMIT: ${{ inputs.source_commit }}
+          BUILD_RUN: ${{ inputs.build_run }}
+          SIGNED_SHA: ${{ inputs.signed_sha256 }}
+          CERT_SHA: ${{ inputs.certificate_sha256 }}
+          PHYSICAL_EVIDENCE: ${{ inputs.physical_evidence }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:DRAFT_TAG -notmatch '^v?26\.11\.1(?:-[A-Za-z0-9.-]+)?$' -or
+              $env:SOURCE_COMMIT -notmatch '^[a-fA-F0-9]{40}$' -or
+              $env:BUILD_RUN -notmatch '^\d+$' -or
+              $env:SIGNED_SHA -notmatch '^[a-fA-F0-9]{64}$' -or
+              $env:CERT_SHA -notmatch '^[a-fA-F0-9]{64}$' -or
+              [string]::IsNullOrWhiteSpace($env:PHYSICAL_EVIDENCE)) { throw 'Invalid approval inputs.' }
+          $release = gh release view $env:DRAFT_TAG -R $env:GITHUB_REPOSITORY --json isDraft,assets,tagName | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or -not $release.isDraft) { throw 'An unpublished draft release is required.' }
+          $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:BUILD_RUN" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $run.conclusion -ne 'success' -or
+              $run.head_sha -ine $env:SOURCE_COMMIT -or
+              $run.event -notin @('push','workflow_dispatch') -or
+              $run.head_repository.full_name -ine $env:GITHUB_REPOSITORY -or
+              $run.path -ne '.github/workflows/windows-host-build.yml') { throw 'Wrong or unsuccessful source build run.' }
+          $dest = Join-Path $env:RUNNER_TEMP 'Finesse-Attest-Candidate'
+          $build = Join-Path $env:RUNNER_TEMP 'Finesse-Attest-Build'
+          New-Item -ItemType Directory -Path $dest,$build | Out-Null
+          gh run download $env:BUILD_RUN -R $env:GITHUB_REPOSITORY -n "Finesse-26.11.1-Hardware-Test-UNSIGNED-$($run.head_sha)" -D $build
+          if ($LASTEXITCODE -ne 0) { throw 'Unsigned CI artifact unavailable.' }
+          $proof = Get-Content -LiteralPath (Join-Path $build 'Finesse-IndependentBuild.json') -Raw | ConvertFrom-Json
+          $unsigned = (Get-FileHash -LiteralPath (Join-Path $build 'Finesse.exe') -Algorithm SHA256).Hash
+          if ($proof.Schema -ne 'Finesse.IndependentUnsignedBuild.v1' -or
+              $proof.Event -ne $run.event -or $proof.ReleaseEligibleSource -ne $true -or
+              $proof.Signed -ne $false -or $proof.SeparateSourceTrees -ne $true -or
+              $proof.Match -ne $true -or $proof.SourceCommit -ine $env:SOURCE_COMMIT -or
+              $proof.FirstSha256 -ine $unsigned -or $proof.SecondSha256 -ine $unsigned) { throw 'Independent unsigned build evidence mismatch.' }
+          gh release download $env:DRAFT_TAG -R $env:GITHUB_REPOSITORY -D $dest -p Finesse.exe -p BYOF-Finesse.cer -p Finesse-Verification.json -p SHA256SUMS.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Draft candidate assets unavailable.' }
+          $receipt = Get-Content -LiteralPath (Join-Path $dest 'Finesse-Verification.json') -Raw | ConvertFrom-Json
+          if ($receipt.SourceCommit -ine $env:SOURCE_COMMIT -or $receipt.UnsignedExecutableSha256 -ine $unsigned -or
+              $receipt.SignedExecutableSha256 -ine $env:SIGNED_SHA -or $receipt.CertificateSha256 -ine $env:CERT_SHA) { throw 'Signing receipt mismatch.' }
+          $checksum = (Get-Content -LiteralPath (Join-Path $dest 'SHA256SUMS.txt') -Raw).Trim()
+          if ($checksum -ine "$env:SIGNED_SHA  Finesse.exe") { throw 'Release checksum mismatch.' }
+          $verified = & .\Release\Test-FinesseRelease.ps1 -Executable (Join-Path $dest 'Finesse.exe') -PublicCertificate (Join-Path $dest 'BYOF-Finesse.cer') -ExpectedCertificateSha256 $env:CERT_SHA -ExpectedExecutableSha256 $env:SIGNED_SHA
+          [ordered]@{
+            schema = 'Finesse.SignedCandidateApproval.v1'
+            sourceCommit = $env:SOURCE_COMMIT.ToLowerInvariant()
+            unsignedSha256 = $unsigned
+            signedSha256 = $env:SIGNED_SHA.ToUpperInvariant()
+            certificateSha256 = $env:CERT_SHA.ToUpperInvariant()
+            buildRun = $env:BUILD_RUN
+            independentBuildComparison = $proof
+            signatureVerification = $verified
+            physicalEvidenceMaintainerReference = $env:PHYSICAL_EVIDENCE
+            physicalAcceptanceIndependentlyVerified = $false
+            localSigningClaim = 'Maintainer supplied signed candidate; CI verified signature and receipt, not the local signing operation.'
+            draftTag = $env:DRAFT_TAG
+            published = $false
+          } | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $dest 'approval.json') -Encoding utf8
+      - name: Attest exact signed candidate with custom approval predicate
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: ${{ runner.temp }}/Finesse-Attest-Candidate/Finesse.exe
+          predicate-type: https://github.com/DontDoMuch/Finesse/attestations/signed-candidate-approval/v1
+          predicate-path: ${{ runner.temp }}/Finesse-Attest-Candidate/approval.json
+      - name: Verify repository attestation
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh attestation verify (Join-Path $env:RUNNER_TEMP 'Finesse-Attest-Candidate/Finesse.exe') -R $env:GITHUB_REPOSITORY --predicate-type https://github.com/DontDoMuch/Finesse/attestations/signed-candidate-approval/v1 --signer-workflow "$env:GITHUB_REPOSITORY/.github/workflows/attest-signed-candidate.yml"
+          if ($LASTEXITCODE -ne 0) { throw 'Attestation verification failed.' }
+          Write-Host 'FINESSE_SIGNED_CANDIDATE_ATTESTATION_VERIFIED'

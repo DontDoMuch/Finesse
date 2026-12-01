@@ -1,0 +1,136 @@
+name: Finesse Windows executable build (not a release)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [finesse-development]
+    paths:
+      - 'Source/**'
+      - '.github/workflows/windows-host-build.yml'
+      - 'global.json'
+      - 'verify-public-source.ps1'
+  pull_request:
+    paths:
+      - 'Source/**'
+      - '.github/workflows/windows-host-build.yml'
+      - 'global.json'
+      - 'verify-public-source.ps1'
+
+permissions:
+  contents: read
+
+jobs:
+  host-build-only:
+    name: WinForms single EXE build (no driver install, no hardware claims)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository without stored credentials
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Set up .NET 10 SDK
+        uses: actions/setup-dotnet@d4c94342e560b34958eacfc5d055d21461ed1c5d # v5.0.0
+        with:
+          global-json-file: global.json
+      - name: Confirm no proprietary AMD binaries or private signing keys in source
+        shell: powershell
+        run: .\verify-public-source.ps1
+      - name: Publish a self-contained Windows x64 EXE to runner TEMP only
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $project = 'Source/src/Finesse.WindowsHost/Finesse.WindowsHost.csproj'
+          $dest = Join-Path $env:RUNNER_TEMP 'Finesse-Host-BuildOnly'
+          dotnet publish $project --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishReadyToRun=false -p:PublishTrimmed=false -p:DebugType=None --output $dest
+          if ($LASTEXITCODE -ne 0) { throw 'Finesse Windows host publish did not compile.' }
+          $exe = Join-Path $dest 'Finesse.exe'
+          if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
+            throw 'Expected Finesse.exe missing.'
+          }
+          $unexpected = @(Get-ChildItem -LiteralPath $dest -File -Recurse |
+            Where-Object { $_.FullName -ne $exe -and $_.Extension -ne '.pdb' })
+          if ($unexpected.Count -ne 0) {
+            throw ('Unexpected standalone dependencies in purported single EXE: ' +
+              ($unexpected.FullName -join ', '))
+          }
+          $info = Get-Item -LiteralPath $exe
+          if ($info.Length -lt 10000000) {
+            throw 'Finesse.exe too small for an independently self-contained WinForms host.'
+          }
+          $sha = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+          $signature = Get-AuthenticodeSignature -LiteralPath $exe
+          Write-Host "FINESSE_HOST_SINGLE_EXE_BUILD_PASS size=$($info.Length) SHA256=$sha"
+          Write-Host "FINESSE_HOST_SIGNING_STATUS=$($signature.Status)"
+          Write-Host 'FINESSE_HARDWARE_NOT_TESTED=TRUE'
+          Write-Host 'FINESSE_DRIVER_INSTALL_NOT_EXECUTED=TRUE'
+          # Artifact contains the exact runner-verified EXE and independent
+          # checksum, not a signed release or a changed/repacked installer.
+          Set-Content -LiteralPath (Join-Path $dest 'Finesse.exe.sha256') -Value ("$sha *Finesse.exe") -Encoding ascii
+      - name: Verify embedded manifest in the exact unsigned executable (read-only)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Join-Path $env:RUNNER_TEMP 'Finesse-Host-BuildOnly/Finesse.exe'
+          $before = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+          $probe = Start-Process -FilePath $exe -ArgumentList '--verify-embedded-manifest' -Wait -PassThru
+          if ($probe.ExitCode -ne 0) { throw "Finesse embedded manifest probe failed: $($probe.ExitCode)" }
+          if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -cne $before) { throw 'Executable changed during manifest verification.' }
+          Write-Host 'FINESSE_EMBEDDED_MANIFEST_RUNTIME_PASS'
+      - name: Independently rebuild exact commit in a fresh source tree
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $second = Join-Path $env:RUNNER_TEMP 'Finesse-Independent-Source'
+          $dest = Join-Path $env:RUNNER_TEMP 'Finesse-Independent-Build'
+          git clone --no-local --no-hardlinks --no-checkout $env:GITHUB_WORKSPACE $second
+          if ($LASTEXITCODE -ne 0) { throw 'Independent clone failed.' }
+          git -C $second checkout --detach $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { throw 'Independent checkout failed.' }
+          $actual = (git -C $second rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $actual -cne $env:GITHUB_SHA) { throw 'Independent source commit mismatch.' }
+          Push-Location $second
+          try {
+            dotnet publish Source/src/Finesse.WindowsHost/Finesse.WindowsHost.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishReadyToRun=false -p:PublishTrimmed=false -p:DebugType=None --output $dest
+            if ($LASTEXITCODE -ne 0) { throw 'Independent build failed.' }
+          } finally { Pop-Location }
+          $first = Join-Path $env:RUNNER_TEMP 'Finesse-Host-BuildOnly'
+          $exeA = Join-Path $first 'Finesse.exe'
+          $exeB = Join-Path $dest 'Finesse.exe'
+          $hashA = (Get-FileHash -LiteralPath $exeA -Algorithm SHA256).Hash
+          $hashB = (Get-FileHash -LiteralPath $exeB -Algorithm SHA256).Hash
+          $sdk = (dotnet --version).Trim()
+          if ($LASTEXITCODE -ne 0) { throw 'SDK version unavailable.' }
+          $match = $hashA -ceq $hashB
+          [ordered]@{
+            Schema = 'Finesse.IndependentUnsignedBuild.v1'
+            SourceCommit = $actual
+            Event = $env:GITHUB_EVENT_NAME
+            ReleaseEligibleSource = ($env:GITHUB_EVENT_NAME -in @('push','workflow_dispatch'))
+            SdkVersion = $sdk
+            Runner = $env:ImageOS
+            RunnerImageVersion = $env:ImageVersion
+            FirstSha256 = $hashA
+            SecondSha256 = $hashB
+            FirstBytes = (Get-Item -LiteralPath $exeA).Length
+            SecondBytes = (Get-Item -LiteralPath $exeB).Length
+            Match = $match
+            SeparateSourceTrees = $true
+            SeparateRunners = $false
+            Signed = $false
+            PhysicalAcceptanceVerified = $false
+          } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $first 'Finesse-IndependentBuild.json') -Encoding utf8
+          Write-Host "FINESSE_INDEPENDENT_UNSIGNED_BUILD_MATCH=$match FIRST=$hashA SECOND=$hashB SDK=$sdk"
+          if (-not $match) { throw 'Independent unsigned builds differ; inspect evidence before signing.' }
+      - name: Attach unsigned Finesse hardware-test EXE (never a GitHub Release)
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Finesse-26.11.1-Hardware-Test-UNSIGNED-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/Finesse-Host-BuildOnly/Finesse.exe
+            ${{ runner.temp }}/Finesse-Host-BuildOnly/Finesse.exe.sha256
+            ${{ runner.temp }}/Finesse-Host-BuildOnly/Finesse-IndependentBuild.json
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

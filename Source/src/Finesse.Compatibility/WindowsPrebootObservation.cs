@@ -1,0 +1,55 @@
+namespace Finesse.Compatibility;
+
+/// <summary>
+/// Real read-only SetupAPI observation for M182 lifecycle Step 9.
+/// A Code 43 here is PROVISIONAL pending one planned reboot, never target
+/// success. Does not change any device state.
+/// </summary>
+public static class WindowsPrebootObservation
+{
+    public static LifecycleSequence.PrebootObservation Classify(
+        LifecycleSequence.Device expectedDevice,
+        LifecycleSequence.BoundDriver expectedBound,
+        WindowsGpuInventory.ExactGpu observed)
+    {
+        ArgumentNullException.ThrowIfNull(expectedDevice);
+        ArgumentNullException.ThrowIfNull(expectedBound);
+        ArgumentNullException.ThrowIfNull(observed);
+        if (observed.Profile != expectedDevice.Profile ||
+            !string.Equals(expectedDevice.ExactHardwareId,
+                observed.Profile.HardwareId, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(expectedDevice.InstanceId, observed.Display.InstanceId,
+                StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("FINESSE_PREBOOT_DEVICE_PROFILE_OR_INSTANCE_CHANGED");
+        string expectedInf = WindowsBindIdentity.RequirePublishedOemInf(
+            expectedBound.PublishedInf);
+        string actualInf = WindowsBindIdentity.RequirePublishedOemInf(
+            observed.Display.PublishedInf);
+        bool exactTarget = string.Equals(expectedInf, actualInf,
+                StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(expectedBound.TargetDriverVersion,
+                observed.Display.Version, StringComparison.Ordinal) &&
+            string.Equals(expectedBound.TargetDriverVersion,
+                OfficialAmd26111SourceContract.VerifiedRelease26111.DriverVersion,
+                StringComparison.Ordinal);
+        uint code = observed.Display.ProblemCode;
+        var classification = exactTarget && code == 0
+            ? LifecycleSequence.PrebootState.Code0AwaitingPostboot
+            : exactTarget && code == 43
+                ? LifecycleSequence.PrebootState.Code43AwaitingPostboot
+                : LifecycleSequence.PrebootState.Reject;
+        return new LifecycleSequence.PrebootObservation(
+            observed.Display.InstanceId, actualInf, observed.Display.Version,
+            checked((int)code), classification);
+    }
+
+    public static async Task<LifecycleSequence.PrebootObservation> ObserveAsync(
+        LifecycleSequence.Device expectedDevice,
+        LifecycleSequence.BoundDriver expectedBound,
+        CancellationToken token = default)
+    {
+        var devices = await WindowsGpuInventory.EnumerateAsync(token);
+        var selected = WindowsGpuInventory.RequireUniqueExactGpu(devices);
+        return Classify(expectedDevice, expectedBound, selected);
+    }
+}
