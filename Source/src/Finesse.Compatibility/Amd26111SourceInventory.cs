@@ -90,7 +90,14 @@ public static class Amd26111SourceInventory
 
     public static string CandidateManifestSha256(
         AmdVerifiedSourceInventory inventory,
-        Amd26111CandidateRecipe.VerifiedCandidate candidate)
+        Amd26111CandidateRecipe.VerifiedCandidate candidate) =>
+        CandidateManifestSha256(inventory, candidate,
+            OfficialAmd26111SourceContract.VerifiedRelease26111);
+
+    internal static string CandidateManifestSha256(
+        AmdVerifiedSourceInventory inventory,
+        Amd26111CandidateRecipe.VerifiedCandidate candidate,
+        OfficialAmd26111SourceContract contract)
     {
         ArgumentNullException.ThrowIfNull(inventory);
         ArgumentNullException.ThrowIfNull(candidate);
@@ -99,12 +106,12 @@ public static class Amd26111SourceInventory
         foreach (AmdSourceFileProof item in inventory.Entries)
         {
             string replacement = item.Sha256;
-            if (string.Equals(item.Relative, "u0206030.inf", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(item.Relative, contract.OriginalInfRelative, StringComparison.OrdinalIgnoreCase))
             {
                 infHash = candidate.InfSha256;
                 replacement = infHash;
             }
-            else if (string.Equals(item.Relative, "B026778/amdgcf.dat", StringComparison.OrdinalIgnoreCase))
+            else if (string.Equals(item.Relative, contract.OriginalDatRelative, StringComparison.OrdinalIgnoreCase))
             {
                 datHash = candidate.DatSha256;
                 replacement = datHash;

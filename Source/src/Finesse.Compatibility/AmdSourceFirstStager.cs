@@ -46,18 +46,28 @@ public static class AmdSourceFirstStager
     /// Explicitly pinned offline staging primitive, used by the production
     /// wrapper and by vendor-free synthetic regression tests.
     /// </summary>
-    public static async Task<UnsignedStageResult> StageAsync(
+    public static Task<UnsignedStageResult> StageAsync(
         string extractedSourceRoot,
         string freshOutputDirectory,
         AmdVerifiedSourceInventory original,
         Amd26111CandidateRecipe.VerifiedCandidate candidate,
         string expectedCandidateManifestSha256,
         CancellationToken cancellationToken = default,
-        IProgress<(string Phase, int Done, int Total)>? progress = null)
+        IProgress<(string Phase, int Done, int Total)>? progress = null) =>
+        StageAsync(extractedSourceRoot, freshOutputDirectory, original, candidate,
+            expectedCandidateManifestSha256, OfficialAmd26111SourceContract.VerifiedRelease26111,
+            null, cancellationToken, progress);
+
+    internal static async Task<UnsignedStageResult> StageAsync(
+        string extractedSourceRoot, string freshOutputDirectory,
+        AmdVerifiedSourceInventory original, Amd26111CandidateRecipe.VerifiedCandidate candidate,
+        string expectedCandidateManifestSha256, OfficialAmd26111SourceContract contract,
+        string? expectedOriginalCatalogSha256, CancellationToken cancellationToken,
+        IProgress<(string Phase, int Done, int Total)>? progress)
     {
         ArgumentNullException.ThrowIfNull(original);
         ArgumentNullException.ThrowIfNull(candidate);
-        if (original.Entries.Count != 194)
+        if (original.Entries.Count != contract.SelectedFileCount)
             throw new InvalidDataException("AMD_STAGE_NOT_194_SOURCE_FILES");
         string source = Path.GetFullPath(extractedSourceRoot);
         string output = Path.GetFullPath(freshOutputDirectory);
@@ -79,7 +89,7 @@ public static class AmdSourceFirstStager
         if (infSha != candidate.InfSha256 || datSha != candidate.DatSha256)
             throw new InvalidDataException("AMD_STAGE_CANDIDATE_BYTES_DO_NOT_MATCH_HASH");
         string computedCandidateManifest =
-            Amd26111SourceInventory.CandidateManifestSha256(original, candidate);
+            Amd26111SourceInventory.CandidateManifestSha256(original, candidate, contract);
         if (!string.Equals(computedCandidateManifest, expectedCandidateManifestSha256,
                 StringComparison.Ordinal))
             throw new InvalidDataException("AMD_STAGE_CANDIDATE_MANIFEST_NOT_APPROVED");
@@ -96,13 +106,15 @@ public static class AmdSourceFirstStager
                 throw new InvalidDataException("AMD_STAGE_ORIGINAL_FILE_SHA_MISMATCH: " + entry.Relative);
             progress?.Report(("Rechecking original file hashes", ++verifiedCount, original.Entries.Count));
         }
-        const string originalCatName = "u0206030.cat";
+        string originalCatName = contract.OriginalMainCatalogRelative;
         string originalCat = ResolveFile(source, originalCatName);
         if (!File.Exists(originalCat))
             throw new FileNotFoundException("Original Microsoft-signed AMD catalog is missing.", originalCat);
         // No trust claim here: catalog signature must be checked by Windows
         // WinVerifyTrust and 14/14 original coverage in the later lifecycle.
         string catalogSha = ShaFile(originalCat);
+        if (expectedOriginalCatalogSha256 is not null && catalogSha != expectedOriginalCatalogSha256)
+            throw new InvalidDataException("AMD_STAGE_ORIGINAL_CATALOG_SHA_MISMATCH");
 
         Directory.CreateDirectory(parent.FullName);
         string temp = Path.Combine(parent.FullName, ".finesse-" + Guid.NewGuid().ToString("N"));
@@ -119,12 +131,12 @@ public static class AmdSourceFirstStager
                 string destination = ResolveFutureFile(package, entry.Relative);
                 Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                 string expected = entry.Sha256;
-                if (entry.Relative.Equals("u0206030.inf", StringComparison.OrdinalIgnoreCase))
+                if (entry.Relative.Equals(contract.OriginalInfRelative, StringComparison.OrdinalIgnoreCase))
                 {
                     expected = candidate.InfSha256;
                     await File.WriteAllBytesAsync(destination, candidate.InfBytes, cancellationToken);
                 }
-                else if (entry.Relative.Equals("B026778/amdgcf.dat", StringComparison.OrdinalIgnoreCase))
+                else if (entry.Relative.Equals(contract.OriginalDatRelative, StringComparison.OrdinalIgnoreCase))
                 {
                     expected = candidate.DatSha256;
                     await File.WriteAllBytesAsync(destination, candidate.DatBytes, cancellationToken);
@@ -146,7 +158,7 @@ public static class AmdSourceFirstStager
             progress?.Report(("Checking candidate closure and preserved catalog", 0, 0));
             int files = Directory.EnumerateFiles(package, "*",
                 SearchOption.AllDirectories).Count();
-            if (files != 194 || File.Exists(Path.Combine(package, originalCatName)))
+            if (files != contract.SelectedFileCount || File.Exists(Path.Combine(package, originalCatName)))
                 throw new InvalidDataException("AMD_STAGE_PACKAGE_CLOSURE_NOT_194");
 
             string originalDirectory = Path.Combine(temp, "OriginalAMD");

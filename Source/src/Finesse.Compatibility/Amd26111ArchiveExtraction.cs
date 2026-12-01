@@ -27,21 +27,27 @@ public static class Amd26111ArchiveExtraction
         int ExtractorExit,
         string EvidenceFile);
 
-    public static async Task<VerifiedExtraction> ExtractAsync(
+    public static Task<VerifiedExtraction> ExtractAsync(
         string exactOfficialAmdInstaller,
         string original7zrExecutable,
         string newWorkspace,
         string publicOriginal194Manifest,
         CancellationToken cancellationToken = default,
-        IProgress<(string Phase, int Done, int Total)>? progress = null)
+        IProgress<(string Phase, int Done, int Total)>? progress = null) =>
+        ExtractAsync(exactOfficialAmdInstaller, original7zrExecutable, newWorkspace,
+            Amd26111SourceInventory.ParsePinned26111(publicOriginal194Manifest),
+            OfficialAmd26111SourceContract.VerifiedRelease26111, null, cancellationToken, progress);
+
+    internal static async Task<VerifiedExtraction> ExtractAsync(
+        string exactOfficialAmdInstaller, string original7zrExecutable, string newWorkspace,
+        AmdVerifiedSourceInventory inventory, OfficialAmd26111SourceContract contract,
+        string? expectedCatalogSha256, CancellationToken cancellationToken,
+        IProgress<(string Phase, int Done, int Total)>? progress)
     {
-        ArgumentNullException.ThrowIfNull(publicOriginal194Manifest);
-        AmdVerifiedSourceInventory inventory =
-            Amd26111SourceInventory.ParsePinned26111(publicOriginal194Manifest);
         progress?.Report(("Authenticating AMD installer", 0, 0));
         OfficialAmdInstallerVerifier.VerifiedSource verified =
-            await OfficialAmdInstallerVerifier.Verify26111Async(
-                exactOfficialAmdInstaller, cancellationToken);
+            await OfficialAmdInstallerVerifier.VerifyAsync(
+                exactOfficialAmdInstaller, contract, cancellationToken, null);
 
         string extractor = Path.GetFullPath(original7zrExecutable);
         if (!string.Equals(Path.GetFileName(extractor), "7zr.exe",
@@ -69,9 +75,8 @@ public static class Amd26111ArchiveExtraction
 
         // The only extraction list is derived from the pinned original SHA
         // manifest and exactly one original AMD main catalog path.
-        string archiveRoot = OfficialAmd26111SourceContract.VerifiedRelease26111
-            .RootInInstallerArchive.TrimEnd('/');
-        string[] selected = BuildPinnedOriginalSelection(publicOriginal194Manifest);
+        string archiveRoot = contract.RootInInstallerArchive.TrimEnd('/');
+        string[] selected = BuildOriginalSelection(inventory, contract);
 
         string temp = Path.Combine(parent,
             ".finesse-extract-" + Guid.NewGuid().ToString("N"));
@@ -148,13 +153,15 @@ public static class Amd26111ArchiveExtraction
             }
             progress?.Report(("Checking original catalog and file closure", 0, 0));
             string catalogPath = Path.Combine(display,
-                OfficialAmd26111SourceContract.VerifiedRelease26111.OriginalMainCatalogRelative);
+                contract.OriginalMainCatalogRelative);
             RequireNoReparseAncestors(catalogPath);
             if (!File.Exists(catalogPath))
                 throw new InvalidDataException("FINESSE_EXTRACTED_ORIGINAL_CAT_MISSING");
             string catalogHash = await HashFileAsync(catalogPath, cancellationToken);
+            if (expectedCatalogSha256 is not null && catalogHash != expectedCatalogSha256)
+                throw new InvalidDataException("FINESSE_EXTRACTED_ORIGINAL_CAT_SHA_MISMATCH");
             string[] files = Directory.GetFiles(display, "*", SearchOption.AllDirectories);
-            if (files.Length != 195)
+            if (files.Length != contract.SelectedFileCount + 1)
                 throw new InvalidDataException("FINESSE_EXTRACTED_FILE_CLOSURE_NOT_195");
             foreach (string file in files)
                 RequireNoReparseAncestors(file);
@@ -169,7 +176,7 @@ public static class Amd26111ArchiveExtraction
                 VerifiedExtractorSha256 = Pinned7zrSha256,
                 SourceInventorySha256 = inventory.CanonicalSha256,
                 OriginalCatalogSha256 = catalogHash,
-                OriginalFilesVerified = 194,
+                OriginalFilesVerified = verifiedCount,
                 OriginalCatalogExtracted = true,
                 ExtractorExit = code,
                 OfficialCatalogSignatureChecked = false,
@@ -199,16 +206,18 @@ public static class Amd26111ArchiveExtraction
     /// for later original AMD signature validation, never as a patched catalog.
     /// All entries are from the frozen 194-file original manifest.
     /// </summary>
-    public static string[] BuildPinnedOriginalSelection(string manifestText)
+    public static string[] BuildPinnedOriginalSelection(string manifestText) =>
+        BuildOriginalSelection(Amd26111SourceInventory.ParsePinned26111(manifestText),
+            OfficialAmd26111SourceContract.VerifiedRelease26111);
+
+    private static string[] BuildOriginalSelection(
+        AmdVerifiedSourceInventory inventory, OfficialAmd26111SourceContract contract)
     {
-        AmdVerifiedSourceInventory inventory =
-            Amd26111SourceInventory.ParsePinned26111(manifestText);
-        string archiveRoot = OfficialAmd26111SourceContract.VerifiedRelease26111
-            .RootInInstallerArchive.TrimEnd('/');
+        string archiveRoot = contract.RootInInstallerArchive.TrimEnd('/');
         var selected = inventory.Entries
             .Select(entry => archiveRoot + "/" + entry.Relative)
             .Append(archiveRoot + "/" +
-                OfficialAmd26111SourceContract.VerifiedRelease26111.OriginalMainCatalogRelative)
+                contract.OriginalMainCatalogRelative)
             .ToArray();
         if (selected.Length != 195 || selected.Distinct(
                 StringComparer.OrdinalIgnoreCase).Count() != 195)

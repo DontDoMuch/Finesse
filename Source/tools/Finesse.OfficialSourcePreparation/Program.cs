@@ -20,9 +20,30 @@ try
         return 0;
     }
 
+    if (args is ["--stage-extracted-26.11.2", var displayRoot, var sourceManifest,
+        var offlineProfile, var stageDirectory])
+    {
+        var staged = await Amd26112SourcePreparation.StageExtractedAsync(displayRoot,
+            await File.ReadAllTextAsync(sourceManifest), ResolveProfile(offlineProfile), stageDirectory);
+        PrintUnsignedStage(staged);
+        return 0;
+    }
+
+    if (args.Length is 6 or 7 && args[0] == "--prepare-26.11.2")
+    {
+        var staged = await Amd26112SourcePreparation.PrepareAsync(args[1], args[2],
+            await File.ReadAllTextAsync(args[3]), ResolveProfile(args[4]), args[5],
+            args.Length == 7 ? args[6] : null);
+        PrintUnsignedStage(staged);
+        return 0;
+    }
+
     if (args.Length is not (12 or 14))
         throw new ArgumentException(
-            "Usage: --verify-26.11.2 PATH or --download-26.11.2 NEW_DIRECTORY or --installer PATH --extractor PINNED_7ZR_EXE --manifest PUBLIC_194_MANIFEST " +
+            "Usage: --prepare-26.11.2 INSTALLER EXTRACTOR MANIFEST PROFILE OUTPUT [INF2CAT]\n" +
+            "       --stage-extracted-26.11.2 DISPLAY_ROOT MANIFEST PROFILE OUTPUT\n" +
+            "       --verify-26.11.2 PATH or --download-26.11.2 NEW_DIRECTORY\n" +
+            "       --installer PATH --extractor PINNED_7ZR_EXE --manifest PUBLIC_194_MANIFEST " +
             "--lenovo-policy AUTHORIZED_POLICY --profile Go1|GoS|Go2 --output-root NEW_DIRECTORY " +
             "[--inf2cat PINNED_MICROSOFT_INF2CAT_EXE]");
     var argsByName = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -40,13 +61,7 @@ try
         "--lenovo-policy" or "--profile" or "--output-root" or "--inf2cat")))
         throw new ArgumentException("Unrecognized named option.");
 
-    HandheldProfile profile = Required("--profile") switch
-    {
-        "Go1" => HandheldProfiles.Go1,
-        "GoS" => HandheldProfiles.GoS,
-        "Go2" => HandheldProfiles.Go2,
-        _ => throw new ArgumentException("Unsupported exact device profile.")
-    };
+    HandheldProfile profile = ResolveProfile(Required("--profile"));
     string installer = Path.GetFullPath(Required("--installer"));
     string extractor = Path.GetFullPath(Required("--extractor"));
     string manifestPath = Path.GetFullPath(Required("--manifest"));
@@ -102,4 +117,22 @@ catch (Exception ex)
         ex.GetType().Name + ": " + ex.Message);
     Console.Error.WriteLine("NO driver installation or Windows trust changes were attempted.");
     return 1;
+}
+
+
+static HandheldProfile ResolveProfile(string name) => name switch
+{
+    "Go1" => HandheldProfiles.Go1,
+    "GoS" => HandheldProfiles.GoS,
+    "Go2" => HandheldProfiles.Go2,
+    _ => throw new ArgumentException("Expected Go1, GoS, or Go2.")
+};
+
+static void PrintUnsignedStage(AmdSourceFirstStager.UnsignedStageResult staged)
+{
+    Console.WriteLine("OriginalInventorySHA256=" + staged.OriginalInventorySha256);
+    Console.WriteLine("CandidateInventorySHA256=" + staged.CandidateInventorySha256);
+    Console.WriteLine("OriginalCatalogSHA256=" + staged.OriginalCatalogSha256);
+    Console.WriteLine("PreparedFiles=" + staged.VerifiedFiles);
+    Console.WriteLine("UnsignedCandidatePath=" + staged.PackageRoot);
 }

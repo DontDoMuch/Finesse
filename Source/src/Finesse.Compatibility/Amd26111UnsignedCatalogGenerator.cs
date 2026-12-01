@@ -20,7 +20,7 @@ public static class Amd26111UnsignedCatalogGenerator
         int VerifiedDriverFiles, bool CatalogContainsSigners,
         string StdoutLog, string StderrLog, int ExitCode);
 
-    public static async Task<Result> GenerateAsync(
+    public static Task<Result> GenerateAsync(
         AmdSourceFirstStager.UnsignedStageResult staged,
         Amd26111CandidateRecipe.VerifiedCandidate candidate,
         string original194ManifestText,
@@ -28,20 +28,29 @@ public static class Amd26111UnsignedCatalogGenerator
         CancellationToken token = default,
         IProgress<(string Phase, int Done, int Total)>? progress = null)
     {
-        ArgumentNullException.ThrowIfNull(staged);
         ArgumentNullException.ThrowIfNull(candidate);
-        ArgumentNullException.ThrowIfNull(original194ManifestText);
-        AmdVerifiedSourceInventory sourceProofs =
-            Amd26111SourceInventory.ParsePinned26111(original194ManifestText);
+        return GenerateAsync(staged, candidate,
+            Amd26111SourceInventory.ParsePinned26111(original194ManifestText),
+            Amd26111SourceInventory.PinnedCandidateManifestHash(candidate.Profile),
+            OfficialAmd26111SourceContract.VerifiedRelease26111, verifiedInf2CatExe, token, progress);
+    }
+
+    internal static async Task<Result> GenerateAsync(
+        AmdSourceFirstStager.UnsignedStageResult staged,
+        Amd26111CandidateRecipe.VerifiedCandidate candidate,
+        AmdVerifiedSourceInventory sourceProofs, string expected,
+        OfficialAmd26111SourceContract contract, string verifiedInf2CatExe,
+        CancellationToken token, IProgress<(string Phase, int Done, int Total)>? progress)
+    {
+        ArgumentNullException.ThrowIfNull(staged);
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("Inf2Cat requires Windows.");
 
         var original = staged.OriginalInventorySha256;
-        var expected = Amd26111SourceInventory.PinnedCandidateManifestHash(candidate.Profile);
         if (original != sourceProofs.CanonicalSha256 ||
-            staged.CandidateInventorySha256 != expected || staged.VerifiedFiles != 194 ||
+            staged.CandidateInventorySha256 != expected || staged.VerifiedFiles != contract.SelectedFileCount ||
             staged.SignedOrInstallable ||
-            Amd26111SourceInventory.CandidateManifestSha256(sourceProofs, candidate) != expected)
+            Amd26111SourceInventory.CandidateManifestSha256(sourceProofs, candidate, contract) != expected)
             throw new InvalidDataException("FINESSE_INF2CAT_UNVERIFIED_STAGE");
 
         string root = Path.GetFullPath(staged.PackageRoot);
@@ -56,15 +65,15 @@ public static class Amd26111UnsignedCatalogGenerator
         if (ShaFile(originalCat) != staged.OriginalCatalogSha256)
             throw new InvalidDataException("FINESSE_INF2CAT_ORIGINAL_AMD_CATALOG_CHANGED");
 
-        string infPath = Path.Combine(root, "u0206030.inf");
-        string datPath = Path.Combine(root, "B026778", "amdgcf.dat");
+        string infPath = Path.Combine(root, contract.OriginalInfRelative);
+        string datPath = Path.Combine(root, contract.OriginalDatRelative);
         if (!File.Exists(infPath) || !File.Exists(datPath) ||
             ShaFile(infPath) != candidate.InfSha256 ||
             ShaFile(datPath) != candidate.DatSha256 ||
             Convert.ToHexString(SHA256.HashData(candidate.InfBytes)) != candidate.InfSha256 ||
             Convert.ToHexString(SHA256.HashData(candidate.DatBytes)) != candidate.DatSha256)
             throw new InvalidDataException("FINESSE_INF2CAT_INF_DAT_CHANGED");
-        string target = Path.Combine(root, "u0206030.cat");
+        string target = Path.Combine(root, contract.OriginalMainCatalogRelative);
         if (File.Exists(target))
             throw new InvalidDataException("FINESSE_INF2CAT_MAIN_CATALOG_ALREADY_EXISTS");
 
@@ -72,7 +81,7 @@ public static class Amd26111UnsignedCatalogGenerator
         // 192 unchanged originals. Do not trust a prepared folder only because
         // its two edited files match.
         var before = Directory.GetFiles(root, "*", SearchOption.AllDirectories);
-        if (before.Length != 194)
+        if (before.Length != contract.SelectedFileCount)
             throw new InvalidDataException("FINESSE_INF2CAT_FILE_COUNT_NOT_194");
         var beforeMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         progress?.Report(("Hashing candidate files before catalog generation", 0, before.Length));
@@ -92,9 +101,9 @@ public static class Amd26111UnsignedCatalogGenerator
             throw new InvalidDataException("FINESSE_INF2CAT_UNEXPECTED_FILESET");
         foreach (AmdSourceFileProof file in sourceProofs.Entries)
         {
-            string hash = file.Relative.Equals("u0206030.inf",
+            string hash = file.Relative.Equals(contract.OriginalInfRelative,
                 StringComparison.OrdinalIgnoreCase) ? candidate.InfSha256 :
-                file.Relative.Equals("B026778/amdgcf.dat",
+                file.Relative.Equals(contract.OriginalDatRelative,
                 StringComparison.OrdinalIgnoreCase) ? candidate.DatSha256 : file.Sha256;
             if (!beforeMap.TryGetValue(file.Relative, out string? actualHash) ||
                 actualHash != hash)
@@ -164,7 +173,7 @@ public static class Amd26111UnsignedCatalogGenerator
         await File.WriteAllTextAsync(stderr, stderrText, token);
         if (process.ExitCode != 0)
             throw new InvalidDataException("FINESSE_INF2CAT_FAILED_EXIT_" + process.ExitCode);
-        string generated = Path.Combine(scratch, "u0206030.cat");
+        string generated = Path.Combine(scratch, contract.OriginalMainCatalogRelative);
         if (!File.Exists(generated) || new FileInfo(generated).Length < 128)
             throw new InvalidDataException("FINESSE_INF2CAT_CATALOG_MISSING");
 
@@ -196,21 +205,21 @@ public static class Amd26111UnsignedCatalogGenerator
             if (!File.Exists(input) || ShaFile(input) != entry.Value)
                 throw new InvalidDataException("FINESSE_CATALOG_WORK_INPUT_CHANGED: " + entry.Key);
         }
-        if (Directory.GetFiles(root, "*", SearchOption.AllDirectories).Length != 194)
+        if (Directory.GetFiles(root, "*", SearchOption.AllDirectories).Length != contract.SelectedFileCount)
             throw new InvalidDataException("FINESSE_CATALOG_CANDIDATE_FILESET_CHANGED");
         string generatedHash = ShaFile(generated);
         File.Copy(generated, target, overwrite: false);
         if (ShaFile(target) != generatedHash)
             throw new InvalidDataException("FINESSE_CATALOG_PUBLISH_HASH_MISMATCH");
         var afterFiles = Directory.GetFiles(root, "*", SearchOption.AllDirectories);
-        if (afterFiles.Length != 195 ||
+        if (afterFiles.Length != contract.SelectedFileCount + 1 ||
             afterFiles.Count(file => !beforeMap.ContainsKey(
                 Path.GetRelativePath(root, file).Replace('\\', '/'))) != 1)
             throw new InvalidDataException("FINESSE_INF2CAT_UNEXPECTED_FILE_MUTATION");
         if (ShaFile(originalCat) != staged.OriginalCatalogSha256)
             throw new InvalidDataException("FINESSE_INF2CAT_ORIGINAL_CATALOG_MUTATED");
 
-        return new Result(target, ShaFile(target), 194, false,
+        return new Result(target, ShaFile(target), contract.SelectedFileCount, false,
             stdout, stderr, process.ExitCode);
         }
         finally

@@ -72,7 +72,11 @@ public static class AmdInfSourceRebuilder
     /// a release. For a 26.11.1 installation candidate, call RebuildPinned26111.
     /// </summary>
     public static byte[] BuildProfileInf(
-        byte[] originalInf, HandheldProfile profile, string registryPolicy)
+        byte[] originalInf, HandheldProfile profile, string registryPolicy) =>
+        BuildProfileInf(originalInf, profile, registryPolicy, Annotation);
+
+    internal static byte[] BuildProfileInf(
+        byte[] originalInf, HandheldProfile profile, string registryPolicy, string annotation)
     {
         ArgumentNullException.ThrowIfNull(originalInf);
         ArgumentNullException.ThrowIfNull(profile);
@@ -119,7 +123,7 @@ public static class AmdInfSourceRebuilder
         builder.Append(source.AsSpan(0, insert));
         builder.Append(mapping);
         builder.Append(source.AsSpan(insert));
-        builder.Append(Annotation);
+        builder.Append(annotation);
 
         foreach (string sectionSuffix in ClonedSuffixes)
         {
