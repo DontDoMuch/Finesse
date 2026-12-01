@@ -23,7 +23,7 @@ internal static class Program
         if (args.Length > 1 ||
             (args.Length == 1 &&
              !PostbootDispatch.IsExactResumeCommand(args) && args[0] != "--postboot-consent" &&
-             args[0] is not ("--preview-install" or "--preview-options" or "--preview-postboot")))
+             args[0] is not ("--preview-install" or "--preview-options" or "--preview-postboot" or "--preview-preparation")))
             return 2;
 
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
@@ -41,6 +41,10 @@ internal static class Program
                 case "--preview-options":
                     using (var preview = new InstallationModeDialog("Lenovo Legion Go 1 (preview)", false))
                         preview.ShowDialog();
+                    return 0;
+                case "--preview-preparation":
+                    using (var preview = new PreparationForm(operation: null, verificationAccepted: true))
+                        Application.Run(preview);
                     return 0;
                 case "--preview-postboot":
                     using (var preview = new PostbootStatusForm(preview: true)) Application.Run(preview);
@@ -80,26 +84,9 @@ internal static class Program
                     {
                         try
                         {
-                            using var preparing = new Form {
-                                Text = "Finesse — Preparing verification",
-                                StartPosition = FormStartPosition.CenterScreen,
-                                AutoScaleMode = AutoScaleMode.Dpi,
-                                ClientSize = new System.Drawing.Size(420, 120),
-                                FormBorderStyle = FormBorderStyle.FixedDialog,
-                                ControlBox = false, ShowInTaskbar = false
-                            };
-                            preparing.Controls.Add(new Label {
-                                Text = "Preserving your driver backup and installer files…",
-                                Dock = DockStyle.Fill, TextAlign = System.Drawing.ContentAlignment.MiddleCenter
-                            });
-                            bool preparationComplete = false;
-                            preparing.FormClosing += (_, e) => e.Cancel = !preparationComplete;
-                            preparing.Shown += async (_, _) => {
-                                try { await Task.Run(() => FinesseUserRetention.PublishAsync(state.SourceSessionWorkspace,
-                                    state.Pending.TransactionId, CancellationToken.None)); }
-                                catch (Exception) { /* Protected originals remain available. */ }
-                                finally { preparationComplete = true; preparing.Close(); }
-                            };
+                            using var preparing = new PreparationForm(
+                                () => FinesseUserRetention.PublishAsync(state.SourceSessionWorkspace,
+                                    state.Pending.TransactionId, CancellationToken.None), accepted);
                             Application.Run(preparing);
                         }
                         catch (Exception)
