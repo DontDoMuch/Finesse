@@ -2,7 +2,7 @@ name: Finesse disposable signing regression (not a release)
 on:
   workflow_dispatch:
   push:
-    branches: [m195-public-build-ci-foundation]
+    branches: [finesse-development]
     paths: ['Release/**', '.github/workflows/release-signing-regression.yml']
   pull_request:
     paths: ['Release/**', '.github/workflows/release-signing-regression.yml']

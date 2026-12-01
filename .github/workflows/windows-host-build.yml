@@ -3,7 +3,7 @@ name: Finesse Windows executable build (not a release)
 on:
   workflow_dispatch:
   push:
-    branches: [m195-public-build-ci-foundation]
+    branches: [finesse-development]
     paths:
       - 'Source/**'
       - '.github/workflows/windows-host-build.yml'

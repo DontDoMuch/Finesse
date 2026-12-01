@@ -4,7 +4,7 @@ name: Finesse offline compatibility checks (not installer validation)
 on:
   workflow_dispatch:
   push:
-    branches: [m195-public-build-ci-foundation]
+    branches: [finesse-development]
     paths:
       - 'verify-public-source.ps1'
       - '.gitignore'
