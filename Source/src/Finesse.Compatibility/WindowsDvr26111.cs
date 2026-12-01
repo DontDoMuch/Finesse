@@ -34,6 +34,108 @@ internal static class WindowsDvr26111
     internal static string[] Arguments(string msi, string log) =>
         ["/i", msi, "/qn", "/norestart", "LAUNCHED_FROM_CIM=1", "/L*V", log];
 
+    internal static string[] UninstallArguments(string log) =>
+        ["/x", ProductCode, "/qn", "/norestart", "LAUNCHED_FROM_CIM=1", "/L*V", log];
+
+    internal static readonly IReadOnlyList<string> RequiredRuntimeFiles = Array.AsReadOnly(
+        new[] { "AMDRSServ.exe", "RSServCmd.exe", "amdow.exe", "amfrtlt64.dll", "awvrrt64.dll" });
+
+    internal static string[] MissingRuntimeFiles(string root) =>
+        RequiredRuntimeFiles.Where(name => !File.Exists(Path.Combine(root, name))).ToArray();
+
+    internal enum DvrAction { PreserveRelated, PreserveHealthy, ReinstallExact, Install }
+
+    internal static DvrAction Decide(bool exactInstalled,
+        IReadOnlyList<AmdSettings26111.RegisteredProduct> related, bool runtimeHealthy)
+    {
+        var target = Version.Parse(ProductVersion);
+        if (related.Any(p => !p.Installed || !p.RelatedByExactUpgradeCode ||
+            p.Name != ProductName ||
+            !p.Publisher.Contains("Advanced Micro Devices", StringComparison.OrdinalIgnoreCase) ||
+            !Version.TryParse(p.Version, out var v) || v > target))
+            return DvrAction.PreserveRelated;
+        var exact = related.Where(p => p.Code.Equals(ProductCode,
+            StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (exact.Length != (exactInstalled ? 1 : 0) ||
+            exact.Any(p => p.Version != ProductVersion) ||
+            (exactInstalled && related.Count != 1))
+            return DvrAction.PreserveRelated;
+        return !exactInstalled ? DvrAction.Install :
+            runtimeHealthy ? DvrAction.PreserveHealthy : DvrAction.ReinstallExact;
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static bool StartupTaskHealthy(string root)
+    {
+        var type = Type.GetTypeFromProgID("Schedule.Service") ??
+            throw new InvalidOperationException("FINESSE_DVR_SCHEDULER_UNAVAILABLE");
+        dynamic scheduler = Activator.CreateInstance(type) ??
+            throw new InvalidOperationException("FINESSE_DVR_SCHEDULER_UNAVAILABLE");
+        try
+        {
+            scheduler.Connect();
+            dynamic folder = scheduler.GetFolder(@"\");
+            try
+            {
+                dynamic task;
+                try { task = folder.GetTask("StartDVR"); }
+                catch (System.Runtime.InteropServices.COMException e)
+                    when (e.HResult == unchecked((int)0x80070002)) { return false; }
+                try
+                {
+                    if (!(bool)task.Enabled) return false;
+                    dynamic definition = task.Definition;
+                    dynamic actions = definition.Actions;
+                    dynamic triggers = definition.Triggers;
+                    if ((int)actions.Count != 1 || (int)triggers.Count != 1) return false;
+                    dynamic action = actions.Item(1);
+                    dynamic trigger = triggers.Item(1);
+                    return (int)action.Type == 0 && (int)trigger.Type == 9 &&
+                        (bool)trigger.Enabled &&
+                        string.IsNullOrWhiteSpace((string)action.Arguments) &&
+                        string.Equals(Path.GetFullPath(((string)action.Path).Trim('"')),
+                            Path.Combine(root, "RSServCmd.exe"), StringComparison.OrdinalIgnoreCase);
+                }
+                finally { System.Runtime.InteropServices.Marshal.FinalReleaseComObject(task); }
+            }
+            finally { System.Runtime.InteropServices.Marshal.FinalReleaseComObject(folder); }
+        }
+        finally { System.Runtime.InteropServices.Marshal.FinalReleaseComObject(scheduler); }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static async Task StopDvrUiAsync(string root)
+    {
+        foreach (string name in new[] { "RadeonSoftware", "cncmd", "AMDRSServ", "RSServCmd" })
+            foreach (var process in Process.GetProcessesByName(name))
+                using (process)
+                {
+                    try
+                    {
+                        if (!string.Equals(process.MainModule?.FileName,
+                            Path.Combine(root, name + ".exe"), StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        process.Kill();
+                        await process.WaitForExitAsync(CancellationToken.None);
+                    }
+                    catch (InvalidOperationException) when (process.HasExited) { }
+                }
+    }
+
+    private static async Task<int> RunMsiAsync(string[] args)
+    {
+        var start = new ProcessStartInfo(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+            "System32", "msiexec.exe")) {
+            UseShellExecute = false, CreateNoWindow = true
+        };
+        foreach (string arg in args) start.ArgumentList.Add(arg);
+        using var process = Process.Start(start) ??
+            throw new IOException("FINESSE_DVR_MSI_DID_NOT_START");
+        await process.WaitForExitAsync(CancellationToken.None);
+        return process.ExitCode;
+    }
+
     internal static bool IsDisplayDriverKey(string? key) =>
         key is not null && Regex.IsMatch(key,
             @"^\{4d36e968-e325-11ce-bfc1-08002be10318\}\\[0-9]{4}$",
@@ -50,7 +152,10 @@ internal static class WindowsDvr26111
             throw new PlatformNotSupportedException();
         string status = "NOT_STARTED";
         string? hash = null, error = null, upgrade = null;
-        int? exit = null;
+        int? exit = null, uninstallExit = null;
+        string[]? missingBefore = null, missingAfter = null;
+        bool? taskBefore = null, taskAfter = null;
+        string uninstallLog = Path.Combine(evidenceRoot, "Finesse-DVR-Uninstall.log");
         bool configured = false;
         string log = Path.Combine(evidenceRoot, "Finesse-DVR-MSI.log");
         try
@@ -74,35 +179,50 @@ internal static class WindowsDvr26111
             var package = WindowsAmdSettingsMsiIdentity.ReadExactMsiProperties(msi);
             RequireIdentity(package);
             upgrade = package.UpgradeCode;
-            if (WindowsAmdSettingsMsiIdentity.IsProductInstalled(ProductCode))
-                status = "EXACT_DVR_ALREADY_INSTALLED";
-            else
+            string runtime = Path.Combine(Environment.GetFolderPath(
+                Environment.SpecialFolder.ProgramFiles), "AMD", "CNext", "CNext");
+            bool exactInstalled = WindowsAmdSettingsMsiIdentity.IsProductInstalled(ProductCode);
+            var related = WindowsAmdSettingsMsiIdentity.EnumerateRelatedProducts(upgrade);
+            missingBefore = MissingRuntimeFiles(runtime);
+            taskBefore = exactInstalled && StartupTaskHealthy(runtime);
+            var decision = Decide(exactInstalled, related,
+                missingBefore.Length == 0 && taskBefore == true);
+            if (decision == DvrAction.PreserveRelated)
             {
-                var related = WindowsAmdSettingsMsiIdentity.EnumerateRelatedProducts(upgrade);
-                var target = Version.Parse(ProductVersion);
-                if (related.Any(p => !Version.TryParse(p.Version, out var v) || v > target))
-                {
-                    status = "PRESERVED_NEWER_OR_UNCLASSIFIED_DVR";
-                    return;
-                }
-                var start = new ProcessStartInfo(Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.Windows),
-                    "System32", "msiexec.exe")) {
-                    UseShellExecute = false, CreateNoWindow = true
-                };
-                foreach (string arg in Arguments(msi, log)) start.ArgumentList.Add(arg);
-                token.ThrowIfCancellationRequested();
-                using var process = Process.Start(start) ??
-                    throw new IOException("FINESSE_DVR_MSI_DID_NOT_START");
-                // Once MSI has started, wait for its real result before the
-                // lifecycle can reboot. Never kill or retry the MSI.
-                await process.WaitForExitAsync(CancellationToken.None);
-                exit = process.ExitCode;
+                status = "PRESERVED_NEWER_OR_UNCLASSIFIED_DVR";
+                return;
+            }
+            token.ThrowIfCancellationRequested();
+            if (decision == DvrAction.ReinstallExact)
+            {
+                await StopDvrUiAsync(runtime);
+                uninstallExit = await RunMsiAsync(UninstallArguments(uninstallLog));
+                if (!AmdSettings26111.IsTargetMsiSuccess(uninstallExit.Value) ||
+                    WindowsAmdSettingsMsiIdentity.IsProductInstalled(ProductCode))
+                    throw new InvalidDataException("FINESSE_DVR_UNINSTALL_NOT_VERIFIED");
+                // Complete the scoped transaction even if cancellation arrives
+                // after removal; do not leave the exact product deliberately absent.
+                using (var input = File.OpenRead(msi))
+                    if (!MatchesSourceHash(Convert.ToHexString(SHA256.HashData(input))))
+                        throw new InvalidDataException("FINESSE_DVR_SOURCE_CHANGED_AFTER_REMOVAL");
+                if ((await WindowsPrebootObservation.ObserveAsync(device, assigned, CancellationToken.None))
+                    .Classification == LifecycleSequence.PrebootState.Reject)
+                    throw new InvalidDataException("FINESSE_DVR_GPU_CHANGED_AFTER_REMOVAL");
+            }
+            if (decision != DvrAction.PreserveHealthy)
+            {
+                exit = await RunMsiAsync(Arguments(msi, log));
                 if (!AmdSettings26111.IsTargetMsiSuccess(exit.Value) ||
                     !WindowsAmdSettingsMsiIdentity.IsProductInstalled(ProductCode))
                     throw new InvalidDataException("FINESSE_DVR_INSTALL_NOT_VERIFIED");
-                status = exit == 3010 ? "DVR_INSTALLED_RESTART_DEFERRED" : "DVR_INSTALLED";
+                status = decision == DvrAction.ReinstallExact ? "DVR_REINSTALLED" : "DVR_INSTALLED";
+                if (exit == 3010 || uninstallExit == 3010) status += "_RESTART_DEFERRED";
             }
+            else status = "EXACT_DVR_HEALTHY";
+            missingAfter = MissingRuntimeFiles(runtime);
+            taskAfter = StartupTaskHealthy(runtime);
+            if (missingAfter.Length != 0 || taskAfter != true)
+                throw new InvalidDataException("FINESSE_DVR_RUNTIME_NOT_VERIFIED");
             token.ThrowIfCancellationRequested();
             if ((await WindowsPrebootObservation.ObserveAsync(device, assigned, token))
                 .Classification == LifecycleSequence.PrebootState.Reject)
@@ -163,13 +283,17 @@ internal static class WindowsDvr26111
                 await File.WriteAllTextAsync(Path.Combine(evidenceRoot, "Finesse-DVR-FeatureRestoration.json"),
                     JsonSerializer.Serialize(new {
                         Status = status, Error = error, MsiSha256 = hash, UpgradeCode = upgrade,
-                        ProductCode, ProductVersion, MsiExit = exit, RegistryConfigured = configured,
+                        ProductCode, ProductVersion, MsiExit = exit, UninstallExit = uninstallExit,
+                        UninstallLog = File.Exists(uninstallLog) ? uninstallLog : null,
+                        MissingRuntimeBefore = missingBefore, MissingRuntimeAfter = missingAfter,
+                        StartupTaskBefore = taskBefore, StartupTaskAfter = taskAfter,
+                        RegistryConfigured = configured,
                         Log = File.Exists(log) ? log : null,
                         AdlxSetterUsed = false, FeatureRenderingVerified = false,
                         RestartRequested = false
                     }, new JsonSerializerOptions { WriteIndented = true }), CancellationToken.None);
             }
-            catch (Exception e) { Trace.TraceWarning("M195 DVR evidence write failed: " + e.Message); }
+            catch (Exception e) { Trace.TraceWarning("Finesse DVR evidence write failed: " + e.Message); }
         }
     }
 }

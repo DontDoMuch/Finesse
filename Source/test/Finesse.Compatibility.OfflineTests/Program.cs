@@ -92,6 +92,28 @@ Reject(() => WindowsDvr26111.RequireIdentity(dvrIdentity with { ProductVersion =
 Reject(() => WindowsDvr26111.RequireIdentity(dvrIdentity with { ProductCode = Guid.Empty.ToString("B") }), "reject wrong DVR product");
 Check(WindowsDvr26111.Arguments("a.msi", "a.log").SequenceEqual(
     new[] { "/i", "a.msi", "/qn", "/norestart", "LAUNCHED_FROM_CIM=1", "/L*V", "a.log" }), "DVR silent no-restart command");
+Check(WindowsDvr26111.UninstallArguments("a.log").SequenceEqual(
+    new[] { "/x", WindowsDvr26111.ProductCode, "/qn", "/norestart", "LAUNCHED_FROM_CIM=1", "/L*V", "a.log" }), "DVR exact scoped uninstall command");
+var exactDvr = new AmdSettings26111.RegisteredProduct(WindowsDvr26111.ProductCode,
+    "AMD DVR", "Advanced Micro Devices, Inc.", WindowsDvr26111.ProductVersion, true, true);
+Check(WindowsDvr26111.Decide(true, new[] { exactDvr }, true) == WindowsDvr26111.DvrAction.PreserveHealthy, "DVR healthy exact preserved");
+Check(WindowsDvr26111.Decide(true, new[] { exactDvr }, false) == WindowsDvr26111.DvrAction.ReinstallExact, "DVR broken exact fresh reinstall");
+Check(WindowsDvr26111.Decide(false, Array.Empty<AmdSettings26111.RegisteredProduct>(), false) == WindowsDvr26111.DvrAction.Install, "DVR absent fresh install");
+Check(WindowsDvr26111.Decide(true, new[] { exactDvr, exactDvr with { Code = Guid.Empty.ToString("B"), Version = "99.0" } }, false) == WindowsDvr26111.DvrAction.PreserveRelated, "DVR newer protected even with exact registered");
+Check(WindowsDvr26111.Decide(true, Array.Empty<AmdSettings26111.RegisteredProduct>(), false) == WindowsDvr26111.DvrAction.PreserveRelated, "DVR ambiguous inventory protected");
+Check(WindowsDvr26111.Decide(true, new[] { exactDvr with { Publisher = "Other" } }, false) == WindowsDvr26111.DvrAction.PreserveRelated, "DVR foreign publisher protected");
+var dvrFixture = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(dvrFixture);
+try
+{
+    Check(WindowsDvr26111.MissingRuntimeFiles(dvrFixture).Length == 5, "DVR five runtime files missing");
+    foreach (string name in WindowsDvr26111.RequiredRuntimeFiles)
+        File.WriteAllText(Path.Combine(dvrFixture, name), "fixture");
+    Check(WindowsDvr26111.MissingRuntimeFiles(dvrFixture).Length == 0, "DVR runtime presence complete");
+    File.Delete(Path.Combine(dvrFixture, "RSServCmd.exe"));
+    Check(WindowsDvr26111.MissingRuntimeFiles(dvrFixture).SequenceEqual(new[] { "RSServCmd.exe" }), "DVR missing startup executable detected");
+}
+finally { Directory.Delete(dvrFixture, true); }
 Check(WindowsDvr26111.IsDisplayDriverKey(@"{4d36e968-e325-11ce-bfc1-08002be10318}\0001"), "DVR exact display registry key");
 Check(!WindowsDvr26111.IsDisplayDriverKey(@"Other\0001"), "reject non-display registry key");
 byte[] Fixture(params DatDeviceRecord[] rows)
