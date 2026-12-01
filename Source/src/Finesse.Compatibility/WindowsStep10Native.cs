@@ -51,8 +51,12 @@ internal static class WindowsStep10Native
             await WindowsAmdSettingsInstall.ExecuteAsync(
                 device, assigned, prepared, freshEvidenceDirectory, token);
         if (outcome.InstalledAndVerified)
+        {
             await WindowsDvr26111.RunAsync(device, assigned, prepared,
                 freshEvidenceDirectory, token);
+            await WindowsFsr26111.RunAsync(device, assigned, originalExtraction,
+                freshEvidenceDirectory, token);
+        }
         // MSI result 3010 is a deferred reboot request only; never reboot
         // directly here. The future Step 11 owns one planned Windows restart.
         return new Result(new LifecycleSequence.SoftwareResult(

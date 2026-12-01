@@ -114,6 +114,16 @@ try
     Check(WindowsDvr26111.MissingRuntimeFiles(dvrFixture).SequenceEqual(new[] { "RSServCmd.exe" }), "DVR missing startup executable detected");
 }
 finally { Directory.Delete(dvrFixture, true); }
+Check(WindowsFsr26111.RequiresOverride(HandheldProfiles.Go1), "FSR Go1 backend enabled");
+Check(WindowsFsr26111.RequiresOverride(HandheldProfiles.GoS), "FSR GoS Z1E backend enabled");
+Check(!WindowsFsr26111.RequiresOverride(HandheldProfiles.Go2), "FSR Go2 native preserved");
+Check(WindowsFsr26111.MatchesProvider("95176889A16DFDC1F1DFF4C3C535301065F2DC1761519A0C92FE2067EDBC6218"), "FSR original 26111 provider pin");
+Check(!WindowsFsr26111.MatchesProvider(new string('0', 64)) &&
+    !WindowsFsr26111.MatchesProvider(null), "FSR rejects wrong or missing hash");
+var fsrDesired = WindowsFsr26111.DesiredValues("provider.dll");
+Check(fsrDesired.Count == 3 && fsrDesired["FsrOverride"] == "1" &&
+    fsrDesired["FsrOtaIndex"] == "1" && fsrDesired["FsrOvrDLLPath"] == "provider.dll",
+    "FSR backend only: no frontend or MLFI override");
 Check(WindowsDvr26111.IsDisplayDriverKey(@"{4d36e968-e325-11ce-bfc1-08002be10318}\0001"), "DVR exact display registry key");
 Check(!WindowsDvr26111.IsDisplayDriverKey(@"Other\0001"), "reject non-display registry key");
 byte[] Fixture(params DatDeviceRecord[] rows)
