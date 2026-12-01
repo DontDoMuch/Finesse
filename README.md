@@ -4,8 +4,6 @@
 
 An independent, unofficial AMD graphics driver installer for Lenovo Legion Go handhelds running Windows 11.
 
-[**Download Finesse.exe — GitHub Releases**](https://github.com/DontDoMuch/Finesse/releases) · [BYOF Discord](https://discord.com/invite/J2wBRCXzN7)
-
 ## Supported hardware targets
 
 | Handheld | Processor | 26.11.1 acceptance |
