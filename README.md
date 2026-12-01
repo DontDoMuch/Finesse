@@ -4,15 +4,14 @@
 
 An independent, unofficial AMD graphics driver installer for Lenovo Legion Go handhelds running Windows 11.
 
-## Supported hardware targets
+## Supported hardware
 
-| Handheld | Processor | 26.11.1 acceptance |
-| --- | --- | --- |
-| Legion Go 1 | Ryzen Z1 Extreme | Final unsigned build tested; signed preview passed |
-| Legion Go S | Ryzen Z1 Extreme | Final device acceptance pending |
-| Legion Go 2 | Ryzen Z2 Extreme | Final device acceptance pending |
+| Handheld | Processor |
+| --- | --- |
+| Legion Go 1 | Ryzen Z1 Extreme |
+| Legion Go S | Ryzen Z1 Extreme |
+| Legion Go 2 | Ryzen Z2 Extreme |
 
-Finesse 26.11.1 is in release preparation. If no official release is available yet, do not install CI artifacts as substitutes.
 
 ## Installation
 
