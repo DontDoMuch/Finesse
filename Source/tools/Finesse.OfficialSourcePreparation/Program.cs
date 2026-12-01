@@ -8,9 +8,21 @@ using Finesse.Compatibility;
 /// </summary>
 try
 {
+    if (args is [var acquisitionMode, var acquisitionPath] &&
+        acquisitionMode is "--verify-26.11.2" or "--download-26.11.2")
+    {
+        var verified = acquisitionMode == "--verify-26.11.2"
+            ? await OfficialAmdInstallerVerifier.Verify26112Async(acquisitionPath)
+            : await OfficialAmd26111Downloader.Download26112FreshAsync(acquisitionPath);
+        Console.WriteLine("InstallerSHA256=" + verified.Sha256);
+        Console.WriteLine("InstallerBytes=" + verified.Bytes);
+        Console.WriteLine("SignerThumbprint=" + verified.SignerThumbprint);
+        return 0;
+    }
+
     if (args.Length is not (12 or 14))
         throw new ArgumentException(
-            "Usage: --installer PATH --extractor PINNED_7ZR_EXE --manifest PUBLIC_194_MANIFEST " +
+            "Usage: --verify-26.11.2 PATH or --download-26.11.2 NEW_DIRECTORY or --installer PATH --extractor PINNED_7ZR_EXE --manifest PUBLIC_194_MANIFEST " +
             "--lenovo-policy AUTHORIZED_POLICY --profile Go1|GoS|Go2 --output-root NEW_DIRECTORY " +
             "[--inf2cat PINNED_MICROSOFT_INF2CAT_EXE]");
     var argsByName = new Dictionary<string, string>(StringComparer.Ordinal);

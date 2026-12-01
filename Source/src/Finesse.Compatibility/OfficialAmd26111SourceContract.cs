@@ -37,4 +37,20 @@ public sealed record OfficialAmd26111SourceContract(
         "34B18AB97C75010F91128F5B802C9D8A3CFC6B9DAE586A8B42FD4A00738EB04D",
         "u0206030.cat",
         194);
+
+    public static OfficialAmd26111SourceContract VerifiedRelease26112 { get; } = new(
+        "whql-amd-software-adrenalin-edition-26.11.2-win11-c.exe",
+        1_759_847_960,
+        "D110847BEAC0A0F7356104531EBAE119C0140AB16BBBF0BDF596FBC71A29E36B",
+        "Advanced Micro Devices",
+        "32.0.32029.2010",
+        "Packages/Drivers/Display/WT6A_INF",
+        "u0206168.inf",
+        "BD35A83BBCD31355011156F46A473D7B02B200C0F871B233DD6FBF23DAB3FD85",
+        "B026806/amdgcf.dat",
+        "6FBFF187EF8E0C84800BD6FEB381F5C9BAD2CCD6F21637E3AF99835335AC7120",
+        "B026806/amdkmdag.sys",
+        "84BF65785C9D59206D9800915FDD4B4A5CF13A702836347124328E7A780F57CD",
+        "u0206168.cat",
+        194);
 }

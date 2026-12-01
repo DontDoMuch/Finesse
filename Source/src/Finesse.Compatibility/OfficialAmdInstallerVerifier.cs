@@ -5,7 +5,7 @@ using System.Security.Cryptography.X509Certificates;
 namespace Finesse.Compatibility;
 
 /// <summary>
-/// Read-only Windows verification of the exact AMD 26.11.1 installer identity.
+/// Read-only Windows verification of the exact pinned AMD installer identity.
 /// No downloads, execution, extraction, registry writes, certificate changes,
 /// test-signing, driver installation, or reboot.
 /// The original Windows WinVerifyTrust code path follows frozen M194.
@@ -23,16 +23,28 @@ public static class OfficialAmdInstallerVerifier
         string SignerThumbprint,
         DateTimeOffset VerifiedAtUtc);
 
-    public static async Task<VerifiedSource> Verify26111Async(
+    public static Task<VerifiedSource> Verify26111Async(
         string installerPath, CancellationToken cancellationToken = default,
-        IProgress<(string Phase, long Copied, long Total)>? acquisitionProgress = null)
+        IProgress<(string Phase, long Copied, long Total)>? acquisitionProgress = null) =>
+        VerifyAsync(installerPath, OfficialAmd26111SourceContract.VerifiedRelease26111,
+            cancellationToken, acquisitionProgress);
+
+    public static Task<VerifiedSource> Verify26112Async(
+        string installerPath, CancellationToken cancellationToken = default,
+        IProgress<(string Phase, long Copied, long Total)>? acquisitionProgress = null) =>
+        VerifyAsync(installerPath, OfficialAmd26111SourceContract.VerifiedRelease26112,
+            cancellationToken, acquisitionProgress);
+
+    internal static async Task<VerifiedSource> VerifyAsync(
+        string installerPath, OfficialAmd26111SourceContract contract,
+        CancellationToken cancellationToken,
+        IProgress<(string Phase, long Copied, long Total)>? acquisitionProgress)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(installerPath);
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("Authenticode requires Windows.");
         string full = Path.GetFullPath(installerPath);
         RejectReparseAncestors(full);
-        var contract = OfficialAmd26111SourceContract.VerifiedRelease26111;
         if (!string.Equals(Path.GetFileName(full), contract.InstallerFileName,
                 StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("AMD_SOURCE_FILENAME_NOT_PINNED");
