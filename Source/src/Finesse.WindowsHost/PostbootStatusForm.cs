@@ -16,89 +16,58 @@ internal sealed class PostbootStatusForm : Form
     private bool _complete;
     internal int? ResultCode { get; private set; }
 
-    internal PostbootStatusForm()
+    internal PostbootStatusForm(bool preview = false)
     {
-        Text = "Finesse — Driver verification";
-        AutoScaleDimensions = new SizeF(96f, 96f);
-        AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(680, 430);
-        MinimumSize = new Size(480, 360);
-        StartPosition = FormStartPosition.CenterScreen;
+        Text = preview ? "Finesse — Verification preview" : "Finesse — Driver verification";
         BackColor = Color.FromArgb(19, 16, 29);
         ForeColor = Color.FromArgb(244, 239, 251);
         Font = new Font("Segoe UI", 10f);
-        var root = new TableLayoutPanel {
-            Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 8,
-            Padding = new Padding(24, 20, 24, 20), AutoScroll = true
-        };
-        root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        for (int i = 0; i < 3; i++) root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        Controls.Add(root);
-        var brand = new Label {
-            Text = "Finesse", Font = new Font("Segoe UI Semibold", 27f, FontStyle.Bold),
-            ForeColor = ForeColor
-        };
+        ResponsiveLayout.Initialize(this, 680, 430);
+        var panel = ResponsiveLayout.ScrollStack(this, BackColor, out var stack);
+        Controls.Add(panel);
+        var brand = new Label { Text = "Finesse",
+            Font = new Font("Segoe UI Semibold", 27f, FontStyle.Bold) };
+        ResponsiveLayout.Append(stack, brand);
         _heading.Text = "Verifying your graphics driver";
         _heading.Font = new Font("Segoe UI Semibold", 17f);
+        ResponsiveLayout.Append(stack, _heading);
         _detail.Text = "Checking the graphics driver and the selected installation requirements after the Windows restart.";
         _detail.ForeColor = Color.FromArgb(184, 174, 208);
-        var caption = new Label {
-            Text = "Final verification and evidence collection",
-            ForeColor = Color.FromArgb(167, 133, 227)
-        };
+        ResponsiveLayout.Append(stack, _detail);
+        ResponsiveLayout.Append(stack, new Label { Text = "Final verification and evidence collection",
+            ForeColor = Color.FromArgb(167, 133, 227) });
+        _progress.Dock = DockStyle.Top;
+        _progress.Height = ResponsiveLayout.Pixels(this, 12);
+        int progressRow = stack.RowCount++;
+        stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        stack.Controls.Add(_progress, 0, progressRow);
         _report.Text = "Diagnostic report: pending";
         _report.ForeColor = Color.FromArgb(184, 174, 208);
-        foreach (var label in new[] { brand, _heading, _detail, caption, _report })
-        {
-            label.AutoSize = true;
-            label.Dock = DockStyle.Top;
-            label.Margin = new Padding(0, 4, 0, 8);
-        }
-        root.Controls.Add(brand, 0, 0);
-        root.Controls.Add(_heading, 0, 1);
-        root.Controls.Add(_detail, 0, 2);
-        root.Controls.Add(caption, 0, 4);
-        _progress.Dock = DockStyle.Top;
-        _progress.Height = 12;
-        _progress.Margin = new Padding(0, 0, 0, 8);
-        root.Controls.Add(_progress, 0, 5);
-        root.Controls.Add(_report, 0, 6);
-        var buttons = new TableLayoutPanel {
-            Dock = DockStyle.Top, ColumnCount = 2, RowCount = 1,
-            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Margin = new Padding(0, 10, 0, 0)
-        };
-        buttons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 65));
-        buttons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35));
-        buttons.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        ConfigureButton(_openReports, "Open Reports Folder");
-        ConfigureButton(_close, "Close");
+        ResponsiveLayout.Append(stack, _report);
         foreach (var button in new[] { _openReports, _close })
         {
-            button.AutoSize = true;
-            button.MinimumSize = new Size(0, 44);
-            button.Padding = new Padding(6);
+            ConfigureButton(button, button == _close ? "Close" : "Open Reports Folder");
+            ResponsiveLayout.Button(this, button);
+            int row = stack.RowCount++;
+            stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            stack.Controls.Add(button, 0, row);
         }
-        _openReports.Click += (_, _) => OpenReports();
         _close.Click += (_, _) => Close();
-        buttons.Controls.Add(_openReports, 0, 0);
-        buttons.Controls.Add(_close, 1, 0);
-        root.Controls.Add(buttons, 0, 7);
-        void WrapLabels()
+        if (preview)
         {
-            int width = Math.Max(1, root.ClientSize.Width - root.Padding.Horizontal -
-                SystemInformation.VerticalScrollBarWidth);
-            foreach (var label in new[] { brand, _heading, _detail, caption, _report })
-                label.MaximumSize = new Size(width, 0);
+            _heading.Text = "Graphics driver verified (preview)";
+            _heading.ForeColor = Color.FromArgb(151, 216, 175);
+            _detail.Text = "Simulated completion. No driver verification or installation was performed.";
+            _report.Text = "Diagnostic report: example only — no report exported.";
+            _progress.Value = 100;
+            _complete = true;
+            _close.Enabled = true;
         }
-        root.ClientSizeChanged += (_, _) => WrapLabels();
-        WrapLabels();
-        Shown += async (_, _) => await VerifyAsync();
+        else
+        {
+            _openReports.Click += (_, _) => OpenReports();
+            Shown += async (_, _) => await VerifyAsync();
+        }
     }
 
     private static void ConfigureButton(Button button, string text)

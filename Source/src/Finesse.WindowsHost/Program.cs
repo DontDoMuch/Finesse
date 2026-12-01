@@ -22,12 +22,31 @@ internal static class Program
         }
         if (args.Length > 1 ||
             (args.Length == 1 &&
-             !PostbootDispatch.IsExactResumeCommand(args) && args[0] != "--postboot-consent"))
+             !PostbootDispatch.IsExactResumeCommand(args) && args[0] != "--postboot-consent" &&
+             args[0] is not ("--preview-install" or "--preview-options" or "--preview-postboot")))
             return 2;
 
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
+        // Preview paths terminate before identity, elevation, workspace or
+        // native installation dispatch. Preview forms have no mutation handlers.
+        if (args.Length == 1)
+        {
+            switch (args[0])
+            {
+                case "--preview-install":
+                    using (var preview = new InstallForm(preview: true)) Application.Run(preview);
+                    return 0;
+                case "--preview-options":
+                    using (var preview = new InstallationModeDialog("Lenovo Legion Go 1 (preview)", false))
+                        preview.ShowDialog();
+                    return 0;
+                case "--preview-postboot":
+                    using (var preview = new PostbootStatusForm(preview: true)) Application.Run(preview);
+                    return 0;
+            }
+        }
         using WindowsIdentity identity = WindowsIdentity.GetCurrent();
         bool elevated = new WindowsPrincipal(identity).IsInRole(
             WindowsBuiltInRole.Administrator);

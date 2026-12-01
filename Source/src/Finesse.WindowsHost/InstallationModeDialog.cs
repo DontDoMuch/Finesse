@@ -16,58 +16,40 @@ internal sealed class InstallationModeDialog : Form
     internal InstallationModeDialog(string device, bool confirmDriverOnly)
     {
         Text = confirmDriverOnly ? "Finesse — Confirm driver-only installation" : "Finesse — Installation options";
-        ClientSize = new Size(700, 440);
-        MinimumSize = new Size(600, 400);
-        AutoScaleMode = AutoScaleMode.Dpi;
-        StartPosition = FormStartPosition.CenterParent;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
+        FormBorderStyle = FormBorderStyle.Sizable;
         MaximizeBox = false;
         MinimizeBox = false;
         ShowInTaskbar = false;
         BackColor = Back;
         ForeColor = Bright;
         Font = new Font("Segoe UI", 10f);
-
-        var root = new TableLayoutPanel {
-            Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 6,
-            Padding = new Padding(24), BackColor = Back
-        };
-        root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 49));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 66));
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 50));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
-        Controls.Add(root);
-        root.Controls.Add(MakeLabel("Finesse", Bright, 25f, true), 0, 0);
-        root.Controls.Add(MakeLabel(device + "  •  AMD 26.11.1", Good, 10f), 0, 1);
-        root.Controls.Add(MakeLabel(confirmDriverOnly
+        ResponsiveLayout.Initialize(this, 700, 440);
+        StartPosition = FormStartPosition.CenterParent;
+        var panel = ResponsiveLayout.ScrollStack(this, Back, out var root);
+        Controls.Add(panel);
+        ResponsiveLayout.Append(root, MakeLabel("Finesse", Bright, 25f, true));
+        ResponsiveLayout.Append(root, MakeLabel(device + "  •  AMD 26.11.1", Good, 10f));
+        ResponsiveLayout.Append(root, MakeLabel(confirmDriverOnly
             ? "Continue with driver-only installation?"
-            : "Install AMD Software: Adrenalin Edition?", Bright, 17f, true), 0, 2);
+            : "Install AMD Software: Adrenalin Edition?", Bright, 17f, true));
         var detail = MakeLabel(confirmDriverOnly
             ? "The graphics driver will be installed.\n\nAMD Software: Adrenalin Edition, AMD DVR and associated graphics feature, overlay and hotkey configurations will not be applied. Existing AMD Software will not be deliberately removed."
             : "Recommended for users who do not use third-party graphics management solutions such as RadeonTuner.\n\nChoose whether to install AMD Software alongside the graphics driver. Both options retain the same driver installation and verification workflow.",
             Secondary, 11f);
         detail.BackColor = Surface;
         detail.Padding = new Padding(14);
-        root.Controls.Add(detail, 0, 3);
+        ResponsiveLayout.Append(root, detail);
 
-        var choices = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = new Padding(0, 6, 0, 0) };
-        choices.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        choices.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         var primary = MakeButton(confirmDriverOnly ? "Proceed — Driver Only" : "Yes — Install Adrenalin", DialogResult.Yes, true);
         var secondary = MakeButton(confirmDriverOnly ? "Go Back" : "No — Driver Only", DialogResult.No, false);
-        choices.Controls.Add(confirmDriverOnly ? secondary : primary, 0, 0);
-        choices.Controls.Add(confirmDriverOnly ? primary : secondary, 1, 0);
-        root.Controls.Add(choices, 0, 4);
-        var cancel = new Button {
-            Text = "Cancel installation", DialogResult = DialogResult.Cancel,
-            Dock = DockStyle.Right, Width = 160, FlatStyle = FlatStyle.Flat,
-            BackColor = Back, ForeColor = Accent, TabStop = true
-        };
-        cancel.FlatAppearance.BorderSize = 0;
-        root.Controls.Add(cancel, 0, 5);
+        var cancel = MakeButton("Cancel installation", DialogResult.Cancel, false);
+        foreach (var button in new[] { primary, secondary, cancel })
+        {
+            ResponsiveLayout.Button(this, button);
+            int row = root.RowCount++;
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            root.Controls.Add(button, 0, row);
+        }
         CancelButton = cancel;
         AcceptButton = confirmDriverOnly ? secondary : primary;
         Shown += (_, _) => (confirmDriverOnly ? secondary : primary).Focus();

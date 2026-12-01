@@ -45,164 +45,126 @@ internal sealed class InstallForm : Form
 
     internal int ResultCode { get; private set; }
 
-    internal InstallForm()
+    internal InstallForm(bool preview = false)
     {
-        Text = "Finesse — AMD Graphics Driver";
-        ClientSize = new Size(900, 665);
-        MinimumSize = new Size(770, 580);
-        StartPosition = FormStartPosition.CenterScreen;
-        AutoScaleMode = AutoScaleMode.Dpi;
+        Text = preview ? "Finesse — UI preview (no installation)" : "Finesse — AMD Graphics Driver";
+        AutoScaleMode = AutoScaleMode.None;
         Font = new Font("Segoe UI", 10f);
         BackColor = Back;
         ForeColor = Bright;
-
-        var root = new TableLayoutPanel {
-            ColumnCount = 1, RowCount = 4,
-            Dock = DockStyle.Fill, Padding = new Padding(26, 22, 26, 19),
-            BackColor = Back
-        };
-        root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 63));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 35));
+        ResponsiveLayout.Initialize(this, 900, 665);
+        var root = ResponsiveLayout.Table(1, 3);
+        root.Dock = DockStyle.Fill;
+        root.Padding = ResponsiveLayout.Insets(this, 18);
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 75));
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         Controls.Add(root);
-        var heading = new Label {
-            Text = "Finesse", Dock = DockStyle.Top, Height = 63,
-            Font = new Font("Segoe UI Semibold", 29f, FontStyle.Bold),
-            ForeColor = Bright
-        };
-        root.Controls.Add(heading, 0, 0);
-        var sub = new Label {
-            Text = "AMD Adrenalin 26.11.1  •  Legion Go 1, Go S and Go 2",
-            Dock = DockStyle.Top, Height = 35,
-            ForeColor = Secondary, Font = new Font("Segoe UI", 10f)
-        };
-        root.Controls.Add(sub, 0, 1);
-        // Reverse docking order is not assumed: use explicit child indices.
+        var header = ResponsiveLayout.Table(1, 2);
+        header.Dock = DockStyle.Top;
+        header.AutoSize = true;
+        header.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        var heading = new Label { Text = "Finesse", Font = new Font("Segoe UI Semibold", 29f, FontStyle.Bold) };
+        var sub = new Label { Text = "AMD Adrenalin 26.11.1  •  Legion Go 1, Go S and Go 2", ForeColor = Secondary };
+        ResponsiveLayout.Label(heading);
+        ResponsiveLayout.Label(sub);
+        header.Controls.Add(heading, 0, 0);
+        header.Controls.Add(sub, 0, 1);
+        root.Controls.Add(header, 0, 0);
+        var layout = ResponsiveLayout.Table(2, 1);
+        layout.Dock = DockStyle.Fill;
+        layout.ColumnStyles.Clear();
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 46));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 54));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        root.Controls.Add(layout, 0, 1);
 
+        var left = ResponsiveLayout.ScrollStack(this, Surface, out var steps);
+        layout.Controls.Add(left, 0, 0);
+        var leftHeader = new Label { Text = "INSTALLATION STEPS", ForeColor = Accent,
+            Font = new Font("Segoe UI Semibold", 9f) };
+        ResponsiveLayout.Append(steps, leftHeader);
+        for (int i = 0; i < 12; i++)
+        {
+            var line = new Label {
+                Text = "○  " + _stepTitles[i], ForeColor = Secondary,
+                Font = new Font("Segoe UI", 9f)
+            };
+            _rowLabels[i] = line;
+            ResponsiveLayout.Append(steps, line);
+        }
 
-        var footer = new Panel { Dock = DockStyle.Bottom, Height = 75 };
-        root.Controls.Add(footer, 0, 3);
+        var right = ResponsiveLayout.Table(1, 2);
+        right.Dock = DockStyle.Fill;
+        right.BackColor = Surface;
+        right.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        right.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.Controls.Add(right, 1, 0);
+        var details = ResponsiveLayout.ScrollStack(this, Surface, out var detailStack);
+        right.Controls.Add(details, 0, 0);
+        var deviceHeading = new Label { Text = "DETECTED DEVICE", ForeColor = Accent,
+            Font = new Font("Segoe UI Semibold", 9f) };
+        ResponsiveLayout.Append(detailStack, deviceHeading);
+        _device.Text = "Checked when installation begins";
+        _device.ForeColor = Bright;
+        _device.Font = new Font("Segoe UI Semibold", 13f);
+        ResponsiveLayout.Append(detailStack, _device);
+        _headline.Text = "Ready to install";
+        _headline.ForeColor = Bright;
+        _headline.Font = new Font("Segoe UI Semibold", 18f);
+        ResponsiveLayout.Append(detailStack, _headline);
+        _status.Text = "Finesse will verify the AMD files, preserve your current driver, and install optional AMD Software before restarting.";
+        _status.ForeColor = Secondary;
+        ResponsiveLayout.Append(detailStack, _status);
+
+        var meters = ResponsiveLayout.Table(1, 4);
+        meters.AutoSize = true;
+        meters.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        meters.Dock = DockStyle.Top;
+        meters.Padding = ResponsiveLayout.Insets(this, 12);
+        _percent.Text = "Overall • 0 of 12 steps";
+        _percent.ForeColor = Accent;
+        ResponsiveLayout.Label(_percent);
+        meters.Controls.Add(_percent, 0, 0);
+        _progress.Dock = DockStyle.Top;
+        _progress.Height = ResponsiveLayout.Pixels(this, 12);
+        meters.Controls.Add(_progress, 0, 1);
+        _operationLabel.Text = "Current operation • Ready";
+        _operationLabel.ForeColor = Accent;
+        ResponsiveLayout.Label(_operationLabel);
+        meters.Controls.Add(_operationLabel, 0, 2);
+        _operation.Dock = DockStyle.Top;
+        _operation.Height = ResponsiveLayout.Pixels(this, 12);
+        meters.Controls.Add(_operation, 0, 3);
+        right.Controls.Add(meters, 0, 1);
+
+        var footer = ResponsiveLayout.Table(1, 2);
+        footer.AutoSize = true;
+        footer.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        footer.Dock = DockStyle.Top;
         _action.Text = "Install AMD Driver";
-        _action.Size = new Size(235, 47);
-        _action.Location = new Point(0, 10);
         _action.FlatStyle = FlatStyle.Flat;
         _action.FlatAppearance.BorderSize = 0;
         _action.BackColor = Color.FromArgb(99, 68, 160);
         _action.ForeColor = Color.White;
         _action.Cursor = Cursors.Hand;
         _action.Font = new Font("Segoe UI Semibold", 10.5f);
-        _action.Click += async (_, _) => await InstallAsync();
-        footer.Controls.Add(_action);
+        ResponsiveLayout.Button(this, _action);
+        if (!preview) _action.Click += async (_, _) => await InstallAsync();
+        else _action.Click += (_, _) => Close();
+        footer.Controls.Add(_action, 0, 0);
         var footerCopy = new Label {
-            Text = "One verified driver installation · one planned restart",
-            Location = new Point(255, 12),
-            Size = new Size(510, 42),
-            ForeColor = Secondary,
-            TextAlign = ContentAlignment.MiddleLeft
+            Text = preview ? "UI preview only — no driver or software operations." :
+                "One verified driver installation · one planned restart",
+            ForeColor = Secondary
         };
-        footer.Controls.Add(footerCopy);
-
-        var layout = new TableLayoutPanel {
-            Dock = DockStyle.Fill, ColumnCount = 2,
-            RowCount = 1, BackColor = Back,
-            Padding = new Padding(0, 13, 0, 9)
-        };
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 46));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 54));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        root.Controls.Add(layout, 0, 2);
-
-        var left = new TableLayoutPanel {
-            ColumnCount = 1, RowCount = 2,
-            Dock = DockStyle.Fill, BackColor = Surface,
-            Padding = new Padding(17, 15, 15, 15),
-            Margin = new Padding(0, 0, 9, 0)
-        };
-        layout.Controls.Add(left, 0, 0);
-        var leftHeader = new Label {
-            Text = "INSTALLATION STEPS", Dock = DockStyle.Top,
-            Height = 32, ForeColor = Accent,
-            Font = new Font("Segoe UI Semibold", 9f)
-        };
-        left.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        left.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
-        left.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        left.Controls.Add(leftHeader, 0, 0);
-        var steps = new TableLayoutPanel {
-            Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 12,
-            AutoScroll = true, Margin = Padding.Empty
-        };
-        steps.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        for (int i = 0; i < 12; i++)
-        {
-            steps.RowStyles.Add(new RowStyle(SizeType.Absolute, 33));
-            var line = new Label {
-                Text = "○  " + _stepTitles[i], Dock = DockStyle.Fill,
-                ForeColor = Secondary, TextAlign = ContentAlignment.MiddleLeft,
-                AutoEllipsis = true, Margin = new Padding(1, 2, 1, 0),
-                Font = new Font("Segoe UI", 9f)
-            };
-            _rowLabels[i] = line;
-            steps.Controls.Add(line, 0, i);
-        }
-        left.Controls.Add(steps, 0, 1);
-
-        var right = new TableLayoutPanel {
-            ColumnCount = 1, RowCount = 8,
-            Dock = DockStyle.Fill, BackColor = Surface,
-            Padding = new Padding(22, 21, 22, 21),
-            Margin = new Padding(9, 0, 0, 0)
-        };
-        layout.Controls.Add(right, 1, 0);
-        var deviceHeading = new Label {
-            Text = "DETECTED DEVICE", Dock = DockStyle.Top,
-            Height = 31, ForeColor = Accent,
-            Font = new Font("Segoe UI Semibold", 9f)
-        };
-        right.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        foreach (int h in new[] {31, 63, 54}) right.RowStyles.Add(new RowStyle(SizeType.Absolute, h));
-        right.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        right.RowStyles.Add(new RowStyle(SizeType.Absolute, 29));
-        right.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
-        right.RowStyles.Add(new RowStyle(SizeType.Absolute, 29));
-        right.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
-        right.Controls.Add(deviceHeading, 0, 0);
-        _device.Text = "Checked when installation begins";
-        _device.ForeColor = Bright;
-        _device.Font = new Font("Segoe UI Semibold", 13f);
-        _device.AutoEllipsis = true;
-        _device.Dock = DockStyle.Top;
-        _device.Height = 63;
-        right.Controls.Add(_device, 0, 1);
-        _headline.Text = "Ready to install";
-        _headline.Dock = DockStyle.Top;
-        _headline.Height = 54;
-        _headline.ForeColor = Bright;
-        _headline.Font = new Font("Segoe UI Semibold", 18f);
-        right.Controls.Add(_headline, 0, 2);
-        _status.Text = "Finesse will verify the AMD files, preserve your current driver, and install optional AMD Software before restarting.";
-        _status.ForeColor = Secondary;
-        _status.AutoSize = false;
-        _status.Dock = DockStyle.Fill;
-        _status.AutoEllipsis = false;
-        right.Controls.Add(_status, 0, 3);
-        _percent.Text = "Overall • 0 of 12 steps";
-        _percent.ForeColor = Accent;
-        _percent.Dock = DockStyle.Top;
-        _percent.Height = 29;
-        _percent.TextAlign = ContentAlignment.MiddleRight;
-        right.Controls.Add(_percent, 0, 4);
-        _progress.Dock = DockStyle.Fill;
-        right.Controls.Add(_progress, 0, 5);
-        _operationLabel.Text = "Current operation • Ready";
-        _operationLabel.ForeColor = Accent;
-        _operationLabel.Dock = DockStyle.Fill;
-        _operationLabel.TextAlign = ContentAlignment.MiddleRight;
-        right.Controls.Add(_operationLabel, 0, 6);
-        _operation.Dock = DockStyle.Fill;
-        right.Controls.Add(_operation, 0, 7);
+        ResponsiveLayout.Label(footerCopy);
+        footer.Controls.Add(footerCopy, 0, 1);
+        root.Controls.Add(footer, 0, 2);
+        ResponsiveLayout.BindWidth(root, header, [heading, sub]);
+        ResponsiveLayout.BindWidth(root, footer, [footerCopy]);
+        ResponsiveLayout.BindWidth(right, meters, [_percent, _operationLabel]);
+        if (preview) _action.Text = "Close preview";
     }
 
     private void UpdateStep(LifecycleSequence.Step step, string message)
