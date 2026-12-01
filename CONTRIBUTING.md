@@ -10,7 +10,7 @@ Code, tests, hardware evidence with personal details removed, build reproducibil
 
 ## Engineering requirements
 
-- Preserve frozen **M194**; all changes go into a new branch or version.
+- Preserve the frozen historical M194 and final Go 1 baseline (5be2b9f255d24fab6e20f2b7ad5c684ae8667544); installer changes go into a new branch or version.
 - Keep the README's ordinary end-user installation steps prominent. Do not advertise or support independent source builds as an installation method.
 - Use the **system-installed Microsoft .NET 10 SDK** exposed through `dotnet` on `PATH`, and repository-relative source paths; do not use a project-local/portable SDK, SDK auto-download, or a maintainer-specific installation directory. The delivered EXE remains self-contained for end users.
 - For each release, verify the original AMD installer authenticity and rederive the INF and DAT transformations; do not reuse pinned 26.11.1 DAT header bytes.

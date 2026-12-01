@@ -2,16 +2,27 @@
 
 Transparency requires actual evidence, not a badge alone. Public source, automated tests, hashes, signatures and provenance are complementary; none proves absence of malicious behavior or physical driver compatibility.
 
-## Current status
+## Current status — 26.11.1 candidate (not published)
 
-The development branch has passed offline compatibility and Windows single-file executable build workflows. These are unsigned hardware-test artifacts, not attested official releases. See [offline CI](https://github.com/DontDoMuch/Finesse/actions/runs/46508144202) and [Windows host CI](https://github.com/DontDoMuch/Finesse/actions/runs/46508144241) for the tested commit 0d36c865906e994162eb78b5ff237ca987535554. Independent unsigned builds and disposable signing regression have passed; the persistent project release-signing identity remains ungenerated according to the maintainer handoff. The authorized attestation workflow exists but has not been demonstrated on an official signed candidate.
+The maintainer reports final Go 1 installation acceptance, AFMF 2.1 and Radeon Image Sharpening functionality, and live FSR 4.1.2 provider selection and CPU-side dispatch entry in Expedition 33. This does not prove shader execution, precision, performance, or universal game compatibility. Go S and Go 2 final candidate acceptance remains pending. The signed executable passed a preparation-window launch smoke test, not a separate full installation.
 
-Physical evidence is version- and device-specific. Earlier M193 Go 1 and M194 Go 2 tests established postboot Code 0 on their respective checkpoints. The later integrated 26.11.1 Go 1 baseline also completed postboot validation. These results do not establish physical compatibility of the latest development changes, Go S live success, or feature rendering on every device.
+| Evidence | Value |
+| --- | --- |
+| Compiled source commit | `5be2b9f255d24fab6e20f2b7ad5c684ae8667544` |
+| Unsigned executable SHA-256 | `1EE460D68350AE66A0A1CE277542EB6FC61117FE62CD461BE15ED08DCE4BF4E3` |
+| Signed candidate SHA-256 (maintainer verification) | `1C563B5C50DFBDC3BEF1A09FA338ADB03E1D5BC5CAEBA42A10DDDAC55C85FEB9` |
+| Public certificate SHA-256 | `DFD146DA843AAA3CD5F0EDAED2D0BC10CF8AE1A28756733EC0315DE00F7F7BA6` |
+| Publisher | CN=BYOF Finesse |
+| Windows public trust | Not established; self-signed |
+| Timestamp | None |
+| GitHub signed-candidate attestation | Pending |
 
-## Official release policy (planned)
+[Windows build evidence](https://github.com/DontDoMuch/Finesse/actions/runs/46729163873) records matching unsigned builds from separate source trees on one runner. [Offline checks](https://github.com/DontDoMuch/Finesse/actions/runs/46729163943) passed 452 tests. [Recovery regression](https://github.com/DontDoMuch/Finesse/actions/runs/46751949172) passed using a disposable signing identity. Permanent identity creation, signing and verification were performed locally by the maintainer; GitHub has not independently verified the signed candidate yet.
+
+## Official release policy
 
 - Keep the source and existing license public. Publish source for transparency and audit. Compilation is maintainer CI infrastructure, not a supported user installation path.
-- Test and compile the tagged source in CI. Compare independent unsigned builds before signing; report the actual hashes and build environment.
+- Test and compile the exact approved source in CI; release documentation may advance separately. Compare independent unsigned builds before signing; report the actual hashes and build environment.
 - Record physical acceptance evidence separately, including the exact tested artifact and device.
 - Sign the approved executable with a persistent, project-controlled BYOF Authenticode code-signing key, separate from all installer-generated driver catalog signing keys. Keep the private key outside the repository, release artifacts and executable. Restrict access to a manually approved signing operation; never expose it to pull-request workflows.
 - Publish the final signed executable's SHA-256, public certificate and SHA-256 certificate fingerprint, source commit, test/build references and final-signature verification result. Record the unsigned build hash separately.
@@ -32,11 +43,11 @@ Get-AuthenticodeSignature -LiteralPath '.\Finesse.exe' | Format-List Status,Stat
 gh attestation verify '.\Finesse.exe' -R DontDoMuch/Finesse --predicate-type https://github.com/DontDoMuch/Finesse/attestations/signed-candidate-approval/v1
 ```
 
-The Authenticode status may report an untrusted chain for a self-signed certificate; inspection alone is not a complete signature-verification procedure. Use the attestation command only when an attestation actually exists. Complete certificate-pinning verification instructions will accompany the first signed release.
+The Authenticode status may report an untrusted chain for a self-signed certificate; inspection alone is not a complete signature-verification procedure. Use the attestation command only when an attestation actually exists. For the candidate above, use the repository's Release/Test-FinesseRelease.ps1 with the independently obtained signed executable and certificate SHA-256 values. Verify the script itself against the repository before running it.
 
 ## Security warnings
 
-Download only from the official repository. Do not assume detections are false positives or disable security protections merely to proceed. Review the detection, release hash, provenance and source. The locally generated driver catalog does not constitute AMD or Microsoft endorsement. Finesse is independent and not affiliated with Lenovo or AMD.
+Download only from the official repository. Do not assume detections are false positives or disable antivirus merely to proceed. See the README for Smart App Control limitations. Review the detection, release hash, provenance and source. The locally generated driver catalog does not constitute AMD or Microsoft endorsement. Finesse is independent and not affiliated with Lenovo or AMD.
 
 ## Exact source provenance
 
