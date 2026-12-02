@@ -48,6 +48,15 @@ public sealed class WindowsPreparationActions :
         ArgumentException.ThrowIfNullOrWhiteSpace(settings.Pinned7zrExePath);
         ArgumentException.ThrowIfNullOrWhiteSpace(settings.PinnedInf2CatExePath);
         ArgumentException.ThrowIfNullOrWhiteSpace(settings.AuthorizedProfilePolicyRows);
+        if (OperatingSystem.IsWindows())
+        {
+            foreach (string output in new[] { settings.FreshRecoveryRoot,
+                settings.FreshOfficialDownloadRoot, settings.FreshOriginalExtractionRoot,
+                settings.FreshUnsignedCandidateRoot })
+                FinessePaths.RequireOwnedPath(output);
+            if (settings.FreshPostbootEvidenceRoot is not null)
+                FinessePaths.RequireOwnedPath(settings.FreshPostbootEvidenceRoot);
+        }
         _ = FinesseRelease.ParseDesktopManifest(settings.Original194ManifestText);
         _settings = settings;
     }
