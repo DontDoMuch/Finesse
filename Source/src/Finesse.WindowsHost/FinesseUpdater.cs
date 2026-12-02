@@ -16,7 +16,7 @@ internal sealed class FinesseUpdater : IDisposable
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("BYOF-Finesse-Updater/1");
 
     internal async Task<bool> TryLaunchUpdateAsync(Version runningVersion,
-        Action<string> report, CancellationToken token)
+        Action<string> report, Task minimumVisible, CancellationToken token)
     {
         report("Checking for a Finesse update…");
         using var release = await ReadJsonAsync(
@@ -87,6 +87,7 @@ internal sealed class FinesseUpdater : IDisposable
         if (new Version(fileVersion.FileMajorPart, fileVersion.FileMinorPart,
                 fileVersion.FileBuildPart) != version)
             throw new InvalidDataException("The signed executable version did not match the release.");
+        await minimumVisible.WaitAsync(token);
         token.ThrowIfCancellationRequested();
         using var child = Process.Start(new ProcessStartInfo(executable) {
             UseShellExecute = false, WorkingDirectory = Environment.SystemDirectory

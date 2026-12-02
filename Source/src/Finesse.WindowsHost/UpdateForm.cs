@@ -5,6 +5,7 @@ namespace Finesse.WindowsHost;
 
 internal sealed class UpdateForm : Form
 {
+    private static readonly TimeSpan MinimumVisibleTime = TimeSpan.FromSeconds(5);
     private readonly CancellationTokenSource _cancel = new(TimeSpan.FromMinutes(5));
     private bool _finished;
     internal bool UpdateLaunched { get; private set; }
@@ -32,12 +33,15 @@ internal sealed class UpdateForm : Form
         skip.Click += (_, _) => _cancel.Cancel();
 
         Shown += async (_, _) => {
+            Task minimumVisible = Task.Delay(MinimumVisibleTime);
             try
             {
                 using var updater = new FinesseUpdater();
                 var version = typeof(UpdateForm).Assembly.GetName().Version!;
                 UpdateLaunched = await updater.TryLaunchUpdateAsync(version,
-                    message => status.Text = message, _cancel.Token);
+                    message => status.Text = message, minimumVisible, _cancel.Token);
+                if (!UpdateLaunched)
+                    status.Text = "No newer Finesse update is available.";
             }
             catch (Exception error) when (error is HttpRequestException or IOException or
                 UnauthorizedAccessException or InvalidDataException or
@@ -46,11 +50,13 @@ internal sealed class UpdateForm : Form
                 OperationCanceledException or ArgumentException or FormatException or
                 KeyNotFoundException or InvalidOperationException)
             {
-                // The verified local installer remains available offline or
-                // when GitHub has no usable update for this build.
+                if (!_cancel.IsCancellationRequested)
+                    status.Text = "Update check unavailable. Continuing with this version.";
             }
             finally
             {
+                try { await minimumVisible.WaitAsync(_cancel.Token); }
+                catch (OperationCanceledException) when (_cancel.IsCancellationRequested) { }
                 _finished = true;
                 Close();
             }
