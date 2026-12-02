@@ -43,13 +43,23 @@ public static class PostbootTicketContract
     }
 
     /// <summary>
-    /// Registering a .NET SDK/dotnet.exe host would stage a binary that cannot
-    /// dispatch the postboot argument after the real reboot. Identify the
-    /// Finesse apphost from its executable metadata, while allowing Windows or
-    /// browser-added filename suffixes on the original downloaded copy. The
-    /// exact running file is then hashed and staged under the canonical name.
+    /// Require the fixed name used only inside the protected postboot staging
+    /// directory, so state and task paths have one canonical representation.
     /// </summary>
     public static void RequireFinesseHostPath(string executable)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(executable);
+        if (!string.Equals(Path.GetFileName(executable), ExecutableName,
+                StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("FINESSE_POSTBOOT_NOT_ACTUAL_FINESSE_EXE");
+    }
+
+    /// <summary>
+    /// Verify the currently running product image without depending on its
+    /// download filename. Its exact process path is hashed and copied into the
+    /// protected staging directory as Finesse.exe before postboot registration.
+    /// </summary>
+    public static void RequireFinesseHostImage(string executable)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(executable);
         if (!string.Equals(Path.GetExtension(executable), ".exe",

@@ -347,7 +347,7 @@ internal sealed class InstallForm : Form
             ResultCode = 1;
             return;
         }
-        try { PostbootTicketContract.RequireFinesseHostPath(executable); }
+        try { PostbootTicketContract.RequireFinesseHostImage(executable); }
         catch (InvalidDataException)
         {
             _headline.Text = "Finesse host could not be verified";

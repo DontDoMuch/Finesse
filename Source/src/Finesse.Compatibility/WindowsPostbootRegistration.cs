@@ -54,7 +54,7 @@ internal static class WindowsPostbootRegistration
         string running = Environment.ProcessPath ??
             throw new InvalidDataException("FINESSE_STEP11_CURRENT_EXECUTABLE_UNKNOWN");
         running = Path.GetFullPath(running);
-        PostbootTicketContract.RequireFinesseHostPath(running);
+        PostbootTicketContract.RequireFinesseHostImage(running);
         RequireNoReparse(running);
         if (!File.Exists(running) ||
             !string.Equals(Path.GetExtension(running), ".exe",
