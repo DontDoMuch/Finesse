@@ -52,3 +52,10 @@ Download only from the official repository. Do not assume detections are false p
 ## Exact source provenance
 
 Pull request CI validates GitHub's synthetic merge commit, not necessarily the branch head. Those builds are not hardware-test or release candidates. Release approval requires a successful push or manually dispatched Windows host build from this repository, with independent build evidence identifying the exact compiled commit and event. Matching unsigned hashes from separate source trees on one runner do not establish reproducibility across separate runners.
+
+
+## Automatic updates
+
+Finesse 26.11.2 and later check GitHub for a newer stable release when opened normally. The updater requires an authenticated update receipt and verifies the full executable SHA-256 before launching it. You can skip the check and continue with your current version.
+
+When preparing an update-capable release, pass `-ReleaseVersion` to `Release/Sign-FinesseRelease.ps1` with the version embedded in the Windows build, such as `-ReleaseVersion 26.11.2`. The script adds `UpdateSignature` to `Finesse-Verification.json` using the existing BYOF signing identity. Upload the four standard release assets together and use the matching version for the stable release tag. The updater will skip releases whose receipts predate this signature.

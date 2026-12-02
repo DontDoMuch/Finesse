@@ -38,7 +38,10 @@ try {
     Write-Host 'FINESSE_RECOVERY_ROUNDTRIP_PASS'
     $unsignedHash = (Get-FileHash -LiteralPath $UnsignedExecutable -Algorithm SHA256).Hash
     $out = Join-Path $root 'SignedCandidate'
-    & (Join-Path $PSScriptRoot 'Sign-FinesseRelease.ps1') -UnsignedExecutable $UnsignedExecutable -ExpectedUnsignedSha256 $unsignedHash -ExpectedCertificateSha256 $created.CertificateSha256 -CertificateThumbprint $created.Thumbprint -SourceCommit $SourceCommit -SignTool $SignTool -OutputDirectory $out -Confirm:$false
+    $fileVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($UnsignedExecutable)
+    $releaseVersion = '{0}.{1}.{2}' -f $fileVersion.FileMajorPart, $fileVersion.FileMinorPart, $fileVersion.FileBuildPart
+    if ([version]$releaseVersion -lt [version]'26.11.2') { $releaseVersion = '26.11.1' }
+    & (Join-Path $PSScriptRoot 'Sign-FinesseRelease.ps1') -UnsignedExecutable $UnsignedExecutable -ExpectedUnsignedSha256 $unsignedHash -ExpectedCertificateSha256 $created.CertificateSha256 -CertificateThumbprint $created.Thumbprint -SourceCommit $SourceCommit -SignTool $SignTool -OutputDirectory $out -ReleaseVersion $releaseVersion -Confirm:$false
     $signed = Join-Path $out 'Finesse.exe'
     $public = Join-Path $out 'BYOF-Finesse.cer'
     $hash = (Get-FileHash -LiteralPath $signed -Algorithm SHA256).Hash
@@ -48,6 +51,27 @@ try {
     if ((Get-FileHash -LiteralPath $UnsignedExecutable -Algorithm SHA256).Hash -ne $unsignedHash) { throw 'Unsigned input changed.' }
     if ($hash -eq $unsignedHash) { throw 'Signing did not change executable.' }
     Write-Host 'PASS: signed candidate verified without public trust; unsigned input unchanged'
+    if ([version]$releaseVersion -ge [version]'26.11.2') {
+        $receipt = Get-Content -LiteralPath (Join-Path $out 'Finesse-Verification.json') -Raw | ConvertFrom-Json
+        $certificate = New-Object Security.Cryptography.X509Certificates.X509Certificate2 -ArgumentList $public
+        $publicKey = [Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPublicKey($certificate)
+        try {
+            $signature = [Convert]::FromBase64String($receipt.UpdateSignature)
+            $approved = [Text.Encoding]::ASCII.GetBytes("Finesse.Update.v1`n$releaseVersion`n$hash`n")
+            $wrongVersion = [Text.Encoding]::ASCII.GetBytes("Finesse.Update.v1`n99.0.0`n$hash`n")
+            $wrongHash = [Text.Encoding]::ASCII.GetBytes("Finesse.Update.v1`n$releaseVersion`n$unsignedHash`n")
+            $sha256 = [Security.Cryptography.HashAlgorithmName]::SHA256
+            $padding = [Security.Cryptography.RSASignaturePadding]::Pkcs1
+            if ($receipt.Version -cne $releaseVersion -or $receipt.SignedExecutableSha256 -cne $hash -or
+                -not $publicKey.VerifyData($approved, $signature, $sha256, $padding) -or
+                $publicKey.VerifyData($wrongVersion, $signature, $sha256, $padding) -or
+                $publicKey.VerifyData($wrongHash, $signature, $sha256, $padding)) {
+                throw 'Update proof failed version or whole-file SHA-256 verification.'
+            }
+            Write-Host 'FINESSE_UPDATE_PROOF_TAMPERING_REGRESSION_PASS'
+        } finally { $publicKey.Dispose(); $certificate.Dispose() }
+    }
+
     Assert-Rejected { & $verify -Executable $signed -PublicCertificate $public -ExpectedCertificateSha256 ('0' * 64) -ExpectedExecutableSha256 $hash } '*Public certificate SHA-256 mismatch*'
     Assert-Rejected { & $verify -Executable $signed -PublicCertificate $public -ExpectedCertificateSha256 $created.CertificateSha256 -ExpectedExecutableSha256 ('0' * 64) } '*Executable SHA-256 mismatch*'
     $tampered = Join-Path $root 'Tampered.exe'

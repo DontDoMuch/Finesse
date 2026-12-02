@@ -7,6 +7,7 @@
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AssemblyName>Finesse</AssemblyName>
+    <Version>26.11.2</Version>
     <Product>Finesse</Product>
     <Title>Finesse</Title>
     <Description>BYOF Finesse AMD driver installer</Description>

@@ -156,7 +156,14 @@ internal static class Program
         }
 
         if (!elevated)
+        {
+            using (var update = new UpdateForm())
+            {
+                Application.Run(update);
+                if (update.UpdateLaunched) return 0;
+            }
             return RequestElevation(null) ? 0 : 5;
+        }
 
         using var gui = new InstallForm();
         Application.Run(gui);
