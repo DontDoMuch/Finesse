@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Diagnostics;
 
 namespace Finesse.Compatibility;
 
@@ -43,14 +44,24 @@ public static class PostbootTicketContract
 
     /// <summary>
     /// Registering a .NET SDK/dotnet.exe host would stage a binary that cannot
-    /// dispatch the postboot argument after the real reboot. Require the
-    /// exact single-file product host before creating a scheduled task.
+    /// dispatch the postboot argument after the real reboot. Identify the
+    /// Finesse apphost from its executable metadata, while allowing Windows or
+    /// browser-added filename suffixes on the original downloaded copy. The
+    /// exact running file is then hashed and staged under the canonical name.
     /// </summary>
     public static void RequireFinesseHostPath(string executable)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(executable);
-        if (!string.Equals(Path.GetFileName(executable), ExecutableName,
+        if (!string.Equals(Path.GetExtension(executable), ".exe",
                 StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("FINESSE_POSTBOOT_NOT_ACTUAL_FINESSE_EXE");
+        FileVersionInfo identity;
+        try { identity = FileVersionInfo.GetVersionInfo(executable); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            throw new InvalidDataException("FINESSE_POSTBOOT_HOST_IDENTITY_UNAVAILABLE", error);
+        }
+        if (!string.Equals(identity.ProductName, "Finesse", StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("FINESSE_POSTBOOT_NOT_ACTUAL_FINESSE_EXE");
     }
 

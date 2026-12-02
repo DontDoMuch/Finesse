@@ -338,12 +338,21 @@ internal sealed class InstallForm : Form
     {
         if (_busy) return;
         string? executable = Environment.ProcessPath;
-        if (!string.Equals(Path.GetFileName(executable), PostbootTicketContract.ExecutableName,
-                StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrWhiteSpace(executable))
         {
-            _headline.Text = "Use the original installer filename";
-            _status.Text = "Close Finesse, name the verified installer Finesse.exe, then reopen it. " +
-                "Finesse uses that filename to prepare verification after restart.";
+            _headline.Text = "Finesse host could not be identified";
+            _status.Text = "Windows did not provide the running Finesse executable path. " +
+                "No installation changes have been made.";
+            _operationLabel.Text = "Current operation • Installation not started";
+            ResultCode = 1;
+            return;
+        }
+        try { PostbootTicketContract.RequireFinesseHostPath(executable); }
+        catch (InvalidDataException)
+        {
+            _headline.Text = "Finesse host could not be verified";
+            _status.Text = "This file does not identify itself as the Finesse installer. " +
+                "Use the verified Finesse download. No installation changes have been made.";
             _operationLabel.Text = "Current operation • Installation not started";
             ResultCode = 1;
             return;
