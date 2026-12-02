@@ -62,10 +62,8 @@ internal sealed class FinesseUpdater : IDisposable
         string versionText = update.Version.ToString(3);
         string hash = update.Hash;
         Uri executableAsset = new(RepositoryUrl + update.Tag + "/Finesse.exe");
-        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        if (string.IsNullOrWhiteSpace(local))
-            throw new IOException("The Finesse update folder is unavailable.");
-        string root = Path.Combine(local, "BYOF Finesse", "Updates", versionText, hash.ToUpperInvariant());
+        string root = Path.Combine(FinessePaths.UserRoot(), "Cache", "Updates",
+            versionText, hash.ToUpperInvariant());
         RejectReparseAncestors(root);
         Directory.CreateDirectory(root);
         RejectReparseAncestors(root);
