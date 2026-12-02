@@ -17,7 +17,11 @@ if ((Get-FileHash -LiteralPath $Extractor -Algorithm SHA256).Hash -ne $expectedE
 }
 $sig = Get-AuthenticodeSignature -LiteralPath $Installer
 if ([int]$sig.Status -ne 0) { throw 'FINESSE_INSTALLER_SIGNATURE_INVALID' }
-$root = Join-Path ([Environment]::GetFolderPath('Desktop')) ('Finesse-ExtensionSource-' + [guid]::NewGuid().ToString('N'))
+$shell = New-Object -ComObject Shell.Application
+$downloads = $shell.NameSpace('shell:Downloads')
+if (-not $downloads -or -not $downloads.Self.Path) { throw 'FINESSE_DOWNLOADS_PATH_UNAVAILABLE' }
+$reports = Join-Path $downloads.Self.Path 'Finesse\Reports'
+$root = Join-Path $reports ('Finesse-ExtensionSource-' + [guid]::NewGuid().ToString('N'))
 $files = Join-Path $root 'Extracted'
 New-Item -ItemType Directory -Path $files | Out-Null
 # Extract INF and CAT metadata from the entire authenticated installer, not
