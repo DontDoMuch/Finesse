@@ -44,6 +44,29 @@ public static class FinessePaths
 
     public static string SessionsRoot() => Path.Combine(RuntimeRoot(), "Sessions");
 
+    // Production write boundaries must use this guard, not a fallback folder.
+    public static string RequireOwnedPath(string path) =>
+        RequireContainedPath(UserRoot(), path);
+
+    internal static string RequireContainedPath(string root, string path)
+    {
+        if (!Path.IsPathFullyQualified(root) || !Path.IsPathFullyQualified(path))
+            throw new IOException("FINESSE_STORAGE_PATH_NOT_ABSOLUTE");
+        string normalizedRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        string full = Path.GetFullPath(path);
+        if (!full.Equals(normalizedRoot, StringComparison.OrdinalIgnoreCase) &&
+            !full.StartsWith(normalizedRoot + Path.DirectorySeparatorChar,
+                StringComparison.OrdinalIgnoreCase))
+            throw new IOException("FINESSE_STORAGE_OUTSIDE_DOWNLOADS");
+        for (string? current = full; current is not null; current = Path.GetDirectoryName(current))
+        {
+            if ((Directory.Exists(current) || File.Exists(current)) &&
+                (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("FINESSE_STORAGE_REPARSE_PATH");
+        }
+        return full;
+    }
+
     [DllImport("shell32.dll", ExactSpelling = true)]
     private static extern int SHGetKnownFolderPath(ref Guid folderId, uint flags,
         IntPtr token, out IntPtr path);
