@@ -53,6 +53,11 @@ internal sealed class WindowsFullLifecycleActions :
             ArgumentException.ThrowIfNullOrWhiteSpace(path);
         if (string.IsNullOrWhiteSpace(settings.Preparation.FreshPostbootEvidenceRoot))
             throw new InvalidDataException("FINESSE_FULL_ADAPTER_POSTBOOT_EVIDENCE_ROOT_REQUIRED");
+        if (OperatingSystem.IsWindows())
+            foreach (string output in new[] { settings.FreshSoftwareWorkspace,
+                settings.FreshSoftwareEvidenceRoot, settings.FreshPrebootRecoveryEvidenceRoot,
+                settings.FreshScopedCleanupEvidenceRoot })
+                FinessePaths.RequireOwnedPath(output);
         _settings = settings;
         _preparation = new WindowsPreparationActions(settings.Preparation);
     }
