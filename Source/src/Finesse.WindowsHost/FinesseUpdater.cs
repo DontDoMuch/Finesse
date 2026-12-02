@@ -15,48 +15,57 @@ internal sealed class FinesseUpdater : IDisposable
     internal FinesseUpdater() =>
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("BYOF-Finesse-Updater/1");
 
-    internal async Task<bool> TryLaunchUpdateAsync(Version runningVersion,
-        Action<string> report, Task minimumVisible, CancellationToken token)
+    internal sealed record VerifiedUpdate(Version Version, string Tag, string Hash);
+
+    internal async Task<VerifiedUpdate?> CheckAsync(Version runningVersion, CancellationToken token)
     {
-        report("Checking for a Finesse update…");
         using var release = await ReadJsonAsync(
             new Uri("https://api.github.com/repos/DontDoMuch/Finesse/releases/latest"), token);
         var listing = release.RootElement;
         if (listing.GetProperty("draft").GetBoolean() ||
             listing.GetProperty("prerelease").GetBoolean())
-            return false;
+            return null;
         string? tag = listing.GetProperty("tag_name").GetString();
         string? versionText = tag?.TrimStart('v');
         var version = ReleaseUpdateProof.ParseVersion(versionText);
         if (version is null || version <= runningVersion || (tag != versionText && tag != "v" + versionText))
-            return false;
+            return null;
 
         var assets = listing.GetProperty("assets");
         bool HasAsset(string name) => assets.EnumerateArray()
             .Count(asset => asset.GetProperty("name").GetString() == name) == 1;
         if (!HasAsset("Finesse-Verification.json") || !HasAsset("BYOF-Finesse.cer") || !HasAsset("Finesse.exe"))
-            return false;
+            throw new CryptographicException("A newer Finesse release is missing its verification assets.");
         Uri Asset(string name) => new(RepositoryUrl + tag + "/" + name);
 
         using var receipt = await ReadJsonAsync(Asset("Finesse-Verification.json"), token);
         var metadata = receipt.RootElement;
         if (!metadata.TryGetProperty("UpdateSignature", out var signed))
-            return false;
+            throw new CryptographicException("The Finesse update receipt is missing its publisher signature.");
         string? hash = metadata.GetProperty("SignedExecutableSha256").GetString();
         if (metadata.GetProperty("Schema").GetString() != "Finesse.ReleaseVerification.v1" ||
             metadata.GetProperty("Version").GetString() != versionText ||
             !ReleaseUpdateProof.IsSha256(hash))
-            throw new InvalidDataException("The Finesse update receipt did not match the release.");
+            throw new CryptographicException("The Finesse update receipt did not match the release.");
 
         byte[] certificate = await ReadBytesAsync(Asset("BYOF-Finesse.cer"), 16_384, token);
         if (!ReleaseUpdateProof.Verify(versionText!, hash!, signed.GetBytesFromBase64(),
                 certificate, ReleaseUpdateProof.PublisherCertificateSha256))
             throw new CryptographicException("The Finesse update publisher signature did not verify.");
 
+        return new VerifiedUpdate(version, tag!, hash!);
+    }
+
+    internal async Task<bool> DownloadAndOpenAsync(VerifiedUpdate update,
+        Action<string> report, CancellationToken token)
+    {
+        string versionText = update.Version.ToString(3);
+        string hash = update.Hash;
+        Uri executableAsset = new(RepositoryUrl + update.Tag + "/Finesse.exe");
         string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         if (string.IsNullOrWhiteSpace(local))
             throw new IOException("The Finesse update folder is unavailable.");
-        string root = Path.Combine(local, "BYOF Finesse", "Updates", versionText!, hash!.ToUpperInvariant());
+        string root = Path.Combine(local, "BYOF Finesse", "Updates", versionText, hash.ToUpperInvariant());
         RejectReparseAncestors(root);
         Directory.CreateDirectory(root);
         RejectReparseAncestors(root);
@@ -69,7 +78,7 @@ internal sealed class FinesseUpdater : IDisposable
             {
                 await using (var output = new FileStream(partial, FileMode.CreateNew,
                     FileAccess.Write, FileShare.None, 65536, useAsync: true))
-                    await CopyAsync(Asset("Finesse.exe"), output, MaxExeBytes, token);
+                    await CopyAsync(executableAsset, output, MaxExeBytes, token);
                 await using (var input = File.OpenRead(partial))
                     await RequireHashAsync(input, hash, token);
                 try { File.Move(partial, executable); }
@@ -85,9 +94,8 @@ internal sealed class FinesseUpdater : IDisposable
         await RequireHashAsync(pinnedFile, hash, token);
         var fileVersion = FileVersionInfo.GetVersionInfo(executable);
         if (new Version(fileVersion.FileMajorPart, fileVersion.FileMinorPart,
-                fileVersion.FileBuildPart) != version)
+                fileVersion.FileBuildPart) != update.Version)
             throw new InvalidDataException("The signed executable version did not match the release.");
-        await minimumVisible.WaitAsync(token);
         token.ThrowIfCancellationRequested();
         using var child = Process.Start(new ProcessStartInfo(executable) {
             UseShellExecute = false, WorkingDirectory = Environment.SystemDirectory
@@ -164,6 +172,12 @@ internal sealed class FinesseUpdater : IDisposable
         }
         throw new InvalidDataException("Too many GitHub update redirects.");
     }
+
+    internal static bool IsUpdateError(Exception error) =>
+        error is HttpRequestException or IOException or UnauthorizedAccessException or InvalidDataException or
+            CryptographicException or JsonException or System.ComponentModel.Win32Exception or
+            OperationCanceledException or ArgumentException or FormatException or
+            KeyNotFoundException or InvalidOperationException;
 
     public void Dispose() => _http.Dispose();
 }

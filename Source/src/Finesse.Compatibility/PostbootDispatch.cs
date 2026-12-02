@@ -21,7 +21,8 @@ internal static class PostbootDispatch
     /// </returns>
     internal static async Task<int?> TryHandleAsync(
         IReadOnlyList<string> args, CancellationToken token = default,
-        IProgress<PostbootEvidenceExporter.ExportResult>? reportProgress = null)
+        IProgress<PostbootEvidenceExporter.ExportResult>? reportProgress = null,
+        Action<WindowsPostbootRegistration.DurableState>? verifiedInstallation = null)
     {
         if (!IsExactResumeCommand(args))
             return null;
@@ -31,7 +32,7 @@ internal static class PostbootDispatch
             throw new InvalidDataException("FINESSE_POSTBOOT_RUNNING_EXE_UNAVAILABLE");
         PostbootTicketContract.RequireFinesseHostPath(host);
 
-        var outcome = await WindowsPostbootActions.ResumeAsync(host, token, reportProgress);
+        var outcome = await WindowsPostbootActions.ResumeAsync(host, token, reportProgress, verifiedInstallation);
         // Only the exact target driver Code0 + verified AMD Software may be
         // represented by zero. A recovered baseline is NOT target success.
         return outcome.Status switch

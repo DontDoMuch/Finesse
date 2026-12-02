@@ -33,7 +33,8 @@ internal sealed class WindowsPostbootActions : LifecycleSequence.IPostbootAction
 
     internal static async Task<LifecycleSequence.PostbootOutcome> ResumeAsync(
         string executingFinesseExe, CancellationToken token = default,
-        IProgress<PostbootEvidenceExporter.ExportResult>? reportProgress = null)
+        IProgress<PostbootEvidenceExporter.ExportResult>? reportProgress = null,
+        Action<WindowsPostbootRegistration.DurableState>? verifiedInstallation = null)
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
         using var identity = WindowsIdentity.GetCurrent();
@@ -230,6 +231,8 @@ internal sealed class WindowsPostbootActions : LifecycleSequence.IPostbootAction
             }
             catch { /* diagnostic issue cannot change Code0 outcome */ }
         }
+        if (outcome.TargetDriverConfirmed)
+            verifiedInstallation?.Invoke(state);
         return outcome;
     }
 

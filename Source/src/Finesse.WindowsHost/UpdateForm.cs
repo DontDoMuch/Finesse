@@ -5,69 +5,96 @@ namespace Finesse.WindowsHost;
 
 internal sealed class UpdateForm : Form
 {
-    private static readonly TimeSpan MinimumVisibleTime = TimeSpan.FromSeconds(5);
     private readonly CancellationTokenSource _cancel = new(TimeSpan.FromMinutes(5));
-    private bool _finished;
+    private bool _busy;
+    private bool _closeRequested;
     internal bool UpdateLaunched { get; private set; }
 
     internal UpdateForm()
     {
-        Text = "Finesse update";
+        Text = "Finesse updates";
         BackColor = Color.FromArgb(19, 16, 29);
         ForeColor = Color.White;
         Font = new Font("Segoe UI", 10f);
-        ResponsiveLayout.Initialize(this, 450, 200);
+        ResponsiveLayout.Initialize(this, 490, 240);
+        StartPosition = FormStartPosition.CenterParent;
         var panel = ResponsiveLayout.ScrollStack(this, BackColor, out var stack);
         panel.Padding = ResponsiveLayout.Insets(this, 20);
         Controls.Add(panel);
         var status = new Label { Text = "Checking for a Finesse update…" };
         ResponsiveLayout.Append(stack, status);
-        var progress = new PurpleProgress { Indeterminate = true, Dock = DockStyle.Top };
-        stack.Controls.Add(progress, 0, stack.RowCount++);
-        var skip = new FinesseActionButton {
-            Text = "Continue with this version", FlatStyle = FlatStyle.Flat,
+        var download = new FinesseActionButton {
+            Text = "Download and open update", Visible = false, FlatStyle = FlatStyle.Flat,
             BackColor = Color.FromArgb(99, 68, 160), ForeColor = Color.White
         };
-        ResponsiveLayout.Button(this, skip);
-        stack.Controls.Add(skip, 0, stack.RowCount++);
-        skip.Click += (_, _) => _cancel.Cancel();
-
+        var close = new Button { Text = "Close", DialogResult = DialogResult.Cancel };
+        foreach (var button in new[] { (Button)download, close })
+        {
+            ResponsiveLayout.Button(this, button);
+            stack.Controls.Add(button, 0, stack.RowCount++);
+        }
+        CancelButton = close;
+        FinesseUpdater.VerifiedUpdate? available = null;
         Shown += async (_, _) => {
-            Task minimumVisible = Task.Delay(MinimumVisibleTime);
+            _busy = true;
             try
             {
                 using var updater = new FinesseUpdater();
                 var version = typeof(UpdateForm).Assembly.GetName().Version!;
-                UpdateLaunched = await updater.TryLaunchUpdateAsync(version,
-                    message => status.Text = message, minimumVisible, _cancel.Token);
-                if (!UpdateLaunched)
-                    status.Text = "No newer Finesse update is available.";
+                available = await updater.CheckAsync(version, _cancel.Token);
+                status.Text = available is null ? "You’re up to date." :
+                    $"Finesse {available.Version} is available. You’re using {version.ToString(3)}.";
+                download.Visible = available is not null;
             }
-            catch (Exception error) when (error is HttpRequestException or IOException or
-                UnauthorizedAccessException or InvalidDataException or
-                System.Security.Cryptography.CryptographicException or
-                System.Text.Json.JsonException or System.ComponentModel.Win32Exception or
-                OperationCanceledException or ArgumentException or FormatException or
-                KeyNotFoundException or InvalidOperationException)
+            catch (System.Security.Cryptography.CryptographicException)
             {
-                if (!_cancel.IsCancellationRequested)
-                    status.Text = "Update check unavailable. Continuing with this version.";
+                status.Text = "The update could not be verified.";
+            }
+            catch (Exception error) when (FinesseUpdater.IsUpdateError(error))
+            {
+                status.Text = "Couldn’t check for updates. You can continue with this version.";
             }
             finally
             {
-                try { await minimumVisible.WaitAsync(_cancel.Token); }
-                catch (OperationCanceledException) when (_cancel.IsCancellationRequested) { }
-                _finished = true;
-                Close();
+                _busy = false;
+                if (_closeRequested) Close();
+            }
+        };
+        download.Click += async (_, _) => {
+            if (available is null || _busy) return;
+            _busy = true;
+            download.Enabled = false;
+            try
+            {
+                using var updater = new FinesseUpdater();
+                UpdateLaunched = await updater.DownloadAndOpenAsync(available,
+                    message => status.Text = message, _cancel.Token);
+                if (UpdateLaunched) Close();
+                else status.Text = "Couldn’t open the update. You can continue with this version.";
+            }
+            catch (System.Security.Cryptography.CryptographicException)
+            {
+                status.Text = "The update could not be verified.";
+            }
+            catch (Exception error) when (FinesseUpdater.IsUpdateError(error))
+            {
+                status.Text = "Couldn’t open the update. You can continue with this version.";
+            }
+            finally
+            {
+                _busy = false;
+                download.Enabled = !_cancel.IsCancellationRequested;
+                if (_closeRequested) Close();
             }
         };
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        if (!_finished && e.CloseReason == CloseReason.UserClosing)
+        if (_busy && !UpdateLaunched)
         {
             e.Cancel = true;
+            _closeRequested = true;
             _cancel.Cancel();
         }
         base.OnFormClosing(e);

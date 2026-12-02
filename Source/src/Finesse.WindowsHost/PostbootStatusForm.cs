@@ -12,7 +12,10 @@ internal sealed class PostbootStatusForm : Form
     private readonly PurpleProgress _progress = new();
     private readonly FinesseActionButton _close = new();
     private readonly FinesseActionButton _openReports = new();
+    private readonly FinesseActionButton _dailyUpdates = new();
+    private readonly Label _updatesDetail = new();
     private PostbootEvidenceExporter.ExportResult? _export;
+    private WindowsPostbootRegistration.DurableState? _verifiedInstallation;
     private bool _complete;
     internal int? ResultCode { get; private set; }
 
@@ -44,6 +47,14 @@ internal sealed class PostbootStatusForm : Form
         _report.Text = "Diagnostic report: pending";
         _report.ForeColor = Color.FromArgb(184, 174, 208);
         ResponsiveLayout.Append(stack, _report);
+        _updatesDetail.Text = "Checks once a day while you’re signed in. You choose when to download and install.";
+        _updatesDetail.ForeColor = Color.FromArgb(184, 174, 208);
+        _updatesDetail.Visible = false;
+        ResponsiveLayout.Append(stack, _updatesDetail);
+        ConfigureButton(_dailyUpdates, "Notify me about Finesse updates");
+        _dailyUpdates.Visible = false;
+        ResponsiveLayout.Button(this, _dailyUpdates);
+        stack.Controls.Add(_dailyUpdates, 0, stack.RowCount++);
         foreach (var button in new[] { _openReports, _close })
         {
             ConfigureButton(button, button == _close ? "Close" : "Open Reports Folder");
@@ -66,6 +77,7 @@ internal sealed class PostbootStatusForm : Form
         else
         {
             _openReports.Click += (_, _) => OpenReports();
+            _dailyUpdates.Click += async (_, _) => await EnableDailyUpdatesAsync();
             Shown += async (_, _) => await VerifyAsync();
         }
     }
@@ -95,7 +107,8 @@ internal sealed class PostbootStatusForm : Form
         try
         {
             int? code = await Task.Run(() => PostbootDispatch.TryHandleAsync(
-                [PostbootTicketContract.ResumeArgument], reportProgress: capture));
+                [PostbootTicketContract.ResumeArgument], reportProgress: capture,
+                verifiedInstallation: state => _verifiedInstallation = state));
             ResultCode = code ?? 21;
             switch (ResultCode)
             {
@@ -136,6 +149,37 @@ internal sealed class PostbootStatusForm : Form
                 ? Color.FromArgb(151, 216, 175) : Color.FromArgb(243, 191, 139);
             _complete = true;
             _openReports.Enabled = true;
+            _close.Enabled = true;
+            if (ResultCode == 0 && _verifiedInstallation is not null)
+            {
+                _updatesDetail.Visible = true;
+                _dailyUpdates.Visible = true;
+                _dailyUpdates.Enabled = true;
+            }
+        }
+    }
+
+    private async Task EnableDailyUpdatesAsync()
+    {
+        _dailyUpdates.Enabled = false;
+        _close.Enabled = false;
+        _complete = false;
+        try
+        {
+            var state = _verifiedInstallation ??
+                throw new InvalidOperationException("Verified installation unavailable.");
+            await Task.Run(() => DailyUpdateTask.Enable(state));
+            _updatesDetail.Text = "Daily update notifications are on. You can turn them off in the main Finesse window.";
+            _dailyUpdates.Visible = false;
+        }
+        catch
+        {
+            _updatesDetail.Text = "Windows couldn’t enable daily update notifications. You can still check for updates in Finesse.";
+            _dailyUpdates.Enabled = true;
+        }
+        finally
+        {
+            _complete = true;
             _close.Enabled = true;
         }
     }

@@ -48,7 +48,7 @@ internal sealed class InstallForm : Form
     internal int ResultCode { get; private set; }
 
     internal InstallForm(bool preview = false, bool elevated = false,
-        Program.InstallRequest? approvedInstall = null)
+        Program.InstallRequest? approvedInstall = null, bool openUpdates = false)
     {
         _elevated = elevated;
         _approvedInstall = approvedInstall;
@@ -145,7 +145,7 @@ internal sealed class InstallForm : Form
         meters.Controls.Add(_operation, 0, 3);
         right.Controls.Add(meters, 0, 1);
 
-        var footer = ResponsiveLayout.Table(1, 2);
+        var footer = ResponsiveLayout.Table(1, 4);
         footer.AutoSize = true;
         footer.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         footer.Dock = DockStyle.Top;
@@ -168,12 +168,60 @@ internal sealed class InstallForm : Form
         ResponsiveLayout.Label(footerCopy);
         footer.Controls.Add(footerCopy, 0, 1);
         root.Controls.Add(footer, 0, 2);
+        if (!preview && _approvedInstall is null)
+            AddUpdateControls(footer, openUpdates);
+
         ResponsiveLayout.BindWidth(root, header, [heading, sub]);
         ResponsiveLayout.BindWidth(root, footer, [footerCopy]);
         ResponsiveLayout.BindWidth(right, meters, [_percent, _operationLabel]);
         if (preview) _action.Text = "Close preview";
         else if (_approvedInstall is not null)
             Shown += async (_, _) => await InstallAsync();
+    }
+
+    private void AddUpdateControls(TableLayoutPanel footer, bool openUpdates)
+    {
+        var check = new Button { Text = "Check for updates" };
+        var disable = new Button { Text = "Turn off daily update notifications", Visible = false };
+        foreach (var button in new[] { check, disable })
+        {
+            ResponsiveLayout.Button(this, button);
+            footer.Controls.Add(button, 0, footer.Controls.Count);
+        }
+
+        void OpenUpdates()
+        {
+            if (_busy) return;
+            using var updates = new UpdateForm();
+            updates.ShowDialog(this);
+            if (updates.UpdateLaunched) Close();
+        }
+
+        check.Click += (_, _) => OpenUpdates();
+        disable.Click += async (_, _) => {
+            disable.Enabled = false;
+            try
+            {
+                await Task.Run(DailyUpdateTask.Disable);
+                disable.Visible = false;
+                _status.Text = "Daily update notifications are off.";
+            }
+            catch
+            {
+                _status.Text = "Windows couldn’t turn off daily update notifications.";
+                disable.Enabled = true;
+            }
+        };
+        Shown += async (_, _) => {
+            try
+            {
+                bool enabled = await Task.Run(DailyUpdateTask.Enabled);
+                if (IsDisposed) return;
+                disable.Visible = enabled;
+            }
+            catch { /* The manual update check remains available. */ }
+            if (openUpdates && !IsDisposed) OpenUpdates();
+        };
     }
 
     private void UpdateStep(LifecycleSequence.Step step, string message)

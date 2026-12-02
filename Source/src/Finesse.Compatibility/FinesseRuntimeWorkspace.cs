@@ -2,6 +2,7 @@ using System.Runtime.Versioning;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 using System.Security.AccessControl;
+using System.Security.Cryptography;
 using System.Security.Principal;
 
 namespace Finesse.Compatibility;
@@ -45,6 +46,41 @@ internal static class FinesseRuntimeWorkspace
             throw new InvalidDataException("FINESSE_RUNTIME_POSTBOOT_PATH_INVALID");
         EnsureOwnedChain(parent);
         CreateProtected(root, fresh: true);
+    }
+
+    internal static string PreserveVerifiedUpdateHost(string source, string expectedSha256)
+    {
+        if (!PostbootTicketContract.IsSha(expectedSha256))
+            throw new InvalidDataException("Invalid update host fingerprint.");
+        string root = Path.Combine(FinessePaths.RuntimeRoot(), "DailyUpdate", expectedSha256);
+        EnsureOwnedChain(root);
+        string exe = Path.Combine(root, "Finesse.exe");
+        if (!File.Exists(exe))
+        {
+            string temporary = Path.Combine(root, Guid.NewGuid().ToString("N") + ".partial");
+            try
+            {
+                File.Copy(source, temporary, overwrite: false);
+                VerifyFingerprint(temporary, expectedSha256);
+                try { File.Move(temporary, exe); }
+                catch (IOException) when (File.Exists(exe)) { }
+            }
+            finally { if (File.Exists(temporary)) File.Delete(temporary); }
+        }
+        var file = new FileInfo(exe);
+        if ((file.Attributes & FileAttributes.ReparsePoint) != 0)
+            throw new IOException("The daily update executable is redirected.");
+        FinesseRuntimeCleanup.RequireProtectedAcl(file, true);
+        VerifyFingerprint(exe, expectedSha256);
+        return exe;
+
+        static void VerifyFingerprint(string path, string expected)
+        {
+            using var stream = File.OpenRead(path);
+            if (!Convert.ToHexString(SHA256.HashData(stream)).Equals(expected,
+                    StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("The daily update executable failed verification.");
+        }
     }
 
     internal static IDisposable AcquireUserRootLease(bool create)

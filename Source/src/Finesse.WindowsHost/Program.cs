@@ -34,7 +34,7 @@ internal static class Program
         };
         if (approvedInstall is null &&
             (args.Length > 1 ||
-             (args.Length == 1 &&
+             (args.Length == 1 && args[0] != DailyUpdateTask.Argument &&
               !PostbootDispatch.IsExactResumeCommand(args) && args[0] != "--postboot-consent" &&
               args[0] is not ("--preview-install" or "--preview-options" or "--preview-postboot" or "--preview-preparation"))))
             return 2;
@@ -67,6 +67,13 @@ internal static class Program
         using WindowsIdentity identity = WindowsIdentity.GetCurrent();
         bool elevated = new WindowsPrincipal(identity).IsInRole(
             WindowsBuiltInRole.Administrator);
+
+        if (args is [DailyUpdateTask.Argument])
+        {
+            if (elevated) return 5;
+            DailyUpdateTask.NotifyIfAvailable();
+            return 0;
+        }
 
         if (!elevated && approvedInstall is not null)
             return 5;
@@ -168,13 +175,6 @@ internal static class Program
                     "Finesse", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return 21;
             }
-        }
-
-        if (!elevated)
-        {
-            using var update = new UpdateForm();
-            Application.Run(update);
-            if (update.UpdateLaunched) return 0;
         }
 
         using var gui = new InstallForm(elevated: elevated, approvedInstall: approvedInstall);
