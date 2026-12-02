@@ -337,6 +337,17 @@ internal sealed class InstallForm : Form
     private async Task InstallAsync()
     {
         if (_busy) return;
+        string? executable = Environment.ProcessPath;
+        if (!string.Equals(Path.GetFileName(executable), PostbootTicketContract.ExecutableName,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            _headline.Text = "Use the original installer filename";
+            _status.Text = "Close Finesse, name the verified installer Finesse.exe, then reopen it. " +
+                "Finesse uses that filename to prepare verification after restart.";
+            _operationLabel.Text = "Current operation • Installation not started";
+            ResultCode = 1;
+            return;
+        }
         _busy = true;
         _action.Enabled = false;
         _action.Text = "Detecting device…";
