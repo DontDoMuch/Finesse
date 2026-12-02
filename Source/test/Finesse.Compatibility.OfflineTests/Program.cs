@@ -1656,6 +1656,23 @@ try
 }
 finally { Directory.Delete(retentionTestRoot, true); }
 
+// Pure storage boundary regression; no production folder is created.
+string storageFixture = Path.Combine(Path.GetTempPath(), "Finesse-Storage-" + Guid.NewGuid().ToString("N"));
+string ownedFixture = Path.Combine(storageFixture, "Finesse");
+string allowedFixture = Path.Combine(ownedFixture, "Reports", "evidence.json");
+Check(FinessePaths.RequireContainedPath(ownedFixture, allowedFixture) == allowedFixture,
+    "Downloads storage boundary accepts owned report");
+foreach (string outside in new[] {
+    Path.Combine(storageFixture, "Finesse-other", "report.json"),
+    Path.Combine(ownedFixture, "..", "report.json"),
+    "relative-report.json" })
+{
+    bool refused = false;
+    try { FinessePaths.RequireContainedPath(ownedFixture, outside); }
+    catch (IOException) { refused = true; }
+    Check(refused, "Downloads storage boundary rejects non-owned path");
+}
+
 PostbootTicketContract.RequireValid(postbootTicketValid);
 var anchoredTicket = new WindowsPostbootRegistration.DurableState(postbootTicketValid,
     new string('C', 64), Path.Combine(Path.GetTempPath(), "Finesse.exe"),
