@@ -8,6 +8,11 @@ namespace Finesse.WindowsHost;
 
 internal static class Program
 {
+    private const string InstallWithAdrenalin = "--install-with-adrenalin";
+    private const string InstallDriverOnly = "--install-driver-only";
+
+    internal sealed record InstallRequest(bool InstallAdrenalin, string InstanceId);
+
     [STAThread]
     private static int Main(string[] args)
     {
@@ -21,10 +26,17 @@ internal static class Program
             try { _ = ReadOriginal194Manifest(); return 0; }
             catch { return 3; }
         }
-        if (args.Length > 1 ||
-            (args.Length == 1 &&
-             !PostbootDispatch.IsExactResumeCommand(args) && args[0] != "--postboot-consent" &&
-             args[0] is not ("--preview-install" or "--preview-options" or "--preview-postboot" or "--preview-preparation")))
+        InstallRequest? approvedInstall = args switch
+        {
+            [InstallWithAdrenalin, var instance] when !string.IsNullOrWhiteSpace(instance) => new(true, instance),
+            [InstallDriverOnly, var instance] when !string.IsNullOrWhiteSpace(instance) => new(false, instance),
+            _ => null
+        };
+        if (approvedInstall is null &&
+            (args.Length > 1 ||
+             (args.Length == 1 &&
+              !PostbootDispatch.IsExactResumeCommand(args) && args[0] != "--postboot-consent" &&
+              args[0] is not ("--preview-install" or "--preview-options" or "--preview-postboot" or "--preview-preparation"))))
             return 2;
 
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
@@ -55,6 +67,9 @@ internal static class Program
         using WindowsIdentity identity = WindowsIdentity.GetCurrent();
         bool elevated = new WindowsPrincipal(identity).IsInRole(
             WindowsBuiltInRole.Administrator);
+
+        if (!elevated && approvedInstall is not null)
+            return 5;
 
         if (args.Length == 1)
         {
@@ -157,20 +172,20 @@ internal static class Program
 
         if (!elevated)
         {
-            using (var update = new UpdateForm())
-            {
-                Application.Run(update);
-                if (update.UpdateLaunched) return 0;
-            }
-            return RequestElevation(null) ? 0 : 5;
+            using var update = new UpdateForm();
+            Application.Run(update);
+            if (update.UpdateLaunched) return 0;
         }
 
-        using var gui = new InstallForm();
+        using var gui = new InstallForm(elevated: elevated, approvedInstall: approvedInstall);
         Application.Run(gui);
         return gui.ResultCode;
     }
 
-    private static bool RequestElevation(string? argument)
+    internal static bool RequestInstallElevation(bool installAdrenalin, string instanceId) =>
+        RequestElevation(installAdrenalin ? InstallWithAdrenalin : InstallDriverOnly, instanceId);
+
+    private static bool RequestElevation(params string[] arguments)
     {
         try
         {
@@ -179,7 +194,7 @@ internal static class Program
                 UseShellExecute = true, Verb = "runas",
                 WorkingDirectory = Environment.SystemDirectory
             };
-            if (argument is not null) start.ArgumentList.Add(argument);
+            foreach (string argument in arguments) start.ArgumentList.Add(argument);
             using Process? child = Process.Start(start);
             return child is not null;
         }

@@ -13,7 +13,7 @@ internal sealed class InstallationModeDialog : Form
     private static readonly Color Accent = Color.FromArgb(167, 133, 227);
     private static readonly Color Good = Color.FromArgb(151, 216, 175);
 
-    internal InstallationModeDialog(string device, bool confirmDriverOnly)
+    internal InstallationModeDialog(string device, bool confirmDriverOnly, bool requiresElevation = false)
     {
         Text = confirmDriverOnly ? "Finesse — Confirm driver-only installation" : "Finesse — Installation options";
         FormBorderStyle = FormBorderStyle.Sizable;
@@ -36,12 +36,14 @@ internal sealed class InstallationModeDialog : Form
             ? "The graphics driver will be installed.\n\nAMD Software: Adrenalin Edition, AMD DVR and associated graphics feature, overlay and hotkey configurations will not be applied. Existing AMD Software will not be deliberately removed."
             : "Recommended for users who do not use third-party graphics management solutions such as RadeonTuner.\n\nChoose whether to install AMD Software alongside the graphics driver. Both options retain the same driver installation and verification workflow.",
             Secondary, 11f);
+        if (requiresElevation)
+            detail.Text += "\n\nWindows will ask for administrator permission when you choose to install the driver.";
         detail.BackColor = Surface;
         detail.Padding = new Padding(14);
         ResponsiveLayout.Append(root, detail);
 
-        var primary = MakeButton(confirmDriverOnly ? "Proceed — Driver Only" : "Yes — Install Adrenalin", DialogResult.Yes, true);
-        var secondary = MakeButton(confirmDriverOnly ? "Go Back" : "No — Driver Only", DialogResult.No, false);
+        var primary = MakeButton(confirmDriverOnly ? "Install Driver Only" : "Install Driver + Adrenalin", DialogResult.Yes, true);
+        var secondary = MakeButton(confirmDriverOnly ? "Go Back" : "Driver Only…", DialogResult.No, false);
         var cancel = MakeButton("Cancel installation", DialogResult.Cancel, false);
         foreach (var button in new[] { primary, secondary, cancel })
         {

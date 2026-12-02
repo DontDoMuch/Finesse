@@ -35,6 +35,8 @@ internal sealed class InstallForm : Form
         "Sign and install graphics driver", "Verify pre-restart driver",
         "Install AMD Software", "Prepare one restart", "Verify after restart"
     ];
+    private readonly bool _elevated;
+    private readonly Program.InstallRequest? _approvedInstall;
     private bool _busy;
     private bool _installAdrenalin = true;
     private readonly System.Diagnostics.Stopwatch _downloadClock = new();
@@ -45,8 +47,11 @@ internal sealed class InstallForm : Form
 
     internal int ResultCode { get; private set; }
 
-    internal InstallForm(bool preview = false)
+    internal InstallForm(bool preview = false, bool elevated = false,
+        Program.InstallRequest? approvedInstall = null)
     {
+        _elevated = elevated;
+        _approvedInstall = approvedInstall;
         Text = preview ? "Finesse — UI preview (no installation)" : "Finesse — AMD Graphics Driver";
         AutoScaleMode = AutoScaleMode.None;
         Font = new Font("Segoe UI", 10f);
@@ -114,6 +119,8 @@ internal sealed class InstallForm : Form
         _headline.Font = new Font("Segoe UI Semibold", 18f);
         ResponsiveLayout.Append(detailStack, _headline);
         _status.Text = "Finesse will verify the AMD files, preserve your current driver, and install optional AMD Software before restarting.";
+        if (!preview && !_elevated)
+            _status.Text += "\n\nWindows will ask for administrator permission after you choose an installation option.";
         _status.ForeColor = Secondary;
         ResponsiveLayout.Append(detailStack, _status);
 
@@ -165,6 +172,8 @@ internal sealed class InstallForm : Form
         ResponsiveLayout.BindWidth(root, footer, [footerCopy]);
         ResponsiveLayout.BindWidth(right, meters, [_percent, _operationLabel]);
         if (preview) _action.Text = "Close preview";
+        else if (_approvedInstall is not null)
+            Shown += async (_, _) => await InstallAsync();
     }
 
     private void UpdateStep(LifecycleSequence.Step step, string message)
@@ -266,11 +275,11 @@ internal sealed class InstallForm : Form
     {
         while (true)
         {
-            using var choice = new InstallationModeDialog(_device.Text, confirmDriverOnly: false);
+            using var choice = new InstallationModeDialog(_device.Text, confirmDriverOnly: false, requiresElevation: !_elevated);
             DialogResult selected = choice.ShowDialog(this);
             if (selected == DialogResult.Yes) return true;
             if (selected != DialogResult.No) return null;
-            using var confirm = new InstallationModeDialog(_device.Text, confirmDriverOnly: true);
+            using var confirm = new InstallationModeDialog(_device.Text, confirmDriverOnly: true, requiresElevation: !_elevated);
             DialogResult confirmed = confirm.ShowDialog(this);
             if (confirmed == DialogResult.Yes) return false;
             if (confirmed != DialogResult.No) return null;
@@ -292,6 +301,10 @@ internal sealed class InstallForm : Form
         {
             detected = await Task.Run(async () => WindowsGpuInventory.RequireUniqueExactGpu(
                 await WindowsGpuInventory.EnumerateAsync(CancellationToken.None)));
+            if (_approvedInstall is not null &&
+                !string.Equals(_approvedInstall.InstanceId, detected.Display.InstanceId,
+                    StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("The graphics device changed. Reopen Finesse to choose the installation again.");
         }
         catch (Exception error)
         {
@@ -314,16 +327,32 @@ internal sealed class InstallForm : Form
         _rowLabels[0].ForeColor = Good;
         _headline.Text = "Choose installation mode";
         _status.Text = "Supported handheld confirmed. Choose whether to install AMD Software.";
-        bool? selection = SelectInstallationMode();
+        bool? selection = _approvedInstall?.InstallAdrenalin ?? SelectInstallationMode();
         if (selection is null)
         {
-            _headline.Text = "Ready to install";
-            _status.Text = "Installation cancelled before any driver or software changes.";
-            _action.Text = "Install AMD Driver";
-            _operation.Value = 0;
-            _operationLabel.Text = "Current operation • Ready";
-            _action.Enabled = true;
-            _busy = false;
+            ReturnToReady("Installation cancelled before any driver or software changes.");
+            return;
+        }
+        if (!_elevated)
+        {
+            _headline.Text = "Waiting for administrator approval";
+            _status.Text = "Approve the Windows prompt to install your selected AMD driver and software options.";
+            _operationLabel.Text = "Current operation • Waiting for approval";
+            try
+            {
+                if (Program.RequestInstallElevation(selection.Value, detected.Display.InstanceId))
+                {
+                    ResultCode = 0;
+                    _busy = false;
+                    Close();
+                }
+                else
+                    ReturnToReady("Administrator approval was declined. You can start installation again when ready.");
+            }
+            catch (System.ComponentModel.Win32Exception error)
+            {
+                ReturnToReady("Windows could not start the installer. " + error.Message);
+            }
             return;
         }
         _installAdrenalin = selection.Value;
@@ -468,6 +497,17 @@ internal sealed class InstallForm : Form
             runtimeLease?.Dispose();
             _busy = false;
         }
+    }
+
+    private void ReturnToReady(string message)
+    {
+        _headline.Text = "Ready to install";
+        _status.Text = message;
+        _action.Text = "Install AMD Driver";
+        _operation.Value = 0;
+        _operationLabel.Text = "Current operation • Ready";
+        _action.Enabled = true;
+        _busy = false;
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
