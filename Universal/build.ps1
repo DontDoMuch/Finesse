@@ -1,0 +1,34 @@
+#Requires -Version 7.4
+[CmdletBinding()]param()
+$ErrorActionPreference='Stop'
+$s=$PSScriptRoot
+$u=Join-Path (Split-Path $s -Parent) ('Rebuild-'+[guid]::NewGuid().ToString('N').Substring(0,8))
+$w="$u\Finesse"
+$app="$w\Applications\QA"
+[void][IO.Directory]::CreateDirectory($app)
+$vswhere = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
+$vs = & $vswhere -latest -products '*' -version '[17.0,18.0)' -requires Microsoft.Component.MSBuild -property installationPath
+if (!$vs) {throw 'Visual Studio 2022 MSBuild is required'}
+$csc=Join-Path $vs 'MSBuild\Current\Bin\Roslyn\csc.exe'
+$code=[IO.File]::ReadAllText("$s\DriverBackup.cs")
+$start=$code.IndexOf('const uint doNotVerifyFolderExists')
+$last='finally { Marshal.FreeCoTaskMem(pointer); }'
+$end=$code.IndexOf($last,$start)
+if($start -lt 0 -or $end -lt 0){throw 'Cannot isolate tests'}
+[IO.File]::WriteAllText("$u\DriverBackup.cs",$code.Substring(0,$start)+'return @"'+$w+'";'+$code.Substring($end+$last.Length))
+$flags=@('/nologo','/deterministic+','/debug-','/optimize+','/codepage:65001','/platform:x64','/reference:System.Management.dll','/reference:System.Drawing.dll','/reference:System.Windows.Forms.dll','/reference:System.Xml.Linq.dll','/reference:System.IO.Compression.dll','/reference:System.Security.dll','/reference:System.Web.Extensions.dll','/resource:amd-26.11.2-original-194.sha256,AMD26112Inventory','/define:FINESSE_INTERNAL;FINESSE_LOCAL','/resource:amd-26.11.1-components.sha256,AMD26111Components','/resource:Release\Go1.template.cat,Finesse.Go1.template.cat');
+Push-Location $s
+try{
+Set-Location $s
+$flags+=@('/resource:Release\GoS.template.cat,Finesse.GoS.template.cat','/resource:Release\Go2.template.cat,Finesse.Go2.template.cat')
+$src=Get-ChildItem *.cs -Name|Sort-Object -CaseSensitive|Where-Object {$_ -notin 'DriverBackup.cs','Tests.cs','LocalTrustTests.cs','ProductionCatalog.cs','DriverCatalog.cs','DriverStoreCleanup.cs'}
+& $csc @flags /main:Tests "/out:$app\Tests.exe" @src "$u\DriverBackup.cs" Tests.cs LocalTrustTests.cs DriverCatalog.cs DriverStoreCleanup.cs
+if($LASTEXITCODE){throw 'test compilation'}
+& "$app\Tests.exe" 2>&1|Tee-Object "$u\Tests.log"|Select-Object -Last 5
+if($LASTEXITCODE -or (Get-Content "$u\Tests.log" -Tail 1) -ne 'Preview checks passed.'){throw 'Tests failed'}
+[void][IO.Directory]::CreateDirectory("$u\Unsigned")
+& $csc @flags /target:winexe /win32manifest:app.manifest "/out:$u\Unsigned\Finesse.exe" @src DriverBackup.cs
+if($LASTEXITCODE){throw 'candidate compilation'}
+(Get-FileHash "$u\Unsigned\Finesse.exe").Hash
+$u
+}finally{Pop-Location}
