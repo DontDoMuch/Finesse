@@ -46,6 +46,7 @@ internal sealed class InstalledCatalogAudit
             BridgeCatalogInSeparatePackage = separateBridge != null
         };
         var receipt = new XElement("FinesseInstalledCatalogAudit", new XAttribute("createdUtc", DateTimeOffset.UtcNow.ToString("O")),
+            new XAttribute("executableSha256", DriverBackup.Hash(typeof(InstalledCatalogAudit).Assembly.Location)),
             new XAttribute("device", current.InstanceId), new XAttribute("publishedInf", current.PublishedInf),
             new XAttribute("driverVersion", current.Driver), new XAttribute("problemCode", current.ProblemCode.ToString()),
             new XElement("ActiveInf", new XAttribute("sha256", infHash)),
@@ -55,6 +56,41 @@ internal sealed class InstalledCatalogAudit
             new XElement("BridgeCatalog", new XAttribute("matchesCandidate", result.BridgeCatalogMatches),
                 new XAttribute("expectedSha256", prepared[bridgeCatalog]), new XAttribute("displayPackageSha256", bridgeSha ?? ""),
                 new XAttribute("matchingSeparateCatalog", separateBridge ?? "")));
+        result.Measure(driverStore, originalSha, activeSha, receipt, progress);
+        DeviceSnapshot after = DeviceProbe.Read();
+        if (after.InstanceId != current.InstanceId || after.PublishedInf != current.PublishedInf ||
+            after.Driver != current.Driver || after.ProblemCode != current.ProblemCode)
+            throw new InvalidDataException("FINESSE_AUDIT_ACTIVE_DRIVER_CHANGED");
+        string reports = Path.Combine(DriverBackup.FinesseRoot(), "Reports");
+        DriverBackup.RequireOrdinaryPath(reports);
+        Directory.CreateDirectory(reports);
+        result.Report = Path.Combine(reports, "Finesse-InstalledCatalogAudit-" + Guid.NewGuid().ToString("N") + ".xml");
+        using (var stream = new FileStream(result.Report, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            receipt.Save(stream);
+        return result;
+    }
+
+    internal bool Complete
+    {
+        get { return ActiveCatalogPolicy == 0 && ActiveMembers == CatalogPreflight.GraphicsFiles.Length &&
+                     OriginalMembers == CatalogPreflight.GraphicsFiles.Length; }
+    }
+
+    internal bool CanRegisterOriginal
+    {
+        get { return ActiveCatalogPolicy == 0 && ActiveMembers == CatalogPreflight.GraphicsFiles.Length &&
+                     OriginalMembers >= 0 && OriginalMembers < CatalogPreflight.GraphicsFiles.Length; }
+    }
+
+    internal void Measure(string driverStore, string originalSha, string activeSha, XElement receipt, Action<int,int> progress)
+    {
+        OriginalMembers = ActiveMembers = 0;
+        var inventory = AmdExtraction.Inventory();
+        string catalog = Path.Combine(driverStore, "u0206916.cat");
+        DriverBackup.RequireOrdinaryPath(catalog);
+        if (DriverBackup.Hash(catalog) != activeSha || activeSha == originalSha)
+            throw new InvalidDataException("FINESSE_ACTIVE_CATALOG_CHANGED");
+        ActiveCatalogPolicy = AmdExtraction.WindowsSignatureStatus(catalog);
         var known = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         IntPtr admin = CatalogPreflight.OpenCatalogAdmin();
         try
@@ -73,8 +109,8 @@ internal sealed class InstalledCatalogAudit
                     byte[] tag = CatalogPreflight.CatalogHash(admin, stream.SafeFileHandle);
                     var registered = RegisteredDigests(admin, tag, known);
                     bool original = registered.Contains(originalSha), active = registered.Contains(activeSha);
-                    if (original) result.OriginalMembers++;
-                    if (active) result.ActiveMembers++;
+                    if (original) OriginalMembers++;
+                    if (active) ActiveMembers++;
                     receipt.Add(new XElement("File", new XAttribute("path", relative), new XAttribute("originalRegistered", original),
                         new XAttribute("activeRegistered", active), new XAttribute("catalogsFound", registered.Count)));
                 }
@@ -82,17 +118,6 @@ internal sealed class InstalledCatalogAudit
             }
         }
         finally { CatalogPreflight.CryptCATAdminReleaseContext(admin, 0); }
-        DeviceSnapshot after = DeviceProbe.Read();
-        if (after.InstanceId != current.InstanceId || after.PublishedInf != current.PublishedInf ||
-            after.Driver != current.Driver || after.ProblemCode != current.ProblemCode)
-            throw new InvalidDataException("FINESSE_AUDIT_ACTIVE_DRIVER_CHANGED");
-        string reports = Path.Combine(DriverBackup.FinesseRoot(), "Reports");
-        DriverBackup.RequireOrdinaryPath(reports);
-        Directory.CreateDirectory(reports);
-        result.Report = Path.Combine(reports, "Finesse-InstalledCatalogAudit-" + Guid.NewGuid().ToString("N") + ".xml");
-        using (var stream = new FileStream(result.Report, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            receipt.Save(stream);
-        return result;
     }
 
     private static string FindMatchingBridge(string repository, string expectedHash)

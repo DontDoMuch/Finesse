@@ -63,15 +63,8 @@ internal sealed class CatalogPreflight
         string signedDigest = DriverBackup.Hash(signed);
         if (originalDigest != inventory["u0206916.cat"] || originalDigest == signedDigest)
             throw new InvalidDataException("FINESSE_CATALOG_PREFLIGHT_IDENTITY_MISMATCH");
-        int originalPolicy = AmdExtraction.WindowsSignatureStatus(originalCatalog);
-        if (originalPolicy != 0) throw new InvalidDataException("FINESSE_ORIGINAL_CATALOG_AUTHENTICODE: " + Status(originalPolicy));
-        string publisher;
-        using (var signer = X509Certificate.CreateFromSignedFile(originalCatalog))
-        using (var certificate = new X509Certificate2(signer))
-            publisher = certificate.GetNameInfo(X509NameType.SimpleName, false);
-        if (publisher != "Microsoft Windows Hardware Compatibility Publisher")
-            throw new InvalidDataException("FINESSE_ORIGINAL_CATALOG_PUBLISHER: " + publisher);
-
+        string publisher = RequireOfficial(originalCatalog, inventory["u0206916.cat"]);
+        const int originalPolicy = 0;
         var result = new CatalogPreflight {
             OriginalDriverPolicy = AmdExtraction.WindowsSignatureStatus(originalCatalog, true),
             LocalAuthenticodePolicy = AmdExtraction.WindowsSignatureStatus(signed),
@@ -131,6 +124,24 @@ internal sealed class CatalogPreflight
         using (var file = new FileStream(result.Report, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             evidence.Save(file);
         return result;
+    }
+
+    internal static string RequireOfficial(string originalCatalog, string pin)
+    {
+        if (DriverBackup.Hash(originalCatalog) != pin)
+            throw new InvalidDataException("FINESSE_ORIGINAL_CATALOG_HASH_MISMATCH");
+        int originalPolicy = AmdExtraction.WindowsSignatureStatus(originalCatalog);
+        if (originalPolicy != 0) throw new InvalidDataException("FINESSE_ORIGINAL_CATALOG_AUTHENTICODE: " + Status(originalPolicy));
+        string publisher;
+        using (var signer = X509Certificate.CreateFromSignedFile(originalCatalog))
+        using (var certificate = new X509Certificate2(signer))
+            publisher = certificate.GetNameInfo(X509NameType.SimpleName, false);
+        if (publisher != "Microsoft Windows Hardware Compatibility Publisher")
+            throw new InvalidDataException("FINESSE_ORIGINAL_CATALOG_PUBLISHER: " + publisher);
+
+        if (AmdExtraction.WindowsSignatureStatus(originalCatalog, true) != 0)
+            throw new InvalidDataException("FINESSE_ORIGINAL_CATALOG_DRIVER_POLICY");
+        return publisher;
     }
 
     internal static string Status(int status) { return "0x" + status.ToString("X8"); }

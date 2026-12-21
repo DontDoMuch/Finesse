@@ -57,6 +57,13 @@ internal static class Program
             return 13;
         }
 #if FINESSE_INTERNAL
+#if FINESSE_LOCAL
+        if (args.Length == 1 && args[0] == "--repair-original-catalog")
+        {
+            try { return OriginalCatalog.Repair(); }
+            catch (Exception ex) { Debug.WriteLine(ex); return 1; }
+        }
+#endif
         if (args.Length == 3 && args[0] == "--install-session")
             return InstallSession.Serve(args[1], args[2]);
         if (args.Length == 4 && args[0] == "--install-graphics-components")
@@ -475,7 +482,7 @@ internal sealed class PreviewForm : Form
                 {
                     choiceHeading.Text = Strings.Get("driverPresent");
                     choiceDescription.Text = Strings.Get("activeOK") + " " + String.Format(Strings.Get("code"), 0);
-                    SetActions(backToSummary);
+                    SetActions(auditInstalledCatalogs, backToSummary);
                 }
                 return;
             }
@@ -530,7 +537,7 @@ internal sealed class PreviewForm : Form
                 }
                 choiceHeading.Text = Strings.Get("softwareAlready");
                 choiceDescription.Text = Strings.Get("appsPresent");
-                SetActions(backToSummary);
+                SetActions(auditInstalledCatalogs, backToSummary);
                 return;
             }
             if (DeviceProbe.HasComponent(0) && DeviceProbe.HasComponent(1))
@@ -997,6 +1004,9 @@ internal sealed class PreviewForm : Form
             choiceDescription.Text = String.Format(
                 Strings.Get("activateDetails"),
                 plan.BeforeVersion, plan.BeforeInf, DeviceRules.Target, plan.PublishedInf);
+#if FINESSE_LOCAL
+            choiceDescription.Text += "\n" + Strings.Get("registrationNotice");
+#endif
             if (device.NeedsProfileUpdate) choiceDescription.Text += "\n\n" + Strings.Get("applyUpdate");
             if (includeSoftware) choiceDescription.Text += "\n\n" + Strings.Get("offerSoftware");
             var activate = ActionButton(Strings.Get("activateButton"), true);
@@ -2303,7 +2313,24 @@ internal sealed class PreviewForm : Form
                 }));
             });
             if (IsDisposed) return;
-            choiceHeading.Text = Strings.Get("catalogAuditDone");
+#if FINESSE_LOCAL
+            if (result.CanRegisterOriginal && MessageBox.Show(this, Strings.Get("repairOfficial"), Program.Title,
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes)
+            {
+                packageProgress.Indeterminate = true;
+                await Task.Run(() => {
+                    using (var process = FinesseRuntime.StartElevatedWorker("--repair-original-catalog"))
+                    {
+                        if (process == null) throw new InvalidOperationException("FINESSE_CATALOG_WORKER_START");
+                        process.WaitForExit();
+                        if (process.ExitCode != 0) throw new InvalidOperationException("FINESSE_CATALOG_REPAIR_FAILED: " + process.ExitCode);
+                    }
+                });
+                result = await auditCatalogs(current, (done,total) => {});
+                if (IsDisposed) return;
+            }
+#endif
+            choiceHeading.Text = Strings.Get(result.Complete ? "catalogAuditDone" : "catalogPreflightFailed");
             choiceDescription.Text = String.Format(Strings.Get("catalogAuditResult"), result.PublishedInf,
                 result.OriginalMembers, result.ActiveMembers, result.ActiveCatalogPolicy) + Environment.NewLine +
                 Strings.Get(result.BridgeCatalogInSeparatePackage ? "catalogBridgeSeparate" :

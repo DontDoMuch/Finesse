@@ -173,6 +173,10 @@ internal sealed class ActivationPreview
             receipt.Save(receiptFile);
         try
         {
+#if FINESSE_LOCAL
+            OriginalCatalog.VerifyOrRegister(this, receipt);
+            SaveReceipt(receipt, path);
+#endif
             bool restart = DriverRestore.SelectStagedDriver(Instance, DeviceRules.Target, StoreInf, () =>
             {
                 var active = DeviceProbe.Read();

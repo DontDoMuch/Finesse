@@ -15,6 +15,10 @@ class Probe {
  Check(accepts(@"C:\Users\Example\Downloads\Extracted\Tester\Finesse.exe"),"nested tester");
  Check(!accepts(root+@"\Applications\hash\Finesse.exe")&&!accepts(root+@"\Backups\Finesse.exe")&&!accepts(@"C:\Users\Example\Downloads-old\Finesse.exe"),"restricted folders");
  Console.WriteLine("PASS launch rules including original failing path");
+ var registration=a.GetType("OriginalCatalog");
+ Check(registration!=null && registration.GetMethod("VerifyOrRegister",S)!=null &&
+       registration.GetMethod("Repair",S)!=null && (string)registration.GetField("Contract",S).GetRawConstantValue()=="Finesse.DualCatalog.v1","missing dual catalog implementation");
+ Check(a.GetType("CatalogRegistrationTests")==null,"test fixture in production binary");
  var lookup=a.GetType("DeviceRules").GetMethod("Profile",S);
  var t=a.GetType("LocalRelease");
  var require=a.GetType("CatalogPreflight").GetMethod("RequireModifiedMembers",S);

@@ -26,6 +26,10 @@ on:
         description: 'Maintainer reference to physical acceptance evidence'
         required: true
         type: string
+      catalog_audit_summary:
+        description: 'Output of Release/Test-CatalogAudit.ps1 from the signed on-device candidate'
+        required: true
+        type: string
       approve:
         description: 'I approve attestation of this exact signed candidate'
         required: true
@@ -57,6 +61,7 @@ jobs:
           BUILD_RUN: ${{ inputs.build_run }}
           SIGNED_SHA: ${{ inputs.signed_sha256 }}
           CERT_SHA: ${{ inputs.certificate_sha256 }}
+          CATALOG_AUDIT: ${{ inputs.catalog_audit_summary }}
           PHYSICAL_EVIDENCE: ${{ inputs.physical_evidence }}
         run: |
           $ErrorActionPreference = 'Stop'
@@ -87,6 +92,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Unsigned CI artifact unavailable.' }
           $proof = Get-Content -LiteralPath (Join-Path $build 'Finesse-IndependentBuild.json') -Raw | ConvertFrom-Json
           $unsigned = (Get-FileHash -LiteralPath (Join-Path $build 'Finesse.exe') -Algorithm SHA256).Hash
+          if ($env:CATALOG_AUDIT -notmatch ('\ADualCatalog\.v1/' + $env:SIGNED_SHA + '/14/14/[A-Fa-f0-9]{64}\z') -or $proof.CatalogRegression -cne 'Finesse.DualCatalog.v1') { throw 'Missing dual catalog regression proof or maintainer audit digest.' }
           if ($proof.Schema -ne 'Finesse.IndependentUnsignedBuild.v1' -or
               $proof.Event -ne $run.event -or $proof.ReleaseEligibleSource -ne $true -or
               $proof.Signed -ne $false -or $proof.SeparateSourceTrees -ne $true -or
@@ -117,6 +123,8 @@ jobs:
             buildRun = $env:BUILD_RUN
             independentBuildComparison = $proof
             signatureVerification = $verified
+            maintainerReviewedCatalogAuditSummary = $env:CATALOG_AUDIT
+            catalogRegression = $proof.CatalogRegression
             physicalEvidenceMaintainerReference = $env:PHYSICAL_EVIDENCE
             physicalAcceptanceIndependentlyVerified = $false
             localSigningClaim = 'Maintainer supplied signed candidate; CI verified signature and receipt, not the local signing operation.'

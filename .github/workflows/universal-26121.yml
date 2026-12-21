@@ -29,6 +29,8 @@ jobs:
             $head = git -C $tree rev-parse HEAD
             if ($LASTEXITCODE -or $head -ne $env:GITHUB_SHA) {throw 'Wrong source commit'}
             & "./$tree/Universal/build.ps1" | Out-Host
+            $testLog = @(Get-Item "$tree/Rebuild-*/Tests.log")
+            if ($testLog.Count -ne 1 -or !(Select-String -LiteralPath $testLog[0].FullName -Pattern '^PASS Finesse\.DualCatalog\.v1$' -Quiet)) {throw 'Missing catalog regression checks'}
             $exe = @(Get-Item "$tree/Rebuild-*/Unsigned/Finesse.exe")
             if ($exe.Count -ne 1 -or $exe[0].VersionInfo.FileVersion -ne '26.12.1.0') {throw 'Invalid output'}
             if ((Get-AuthenticodeSignature $exe[0].FullName).Status -ne 'NotSigned') {throw 'Expected unsigned file'}
@@ -43,6 +45,7 @@ jobs:
             ReleaseEligibleSource=($env:GITHUB_EVENT_NAME -in @('push','workflow_dispatch') -and $env:GITHUB_REF -in @('refs/heads/main','refs/heads/release/26.12.1-universal'))
             SourceCommit=$env:GITHUB_SHA
             Signed=$false
+            CatalogRegression='Finesse.DualCatalog.v1'
             SeparateSourceTrees=$true
             Match=$true
             FirstSha256=$hashes[0]

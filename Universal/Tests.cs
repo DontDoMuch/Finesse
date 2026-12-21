@@ -39,7 +39,7 @@ internal static class Tests
 #endif
 #if FINESSE_LOCAL
         if (args.Length == 1 && args[0] == "--trust-tests") { LocalTrustTests.Run(); return 0; }
-        if (args.Length == 0) LocalTrustTests.Run();
+        if (args.Length == 0) { LocalTrustTests.Run(); CatalogRegistrationTests.Run(); }
 #endif
         FinesseRuntime.Initialize(typeof(Tests).Assembly.Location);
 #if FINESSE_INTERNAL
@@ -1267,7 +1267,7 @@ internal static class Tests
             review.GetAwaiter().GetResult();
             var reviewHeading = (Label)typeof(PreviewForm).GetField("choiceHeading", field).GetValue(form);
             Equal(Strings.Get("softwareAlready"), reviewHeading.Text);
-            CheckButtons(actions, "back");
+            CheckButtons(actions, "catalogAuditAction", "back");
             state.ProfileRecovery = "fixture";
             review = (System.Threading.Tasks.Task)typeof(PreviewForm).GetMethod("ReviewAdrenalinAsync", field)
                 .Invoke(form, new object[] { matching, true });
@@ -1290,7 +1290,7 @@ internal static class Tests
             PumpUntil(() => review.IsCompleted);
             review.GetAwaiter().GetResult();
             Equal(Strings.Get("driverPresent"), reviewHeading.Text);
-            CheckButtons(actions, "back");
+            CheckButtons(actions, "catalogAuditAction", "back");
             state.RestartSoftware = true;
             review = (System.Threading.Tasks.Task)typeof(PreviewForm).GetMethod("ReviewAdrenalinAsync", field)
                 .Invoke(form, new object[] { matching, true });
