@@ -24,7 +24,7 @@ internal static class Tests
             try
             {
                 AdrenalinRollback.PrepareUpgradeMedia(Console.WriteLine, destination);
-                Console.WriteLine("Verified both AMD 26.11.1 recovery installers from the original outer package.");
+                Console.WriteLine("Verified both AMD 26.11.2 recovery installers from the original outer package.");
                 return 0;
             }
             finally
@@ -55,6 +55,16 @@ internal static class Tests
             Console.WriteLine("Verified all four live profiles without rewriting them. Recovery completed.");
             return 0;
         }
+        if (args.Length == 2 && args[0] == "--verify-backup-pair")
+        {
+            var pairedRoot = System.IO.Path.Combine(DriverBackup.FinesseRoot(), "Backups");
+            var backup = BackupReceipt.List(pairedRoot, args[1]).Single(x => x.DriverVersion == DeviceProbe.PreviousDriver);
+            backup.VerifyRestorePackage();
+            var software = AdrenalinRollback.Open(backup);
+            if (software == null || software.ProfileCount != 4) return 13;
+            Console.WriteLine("Verified previous driver, paired software and four profiles.");
+            return 0;
+        }
         if (args.Length == 1 && args[0] == "--check-previous-components")
         {
             var previous = DeviceProbe.Read();
@@ -81,7 +91,7 @@ internal static class Tests
             int expectedStep = 1;
             return InstallSession.Serve(args[1], args[2], (step, fields) =>
             {
-                if ((int)step != expectedStep++ || fields.Any(s => s != @"Test data\설치 26.11.2")) return 13;
+                if ((int)step != expectedStep++ || fields.Any(s => s != @"Test data\설치 26.12.1")) return 13;
                 return step == InstallSession.Step.Software ? 3010 : 0;
             });
         }
@@ -93,7 +103,7 @@ internal static class Tests
                 for (int i = 0; i < counts.Length; i++)
                 {
                     var step = (InstallSession.Step)(i + 1);
-                    int code = session.Run(step, Enumerable.Repeat(@"Test data\설치 26.11.2", counts[i]).ToArray());
+                    int code = session.Run(step, Enumerable.Repeat(@"Test data\설치 26.12.1", counts[i]).ToArray());
                     Console.WriteLine("Simulation: {0}, result {1}", step, code);
                     if (code != (i == 4 ? 3010 : 0)) return 13;
                 }
@@ -112,7 +122,7 @@ internal static class Tests
                 try { ProductionCatalog.Extract(folder, profile.Name); }
                 finally
                 {
-                    System.IO.File.Delete(System.IO.Path.Combine(folder, "u0206168.cat"));
+                    System.IO.File.Delete(System.IO.Path.Combine(folder, "u0206916.cat"));
                     System.IO.Directory.Delete(folder);
                 }
             }
@@ -272,7 +282,7 @@ internal static class Tests
         }
         if (args.Length == 3 && args[0] == "--check-catalogs")
         {
-            string signed = CatalogSigning.SignIsolatedCopy(System.IO.Path.Combine(args[2], "u0206168.cat"), () => { });
+            string signed = CatalogSigning.SignIsolatedCopy(System.IO.Path.Combine(args[2], "u0206916.cat"), () => { });
             var check = CatalogPreflight.Check(args[1], args[2], signed, AmdCandidate.Profiles[0], (done, total) => { });
             Console.WriteLine("Original: {0}/14; preview: {1}/14; original driver policy: 0x{2:X8}; local Authenticode: 0x{3:X8}; local driver policy: 0x{4:X8}\n{5}",
                 check.OriginalMembers, check.PreparedMembers, check.OriginalDriverPolicy, check.LocalAuthenticodePolicy, check.LocalDriverPolicy, check.Report);
@@ -323,11 +333,14 @@ internal static class Tests
             }
             return 0;
         }
-        Equal(195, AmdExtraction.Inventory().Count);
+        Equal(true, ReleaseVersion.Notes(false).EndsWith("26-12-1.html"));
+        Equal(true, ReleaseVersion.Notes(true).EndsWith("26-11-2.html"));
+        Equal(true, AmdExtraction.Inventory().ContainsKey("B026907/amdvkffx64.dll"));
+        Equal(196, AmdExtraction.Inventory().Count);
         string root = DriverBackup.FinesseRoot();
         string apps = System.IO.Path.Combine(root, "Applications");
         string downloads = System.IO.Path.GetDirectoryName(root);
-        Equal(true, FinesseRuntime.IsDownload(System.IO.Path.Combine(downloads, "BYOF-Finesse", "Finesse-26.11.2-Universal.exe"), root));
+        Equal(true, FinesseRuntime.IsDownload(System.IO.Path.Combine(downloads, "BYOF-Finesse", "Finesse-26.12.1-Universal.exe"), root));
         Equal(true, FinesseRuntime.IsDownload(System.IO.Path.Combine(downloads, "Release", "Tester", "Finesse.exe"), root));
         Equal(true, FinesseRuntime.IsDownload(System.IO.Path.Combine(root, "Finesse.exe"), root));
         Equal(false, FinesseRuntime.IsDownload(System.IO.Path.Combine(root, "Backups", "Finesse.exe"), root));
@@ -364,7 +377,7 @@ internal static class Tests
         sampleDevice.NeedsProfileUpdate = false;
         sampleDevice.ProblemCode = 43;
         Equal(InstallNeed.Driver, DeviceRules.Needed(sampleDevice));
-        sampleDevice.Driver = "32.0.32015.16001";
+        sampleDevice.Driver = "32.0.32029.2010";
         sampleDevice.ProblemCode = 0;
         Equal(InstallNeed.Driver, DeviceRules.Needed(sampleDevice));
         sampleDevice.AdrenalinVerified = false;
@@ -378,9 +391,9 @@ internal static class Tests
         Equal("AMDOCL", DeviceProbe.InvalidComponents(children.Concat(children.Take(1)), c => true).Single());
         Equal("AMDOGL", DeviceProbe.InvalidComponents(children, c => c.Name != "AMDOGL").Single());
         Equal(4, DeviceProbe.InvalidComponents(children, c => true, DeviceProbe.PreviousDriver).Length);
-        Equal(40, DeviceProbe.ComponentInventory(DeviceProbe.PreviousDriver).Count);
-        Equal("amdwin/amdwin-u0206030.inf", DeviceProbe.ComponentFile("AMDWIN", DeviceProbe.PreviousDriver));
-        Equal("amdwin/amdwin-u0206168.inf", DeviceProbe.ComponentFile("AMDWIN", DeviceRules.Target));
+        Equal(41, DeviceProbe.ComponentInventory(DeviceProbe.PreviousDriver).Count);
+        Equal("amdwin/amdwin-u0206168.inf", DeviceProbe.ComponentFile("AMDWIN", DeviceProbe.PreviousDriver));
+        Equal("amdwin/amdwin-u0206916.inf", DeviceProbe.ComponentFile("AMDWIN", DeviceRules.Target));
         children[0].Healthy = false;
         children[1].Version = "0";
         children[2].Inf = "c_swcomponent.inf";
@@ -446,7 +459,7 @@ internal static class Tests
         }
         finally
         {
-            System.IO.File.Delete(System.IO.Path.Combine(localFolder, "u0206168.cat"));
+            System.IO.File.Delete(System.IO.Path.Combine(localFolder, "u0206916.cat"));
             System.IO.Directory.Delete(localFolder); }
         }
 #endif
@@ -488,7 +501,7 @@ internal static class Tests
                 Equal(1, policy.Count(row => row == "HKR,," + expected));
             Equal(1, policy.Count(row => row.StartsWith("HKR,,InitDelay,", StringComparison.OrdinalIgnoreCase)));
             var profileName = AmdCandidate.Profiles[i];
-            Equal(false, AmdCandidate.IsPreviousProfile(profileName, AmdCandidate.ExpectedFiles(profileName)["u0206168.inf"]));
+            Equal(false, AmdCandidate.IsPreviousProfile(profileName, AmdCandidate.ExpectedFiles(profileName)["u0206916.inf"]));
             Equal(true, AmdCandidate.IsPreviousProfile(profileName, new[] {
                 "B07D5032DEDD90D1ACCDCC6791836061A0A66F0CF33BDBF98988863D05EEB7DD",
                 "5F0E693B719625188B92DBFF1EC77240F49C0D006ACC083FA9E7D1D57CD50459",
@@ -499,7 +512,7 @@ internal static class Tests
         Equal(false, DeviceRules.WindowsSupported(1, 19045));
         Equal(true, DeviceRules.WindowsSupported(1, 22000));
         Equal(false, DeviceRules.WindowsSupported(3, 26100));
-        Equal(true, DeviceRules.DriverMatches("32.0.32029.2010"));
+        Equal(true, DeviceRules.DriverMatches("32.0.32031.5009"));
         Equal(false, DeviceRules.DriverMatches("32.0.32029.2011"));
         Equal(true, AmdPackage.ApprovedDownload(new Uri("https://download.amd.com/drivers/" + AmdPackage.FileName)));
         Equal(false, AmdPackage.ApprovedDownload(new Uri("https://download.amd.com.example.net/drivers/" + AmdPackage.FileName)));
@@ -517,7 +530,7 @@ internal static class Tests
             Equal(true, rejected);
         }
         var us = CultureInfo.GetCultureInfo("en-US");
-        Equal("100 MB / 1.76 GB", PreviewForm.FormatTransfer(100000000, AmdPackage.Bytes, us));
+        Equal("100 MB / 1.79 GB", PreviewForm.FormatTransfer(100000000, AmdPackage.Bytes, us));
         Equal("3:48", PreviewForm.FormatEta(100, 200, 228, us));
         Equal(null, PreviewForm.FormatEta(10, 100, 0.5, us));
         Equal("0:00", PreviewForm.FormatEta(100, 100, 3, us));
@@ -557,18 +570,18 @@ internal static class Tests
             Equal(true, String.Format(Strings.Get("code"), 43).Contains("43"));
             Equal(true, String.Format(Strings.Get("componentsExplain"), "OpenCL").Contains("OpenCL"));
             Equal(true, String.Format(Strings.Get("componentsActive"), "Vulkan").Contains("Vulkan"));
-            var activationText = String.Format(Strings.Get("activateDetails"), "26.11.1", "old.inf", "26.11.2", "new.inf");
-            foreach (var detail in new[] { "26.11.1", "old.inf", "26.11.2", "new.inf" })
+            var activationText = String.Format(Strings.Get("activateDetails"), "26.11.2", "old.inf", "26.12.1", "new.inf");
+            foreach (var detail in new[] { "26.11.2", "old.inf", "26.12.1", "new.inf" })
                 Equal(true, activationText.Contains(detail));
             foreach (var key in new[] { "checkMedia", "checkCurrent", "driverPresent", "olderProfile", "driverChange", "appsPresent", "repairNeeded", "repairReason", "mediaFailed", "currentFailed", "prepareRecovery", "downloadRecovery", "prepareFiles", "recoveryFailed", "blockedBy", "installedVersion", "reviewReplacement", "conflictHelp", "verifyRecovery", "waitMsi", "registrationChanged", "reviewAgain", "softwareFailed", "msiBusy", "msiFatal", "softwareStopped", "checkStage", "activeAlready", "stageHint", "activeOK", "afterBootOK", "applyUpdate", "offerSoftware", "activationCancel", "activationFail", "receiptError", "noMedia", "savedApps", "alreadyMatches", "restoreWarning", "restoreAppsWarning", "driverOnlyBackup", "checkHealth", "restoreWorking", "restoreWait", "restartRestore", "resumeRestore", "savingRecovery", "restoreChecking", "verifyVersion", "restoreOK", "restoreFailed", "restoreCancelled", "restoreStopped", "restoreApps", "windowFailed", "restoredApps", "windowOK", "windowCheck", "partialRestore", "recoveryPath" })
             {
                 var message = Strings.Get(key);
                 Equal(true, !String.IsNullOrWhiteSpace(message));
-                Equal(true, String.Format(message, "26.11.2", 4).Length > 0);
+                Equal(true, String.Format(message, "26.12.1", 4).Length > 0);
             }
             Equal(true, String.Format(Strings.Get("driverChange"), "old.inf", "new.inf").Contains("new.inf"));
             Equal(true, String.Format(Strings.Get("restoreAppsWarning"), "AMD Settings", 4).Contains("4"));
-            Equal(true, Strings.Get("downloadRecovery").Contains("26.11.1"));
+            Equal(true, Strings.Get("downloadRecovery").Contains("26.11.2"));
             CheckActionLayout();
         }
     }
@@ -594,7 +607,7 @@ internal static class Tests
                     DeviceProbe.MsiVersion(DeviceProbe.Products[component]), DeviceProbe.HasComponent(component));
             Console.WriteLine("Adrenalin restart pending: {0}; Settings resume needed: {1}; install selection: {2}",
                 AdrenalinPreview.RestartPending(), AdrenalinRollback.UpgradeNeedsResume(), DeviceRules.Needed(live));
-            Console.WriteLine("26.11.1 recovery installers verified: " + AdrenalinRollback.UpgradeMediaAvailable());
+            Console.WriteLine("26.11.2 recovery installers verified: " + AdrenalinRollback.UpgradeMediaAvailable());
             var staged = ActivationPreview.Find(live);
             if (live.Matches == 1)
                 foreach (var child in DeviceProbe.GraphicsChildren(live.InstanceId))
@@ -828,7 +841,7 @@ internal static class Tests
         }
         Equal(-1, AdrenalinRollback.Replacement(0, new string[0], value => null));
         Equal(0, AdrenalinRollback.Replacement(0, new[] { DeviceProbe.Products[0] }, value => DeviceProbe.Versions[0]));
-        Equal(1, AdrenalinRollback.Replacement(1, new[] { AdrenalinPreview.PreviousDvr }, value => "26.20.26313.2245"));
+        Equal(1, AdrenalinRollback.Replacement(1, new[] { AdrenalinPreview.PreviousDvr }, value => "26.20.26320.1325"));
         bool blocked = false;
         try { AdrenalinRollback.Replacement(0, new[] { DeviceProbe.Products[0] }, value => "2030.1.1.1"); }
         catch (InvalidOperationException) { blocked = true; }
@@ -837,13 +850,13 @@ internal static class Tests
 
     private static void CheckInternalInstallRules()
     {
-        const string previousSettings = "{9E860308-0949-4D1D-BABD-980EEC7CE8CD}";
-        var conflict = AdrenalinPreview.CheckComponent(0, previousSettings, "2026.1109.2249.2112");
+        const string previousSettings = "{E3BB2460-DEAA-497C-AE8F-C32498867CB7}";
+        var conflict = AdrenalinPreview.CheckComponent(0, previousSettings, "2026.1116.1328.2112");
         Equal("AMD Settings", conflict.Component);
         Equal(true, conflict.KnownSettings);
         Equal(false, AdrenalinPreview.CheckComponent(0, previousSettings, "2026.1201.1.2112").KnownSettings);
         Equal(false, AdrenalinPreview.CheckComponent(0, previousSettings, null).KnownSettings);
-        Equal(false, AdrenalinPreview.CheckComponent(0, "{5926714E-3CA7-41A4-9714-BEACA4022381}", "2026.1109.2249.2112").KnownSettings);
+        Equal(false, AdrenalinPreview.CheckComponent(0, "{5926714E-3CA7-41A4-9714-BEACA4022381}", "2026.1116.1328.2112").KnownSettings);
         var unknownDvr = AdrenalinPreview.CheckComponent(1, DeviceProbe.Products[1], "26.20.26321.1");
         Equal(conflict, AdrenalinPreview.PreferredConflict(new[] { conflict, null }));
         Equal(unknownDvr, AdrenalinPreview.PreferredConflict(new[] { conflict, unknownDvr }));
@@ -853,7 +866,7 @@ internal static class Tests
         Equal(null, AdrenalinPreview.CheckComponent(0, DeviceProbe.Products[0], DeviceProbe.Versions[0]));
         Equal(null, AdrenalinPreview.CheckComponent(1, DeviceProbe.Products[1], DeviceProbe.Versions[1]));
         Equal("AMD DVR", AdrenalinPreview.CheckComponent(1, DeviceProbe.Products[1], "26.20.26321.1").Component);
-        Equal(null, AdrenalinPreview.CheckComponent(1, "{950E3302-BBCC-4AFE-9834-6AF9B8C8BBE2}", "26.20.26313.2245"));
+        Equal(null, AdrenalinPreview.CheckComponent(1, "{25CDAD6A-C18B-4BA7-9380-1FCD366B8497}", "26.20.26320.1325"));
 
         var installed = new bool[2];
         var calls = new System.Collections.Generic.List<int>();
@@ -1042,9 +1055,9 @@ internal static class Tests
             var previousTitle = heading.Text;
             var previousText = explanation.Text;
             heading.Text = Strings.Get("restoreDriver");
-            explanation.Text = String.Format(Strings.Get("restoreWarning"), "AMD 26.11.1 · oem43.inf · 2026-12-20 18:41:28 UTC")
+            explanation.Text = String.Format(Strings.Get("restoreWarning"), "AMD 26.11.2 · oem43.inf · 2026-12-20 18:41:28 UTC")
                 + Environment.NewLine + Environment.NewLine
-                + String.Format(Strings.Get("restoreAppsWarning"), "AMD Settings 2026.1109.2249.2112 / AMD DVR 26.20.26313.2245", 4);
+                + String.Format(Strings.Get("restoreAppsWarning"), "AMD Settings 2026.1116.1328.2112 / AMD DVR 26.20.26320.1325", 4);
             foreach (var screen in new[] { new Size(1280,750), new Size(1050,740), new Size(900,680) })
             {
                 form.Size = screen;
@@ -1082,7 +1095,7 @@ internal static class Tests
                 Equal(PackageProgressBar.Fill.ToArgb(), image.GetPixel(bar.Width / 4, 4).ToArgb());
                 Equal(PackageProgressBar.Track.ToArgb(), image.GetPixel(bar.Width * 3 / 4, 4).ToArgb());
             }
-            updatePackage(AmdTransferPhase.Hashing, AmdPackage.Bytes / 5, AmdPackage.Bytes);
+            updatePackage(AmdTransferPhase.Hashing, (AmdPackage.Bytes + 4) / 5, AmdPackage.Bytes);
             PumpUntil(() => bar.Percent == 20);
             Equal(Strings.Get("packageHashing"), heading.Text);
             Equal(20, bar.Percent);
@@ -1155,8 +1168,8 @@ internal static class Tests
             PumpUntil(() => updateCatalog != null);
             updateCatalog(CatalogPhase.Generating, 0, 0);
             PumpUntil(() => heading.Text == Strings.Get("catalogGenerate") && bar.Visible && bar.Indeterminate);
-            updateCatalogDetails(Inf2CatActivity.ReadingInf, "u0206168.inf");
-            PumpUntil(() => explanation.Text.Contains(Strings.Get("catalogParsing")) && explanation.Text.Contains("u0206168.inf"));
+            updateCatalogDetails(Inf2CatActivity.ReadingInf, "u0206916.inf");
+            PumpUntil(() => explanation.Text.Contains(Strings.Get("catalogParsing")) && explanation.Text.Contains("u0206916.inf"));
             updateCatalog(CatalogPhase.CheckingOutput, 97, 194);
             PumpUntil(() => bar.Percent == 50 && transfer.Text == "97 / 194" && !bar.Indeterminate);
             var signed = new System.Threading.Tasks.TaskCompletionSource<string>();
@@ -1315,7 +1328,7 @@ internal static class Tests
                 CheckButtons(actions, "restartTen", "back");
             }
             typeof(PreviewForm).GetMethod("ShowAdrenalinConflict", field).Invoke(form, new object[] {
-                AdrenalinPreview.CheckComponent(0, "{9E860308-0949-4D1D-BABD-980EEC7CE8CD}", "2026.1109.2249.2112")
+                AdrenalinPreview.CheckComponent(0, "{E3BB2460-DEAA-497C-AE8F-C32498867CB7}", "2026.1116.1328.2112")
             });
             Equal(String.Format(Strings.Get("blockedBy"), "AMD Settings"), reviewHeading.Text);
             CheckButtons(actions, "back");

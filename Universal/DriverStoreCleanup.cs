@@ -29,7 +29,7 @@ internal static class DriverStoreCleanup
         var archived = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var verifiedBackups = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var backups = BackupReceipt.List(Path.Combine(DriverBackup.FinesseRoot(), "Backups"), active.InstanceId);
-        foreach (var backup in backups.Where(item => item.DriverVersion == "32.0.32015.16001"))
+        foreach (var backup in backups.Where(item => item.DriverVersion == "32.0.32029.2010"))
         {
             if (verifiedBackups.Contains(backup.PublishedInf)) continue;
             try
@@ -47,7 +47,7 @@ internal static class DriverStoreCleanup
         }
 
         var candidates = new List<Candidate>();
-        string expectedInf = AmdCandidate.ExpectedFiles(active.Profile)["u0206168.inf"];
+        string expectedInf = AmdCandidate.ExpectedFiles(active.Profile)["u0206916.inf"];
         string windowsInf = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "INF");
         foreach (string path in Directory.EnumerateFiles(windowsInf, "oem*.inf"))
         {

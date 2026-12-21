@@ -8,9 +8,9 @@ using System.Text.RegularExpressions;
 
 internal static class AmdCandidate
 {
-    private const string Inf = "u0206168.inf";
-    private const string Dat = "B026806/amdgcf.dat";
-    private const string Catalog = "u0206168.cat";
+    private const string Inf = "u0206916.inf";
+    private const string Dat = "B026907/amdgcf.dat";
+    private const string Catalog = "u0206916.cat";
     private const string Manufacturer = "[ATI.Mfg.NTamd64.10.0.1..19044]\r\n";
     private static readonly Encoding Latin1 = Encoding.GetEncoding(28591);
     private static readonly string[] Sections = { "", ".Services", ".HW", ".Software", ".Components", ".GeneralConfigData" };
@@ -50,21 +50,21 @@ internal static class AmdCandidate
             HardwareId = identity.HardwareId, Section = identity.Section, GraphicsName = identity.GraphicsName,
             Policy = AmdProfilePolicies.ForProfile(index),
             Before = new[] {
-                "B01F078E303A067CAAAFA1156FF0DBA1C9816B1AD220ABBDBD81B868EB5D90B7",
-                "34A7508DD5669CC65F1F7AE9FBBADB881174A0029D08B7EA0937E258AE696AD9",
-                "F0D2DAD1F576B4F26E2D0DFD9733BCC2BD9FE452D49D09CCBFF82D95BA16F2AC"
+                "57AA9A1F8B8997A51E5A205AEB44F47A828321D38E0B025AAA8BEA4ED1CE3597",
+                "1318CBBEC6307C84853C428F1B1EEDFEB393854628C3923E7A07484DDA28E0DA",
+                "494019324475E3183894DA3B2EABF66E0A3D371F980FF481637F36539350CC7B"
             }[index],
             After = new[] {
-                "E5BA549AD52D780674B2784C349B5C1DB6D7D777B558A7D7E150DBE3D000A358",
-                "8D6BC14FFEB2A4DC8B80BB55144BE1EE6C4422A0F023233C971B6AD72F92B88B",
-                "CB65B79C1ADDEB00BE366161F7DD2FC5296477C984E2E624C886AED0767AC915"
+                "A9568126CD667B2621FF65474C0F8C0457FE34D01D7428D20849C82C8B04CDAD",
+                "8A1B5C7C964E3ECBBEF969F88E8C92029700D2F4162E6CB4ACE7DB93775365AB",
+                "928A56A21A1ECCBEEDFDF0848675DFBA7584C6033D484BC287B5924A295B9720"
             }[index],
-            DatHash = identity.Family == "Strix" ? "6260C544F7843A55B2F9A8BC2A65B080ACA73402BC3C6949D90CDE4DC1A73D37" :
-                "216C16F28D44D16A182618F6C9D0C75428DDB0EA06D3026BF3DCD8EA2A043368",
+            DatHash = identity.Family == "Strix" ? "C4B945DB7D065209A587B8F97EB1149AA27800EA2A6E16A9C5EBF3D464FFF136" :
+                "91C2CE7D3B6112BB2435C45E96183DD40379967135485AD4EDA4BE9B50B757EF",
             ManifestHash = new[] {
-                "41E5FDD9A4AEF0765561479A9659047173FD2E680BAADAB1AC9AF75E1126DDE2",
-                "86CC6C63EEB6660D8281CB0A93AAAD1ECC82A9FF19B4E9EEF7731886E5966E94",
-                "6BF29A933B1CD9E4B1D670B842B1D82618D6735BA604FB3D51357649B88C4434"
+                "2960A94B3093904DD69CF4D6804276CED95AE3904A49C6F9415A74EE8152F140",
+                "69D1BDFAE285078F79E02CD2A97657B5D27FC2FF21FCCA1B6A9FDB67DC15EBD9",
+                "5F61A065546E85EA43E276298FA7B11ADE4136E50E79518DB13F0C8484547680"
             }[index]
         };
     }
@@ -135,7 +135,7 @@ internal static class AmdCandidate
         int insert = original.IndexOf(Manufacturer, StringComparison.Ordinal) + Manufacturer.Length;
         string mapping = String.Format("\"{0}\" = {1}, {2}\r\n", recipe.GraphicsName, recipe.Section, recipe.HardwareId);
         var rebuilt = new StringBuilder(original.Insert(insert, mapping));
-        rebuilt.Append("\r\n; Finesse 26.11.2 device profile\r\n\r\n");
+        rebuilt.Append("\r\n; Finesse 26.12.1 device profile\r\n\r\n");
         string policyName = "LegionGo_Finesse_" + recipe.Suffix + "_Policy";
         foreach (string suffix in Sections)
         {
@@ -162,7 +162,7 @@ internal static class AmdCandidate
             prepared = prepared.Replace(dependency, "");
         }
         inf = Latin1.GetBytes(prepared);
-        dat = AmdDat26112.Build(dat, recipe.Device, recipe.Revision);
+        dat = AmdDat26121.Build(dat, recipe.Device, recipe.Revision);
         if (Hash(inf) != recipe.After || Hash(dat) != recipe.DatHash)
             throw new InvalidDataException("FINESSE_CANDIDATE_INF_OR_DAT_HASH_MISMATCH");
         return new Dictionary<string, byte[]> { { Inf, inf }, { Dat, dat } };

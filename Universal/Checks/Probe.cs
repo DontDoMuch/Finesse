@@ -10,8 +10,8 @@ class Probe {
  var start=a.GetType("FinesseRuntime").GetMethod("IsDownload",S);
  string root=@"C:\Users\Example\Downloads\Finesse";
  Func<string,bool> accepts=p=>(bool)start.Invoke(null,new object[]{p,root});
- Check(accepts(@"C:\Users\Example\Downloads\BYOF-Finesse\Finesse-26.11.2-Universal.exe"),"reported launch path");
- Check(accepts(root+@"\Finesse-26.11.2-Universal.exe"),"Finesse root");
+ Check(accepts(@"C:\Users\Example\Downloads\BYOF-Finesse\Finesse-26.12.1-Universal.exe"),"reported launch path");
+ Check(accepts(root+@"\Finesse-26.12.1-Universal.exe"),"Finesse root");
  Check(accepts(@"C:\Users\Example\Downloads\Extracted\Tester\Finesse.exe"),"nested tester");
  Check(!accepts(root+@"\Applications\hash\Finesse.exe")&&!accepts(root+@"\Backups\Finesse.exe")&&!accepts(@"C:\Users\Example\Downloads-old\Finesse.exe"),"restricted folders");
  Console.WriteLine("PASS launch rules including original failing path");

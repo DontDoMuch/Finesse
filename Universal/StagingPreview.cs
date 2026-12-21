@@ -11,8 +11,8 @@ internal static class StagingPreview
 {
     internal static int Run(string original, string candidate, string signedCatalog, string approvedHash = null, Action<string> bindCatalog = null)
     {
-        const string catalogName = "u0206168.cat";
-        const string infName = "u0206168.inf";
+        const string catalogName = "u0206916.cat";
+        const string infName = "u0206916.inf";
         string root = Path.GetFullPath(DriverBackup.FinesseRoot());
         string prefix = root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         original = Path.GetFullPath(original);

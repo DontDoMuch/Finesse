@@ -11,8 +11,8 @@ internal static class AdrenalinPreview
 {
     internal const int ComponentConflict = 60001;
     internal const int SettingsRestart = 60002;
-    internal const string PreviousSettings = "{9E860308-0949-4D1D-BABD-980EEC7CE8CD}";
-    internal const string PreviousDvr = "{950E3302-BBCC-4AFE-9834-6AF9B8C8BBE2}";
+    internal const string PreviousSettings = "{E3BB2460-DEAA-497C-AE8F-C32498867CB7}";
+    internal const string PreviousDvr = "{25CDAD6A-C18B-4BA7-9380-1FCD366B8497}";
     private static readonly string[] UpgradeCodes = {
         "{A837E2B7-5BA6-4286-BC21-A002FCDD9A85}", "{C3B77F8F-F1FB-4CB6-8098-5AC21D8C5F36}"
     };
@@ -79,27 +79,27 @@ internal static class AdrenalinPreview
     {
         product = product.ToUpperInvariant();
         if (product == DeviceProbe.Products[component] && version == DeviceProbe.Versions[component]) return null;
-        if (component == 1 && product == PreviousDvr && version == "26.20.26313.2245") return null;
+        if (component == 1 && product == PreviousDvr && version == "26.20.26320.1325") return null;
         return new Conflict(ComponentNames[component], product, version,
-            component == 0 && product == PreviousSettings && version == "2026.1109.2249.2112");
+            component == 0 && product == PreviousSettings && version == "2026.1116.1328.2112");
     }
 
-    // Stored (uncompressed) NSIS entries. Only valid for the pinned 26.11.2 container.
-    private const string Container = "B026806/ccc2_install.exe";
-    private static readonly int[] Offsets = { 71596656, 24322900 };
-    private static readonly int[] Sizes = { 155627520, 47271936 };
+    // Stored (uncompressed) NSIS entries. Only valid for the pinned 26.12.1 container.
+    private const string Container = "B026907/ccc2_install.exe";
+    private static readonly int[] Offsets = { 71600762, 24322929 };
+    private static readonly int[] Sizes = { 155631616, 47276032 };
 
     internal static readonly string[] Files = {
         @"CN\cnext\cnext64\ccc-next64.msi", @"CN\amddvr\amddvr64\amddvr64.msi"
     };
     internal static readonly string[] Hashes = {
-        "56349B7C4BEB862A11A75255A90FE0E177DC9430D00549A0334547B6057A879E",
-        "16D7E770DF78C7B3DC0B24EAFE1BD113BD6F00F15A335A7A53784FEE58CE4413"
+        "545AF0D8C02F9D41ACAE4937B01E2E7B995F876D60ED41DAFACBC31C926FB7C3",
+        "2D0E986445E1B1546D9A304124954D7E86160A51770FC72A7FDEF8F787D426F6"
     };
 
     internal static string Payload()
     {
-        return Path.Combine(DriverBackup.FinesseRoot(), "Preparation", "Adrenalin-26.11.2");
+        return Path.Combine(DriverBackup.FinesseRoot(), "Preparation", "Adrenalin-26.12.1");
     }
 
     internal static void Prepare(string display, string destination, Action<string> status)
@@ -111,7 +111,7 @@ internal static class AdrenalinPreview
         using (var stream = File.Open(source, FileMode.Open, FileAccess.Read, FileShare.Read))
         {
             if (DriverBackup.Hash(source) != AmdExtraction.Inventory()[Container])
-                throw new InvalidDataException("The AMD Software package does not match 26.11.2.");
+                throw new InvalidDataException("The AMD Software package does not match 26.12.1.");
             for (int i = 0; i < Files.Length; i++)
             {
                 status(i == 0 ? "Preparing and verifying AMD Settings" : "Preparing and verifying AMD DVR");

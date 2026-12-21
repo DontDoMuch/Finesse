@@ -16,7 +16,7 @@ internal static class DriverCatalog
     private const string WdkSha = "63C939FB5A79295BF40E941DB592681272219B04EDFF095FE2F3D123E5579A90";
     private const string WdkUrl = "https://api.nuget.org/v3-flatcontainer/microsoft.windows.wdk.x64/10.0.28000.2526/microsoft.windows.wdk.x64.10.0.28000.2526.nupkg";
     private const string MemberRoot = "c/bin/10.0.28000.0/x86/";
-    private const string CatalogName = "u0206168.cat";
+    private const string CatalogName = "u0206916.cat";
     private static readonly Tuple<string, int, string>[] Members = {
         Tuple.Create("Inf2Cat.exe", 34880, "82C302FC9069783674B51665CE80E769F8500DB7FC737A4B8A3773C521950B86"),
         Tuple.Create("Microsoft.UniversalStore.HardwareWorkflow.Cabinets.dll", 60480, "E967F7CBE45367A854A69FE7178CE374FAC570D2D1CFFFEA5525697890B8EB93"),

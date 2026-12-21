@@ -8,7 +8,7 @@ param(
     [Parameter(Mandatory)][ValidatePattern('^[A-Fa-f0-9]{40}$')][string]$SourceCommit,
     [Parameter(Mandatory)][string]$SignTool,
     [Parameter(Mandatory)][string]$OutputDirectory,
-    [ValidatePattern('^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$')][string]$ReleaseVersion = '26.11.1'
+    [ValidatePattern('^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$')][string]$ReleaseVersion = '26.12.1'
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -25,7 +25,7 @@ $sha = [Security.Cryptography.SHA256]::Create()
 try { $certHash = [BitConverter]::ToString($sha.ComputeHash($cert.RawData)).Replace('-', '') }
 finally { $sha.Dispose() }
 if ($certHash -ine $ExpectedCertificateSha256) { throw 'BYOF certificate fingerprint mismatch.' }
-$enableUpdateProof = [version]$ReleaseVersion -ge [version]'26.11.2'
+$enableUpdateProof = [version]$ReleaseVersion -ge [version]'26.12.1'
 if ($enableUpdateProof) {
     $fileVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($inputExe)
     $actualVersion = '{0}.{1}.{2}' -f $fileVersion.FileMajorPart, $fileVersion.FileMinorPart, $fileVersion.FileBuildPart

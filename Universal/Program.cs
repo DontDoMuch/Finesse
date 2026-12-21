@@ -10,15 +10,15 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
-[assembly: AssemblyVersion("26.11.2.0")]
-[assembly: AssemblyFileVersion("26.11.2.0")]
-[assembly: AssemblyInformationalVersion("26.11.2")]
+[assembly: AssemblyVersion(ReleaseVersion.File)]
+[assembly: AssemblyFileVersion(ReleaseVersion.File)]
+[assembly: AssemblyInformationalVersion(ReleaseVersion.Current)]
 [assembly: AssemblyTitle("Finesse")]
 [assembly: AssemblyProduct("Finesse")]
 
 internal static class Program
 {
-    internal const string Title = "Finesse — AMD 26.11.2";
+    internal const string Title = "Finesse — AMD " + ReleaseVersion.Current;
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr FindWindow(string className, string title);
     [DllImport("user32.dll")]
@@ -204,7 +204,7 @@ internal sealed class PreviewForm : Form
         Controls.Add(root);
         var header = Stack();
         header.Controls.Add(Line("Finesse", 25, true));
-        header.Controls.Add(Line("AMD Adrenalin 26.11.2  ·  " + Strings.Get("preview"), 12, false));
+        header.Controls.Add(Line("AMD Adrenalin " + ReleaseVersion.Current + "  ·  " + Strings.Get("preview"), 12, false));
         root.Controls.Add(header, 0, 0);
 
         var columns = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };

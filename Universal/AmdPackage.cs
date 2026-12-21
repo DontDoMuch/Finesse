@@ -43,16 +43,16 @@ internal sealed class VerifiedAmdPackage : IDisposable
 
 internal static class AmdPackage
 {
-    internal const string FileName = "whql-amd-software-adrenalin-edition-26.11.2-win11-c.exe";
-    internal const long Bytes = 1759847960;
-    internal const string Sha256 = "D110847BEAC0A0F7356104531EBAE119C0140AB16BBBF0BDF596FBC71A29E36B";
-    internal const string RecoveryFileName = "amd-software-adrenalin-edition-26.11.1-win11-c.exe";
-    private const long RecoveryBytes = 1780861240;
-    private const string RecoverySha256 = "5A2B7A334D3E91E0B278F45CAD981CE5C0DFE610311DC7E5F2CA0D6D87119211";
+    internal const string FileName = "whql-amd-software-adrenalin-edition-" + ReleaseVersion.Current + "-win11-c.exe";
+    internal const long Bytes = 1786344096;
+    internal const string Sha256 = "876578EE3941104C10415A7691873FF8A597600ADAE3D020D765AE7B68001B29";
+    internal const string RecoveryFileName = "whql-amd-software-adrenalin-edition-" + ReleaseVersion.Previous + "-win11-c.exe";
+    private const long RecoveryBytes = 1759847960;
+    private const string RecoverySha256 = "D110847BEAC0A0F7356104531EBAE119C0140AB16BBBF0BDF596FBC71A29E36B";
 
     internal static VerifiedAmdPackage Acquire(Action<AmdTransferPhase, long, long> progress, bool recovery = false)
     {
-        string folder = Path.Combine(DriverBackup.FinesseRoot(), "Cache", "AMD", recovery ? "26.11.1" : "26.11.2");
+        string folder = Path.Combine(DriverBackup.FinesseRoot(), "Cache", "AMD", recovery ? ReleaseVersion.Previous : ReleaseVersion.Current);
         string destination = Path.Combine(folder, recovery ? RecoveryFileName : FileName);
         long bytes = recovery ? RecoveryBytes : Bytes;
         string partial = destination + "." + Guid.NewGuid().ToString("N") + ".partial.exe";
@@ -117,7 +117,7 @@ internal static class AmdPackage
         ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
         var initial = new Uri("https://drivers.amd.com/drivers/" + (recovery ? RecoveryFileName : FileName));
         var referers = new[] {
-            "https://www.amd.com/en/resources/support-articles/release-notes/RN-RAD-WIN-26-11-" + (recovery ? "1.html" : "2.html"),
+            ReleaseVersion.Notes(recovery),
             "https://www.amd.com/en/support/download/drivers.html"
         };
         foreach (string referer in referers)
@@ -133,7 +133,7 @@ internal static class AmdPackage
                 request.AllowAutoRedirect = false;
                 request.Referer = referer;
                 request.Accept = "*/*";
-                request.UserAgent = "Finesse/26.11.2 (Windows 11)";
+                request.UserAgent = "Finesse/" + ReleaseVersion.Current + " (Windows 11)";
                 request.Timeout = 30000;
                 request.ReadWriteTimeout = 30000;
 

@@ -9,7 +9,7 @@ using System.Security.Cryptography.X509Certificates;
 internal static class LocalRelease
 {
     internal const string Publisher = "DFD146DA843AAA3CD5F0EDAED2D0BC10CF8AE1A28756733EC0315DE00F7F7BA6";
-    internal const string TemplateHash = "977E37C65175275BB1B90381C69B2FDA4F6507A55387D92F6E6E8E33504B4422";
+    internal const string TemplateHash = "8600F3C6AFC9E3A371AD800F43215A6336D4C8F98E7370D8E1B2D4CC576B76D2";
 
     internal static string Digest(byte[] bytes)
     {
@@ -20,7 +20,7 @@ internal static class LocalRelease
     {
         try
         {
-            // The 26.11.1 verifier requires the exact BYOF certificate and an intact Authenticode signature.
+            // The 26.11.2 verifier requires the exact BYOF certificate and an intact Authenticode signature.
             using (var raw = X509Certificate.CreateFromSignedFile(file))
             using (var cert = new X509Certificate2(raw))
             {
@@ -45,8 +45,8 @@ internal static class LocalRelease
         switch (Identity(profile).Suffix)
         {
             case "Go1": return TemplateHash;
-            case "GoS": return "E6C6CD02E46B9A91DE4560DE034879E4FBA4F12278568EF0C75CA4BB3089D4BC";
-            case "Go2": return "CB02CF8323FC772C2B9CF58B5C16A11F92627AF723864F54940FDD0E2D77CE12";
+            case "GoS": return "108CE037ACCA5F29220A4BA7EA4771C3AB4499D4B0F17C139AE3B7A7EA525B20";
+            case "Go2": return "0654E8D83191443B311A220DDC16E24551BE5C42DB692DF2B1EF736E3F47F6C7";
             default: throw new InvalidDataException("No matching catalog.");
         }
     }
@@ -67,7 +67,7 @@ internal static class LocalRelease
     internal static string Extract(string folder, string profile)
     {
         Identity(profile);
-        string path = FinesseRuntime.WorkspacePath(Path.Combine(folder, "u0206168.cat"));
+        string path = FinesseRuntime.WorkspacePath(Path.Combine(folder, "u0206916.cat"));
         var data = Template(profile);
         using (var output = File.Open(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             output.Write(data, 0, data.Length);
@@ -97,7 +97,7 @@ internal static class LocalRelease
 
     internal static bool MatchesStage(ActivationPreview plan)
     {
-        string path = Path.Combine(Path.GetDirectoryName(plan.StoreInf), "u0206168.cat");
+        string path = Path.Combine(Path.GetDirectoryName(plan.StoreInf), "u0206916.cat");
         var bytes = File.ReadAllBytes(path);
         if (Digest(bytes) != plan.CatalogHash) return false;
         var signed = new SignedCms();

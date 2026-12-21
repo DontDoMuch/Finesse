@@ -50,18 +50,18 @@ internal sealed class CatalogPreflight
 
         const uint InfStyleWin4 = 2;
         int errorLine;
-        IntPtr inf = SetupOpenInfFileW(Path.Combine(candidate, "u0206168.inf"), "Display", InfStyleWin4, out errorLine);
+        IntPtr inf = SetupOpenInfFileW(Path.Combine(candidate, "u0206916.inf"), "Display", InfStyleWin4, out errorLine);
         if (inf == new IntPtr(-1))
             throw new Win32Exception(Marshal.GetLastWin32Error(),
                 "FINESSE_SETUP_INF_OPEN_FAILED (line " + errorLine + ")");
         SetupCloseInfFile(inf);
 
-        string originalCatalog = Path.Combine(original, "u0206168.cat");
+        string originalCatalog = Path.Combine(original, "u0206916.cat");
         DriverBackup.RequireOrdinaryPath(originalCatalog);
         DriverBackup.RequireOrdinaryPath(signed);
         string originalDigest = DriverBackup.Hash(originalCatalog);
         string signedDigest = DriverBackup.Hash(signed);
-        if (originalDigest != inventory["u0206168.cat"] || originalDigest == signedDigest)
+        if (originalDigest != inventory["u0206916.cat"] || originalDigest == signedDigest)
             throw new InvalidDataException("FINESSE_CATALOG_PREFLIGHT_IDENTITY_MISMATCH");
         int originalPolicy = AmdExtraction.WindowsSignatureStatus(originalCatalog);
         if (originalPolicy != 0) throw new InvalidDataException("FINESSE_ORIGINAL_CATALOG_AUTHENTICODE: " + Status(originalPolicy));
@@ -98,8 +98,8 @@ internal sealed class CatalogPreflight
                     int done = verified;
                     foreach (string name in GraphicsFiles)
                     {
-                        string relative = "B026806/" + name;
-                        string path = Path.Combine(candidate, "B026806", name);
+                        string relative = "B026907/" + name;
+                        string path = Path.Combine(candidate, "B026907", name);
                         DriverBackup.RequireOrdinaryPath(path);
                         using (var file = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
                         {
@@ -122,7 +122,7 @@ internal sealed class CatalogPreflight
         }
         finally { CryptCATClose(amd); }
         evidence.Add(new XElement("CandidatePayload", new XAttribute("profile", profile),
-            new XAttribute("verifiedFiles", verified), new XAttribute("infSha256", expected["u0206168.inf"]),
+            new XAttribute("verifiedFiles", verified), new XAttribute("infSha256", expected["u0206916.inf"]),
             new XAttribute("setupInfOpened", true), new XAttribute("staging", "Not attempted")));
         evidence.Add(new XElement("SigningPrerequisites",
             new XAttribute("catalogChecksPassed", result.CatalogChecksPassed),
@@ -151,7 +151,7 @@ internal sealed class CatalogPreflight
         try
         {
             var expected = AmdCandidate.ExpectedFiles(profile);
-            foreach (string file in new[] { "u0206168.inf", "B026806/amdgcf.dat" })
+            foreach (string file in new[] { "u0206916.inf", "B026907/amdgcf.dat" })
                 if (CryptCATGetMemberInfo(handle, expected[file]) == IntPtr.Zero)
                     throw new InvalidDataException("The signed catalog does not cover " + file + " for " + profile);
         }

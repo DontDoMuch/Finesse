@@ -90,7 +90,7 @@ internal static class PortableDependencies
                 throw new InvalidDataException("FINESSE_EXTRACTOR_DOWNLOAD_UNAPPROVED_URL_OR_LOOP");
             var request = (HttpWebRequest)WebRequest.Create(current);
             request.AllowAutoRedirect = false;
-            request.UserAgent = "Finesse/26.11.2 (Windows 11)";
+            request.UserAgent = "Finesse/" + ReleaseVersion.Current + " (Windows 11)";
             request.Timeout = 30000;
             request.ReadWriteTimeout = 30000;
             var response = (HttpWebResponse)request.GetResponse();

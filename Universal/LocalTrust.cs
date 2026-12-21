@@ -64,12 +64,12 @@ internal sealed class LocalTrust : IDisposable
             using (p) { if (!p.HasExited) busy = true; }
         if (busy) throw new IOException("Windows is processing drivers. Retry Finesse when it finishes.");
         string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "INF");
-        var supported = AmdCandidate.Profiles.Select(p => AmdCandidate.ExpectedFiles(p)["u0206168.inf"]).ToArray();
+        var supported = AmdCandidate.Profiles.Select(p => AmdCandidate.ExpectedFiles(p)["u0206916.inf"]).ToArray();
         foreach (string file in Directory.EnumerateFiles(folder, "oem*.inf"))
         {
             string expected = DriverBackup.Hash(file); if (!supported.Contains(expected)) continue;
             string inf = DriverBackup.ResolveDriverStoreInf(Path.GetFileName(file));
-            string cat = Path.Combine(Path.GetDirectoryName(inf), "u0206168.cat");
+            string cat = Path.Combine(Path.GetDirectoryName(inf), "u0206916.cat");
             DriverBackup.RequireOrdinaryPath(cat);
             if (DriverBackup.Hash(inf) != expected) throw new IOException("Inconsistent Windows driver store.");
             if (DriverBackup.Hash(cat) == hash) return true;

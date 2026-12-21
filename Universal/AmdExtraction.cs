@@ -15,14 +15,14 @@ internal enum AmdExtractionPhase { GettingExtractor, CheckingExtractor, Preparin
 internal static class AmdExtraction
 {
     internal const string ToolSha = "256FECA8E274E5DA655E2A284FABAFD9F554365EB164862089DACD4E8276D282";
-    private const string InventorySha = "09B2E1B8CC965E4694CA9D0DDFB422B6C9FC15D601B4EDA848BAAE4D6CB8A82C";
-    private const string Catalog = "u0206168.cat";
-    private const string CatalogSha = "1B53FA77D2C0CD1BE20D5A044F6A60895945AB3BC5447F612D7EC75ECFE8E954";
+    private const string InventorySha = "2207AC725402C732B24D46105C59398FECC74E99AA49930FAEF920D418ED8DA5";
+    private const string Catalog = "u0206916.cat";
+    private const string CatalogSha = "DDAB25412F41B375EC251A915186D989AFA51D845BC3F9D2DA73C47FF7B8AF01";
     private const string DisplayRoot = "Packages/Drivers/Display/WT6A_INF";
 
     internal static Dictionary<string, string> Inventory()
     {
-        return ReadInventory("AMD26112Inventory", InventorySha, 194, true);
+        return ReadInventory("AMD26121Inventory", InventorySha, 195, true);
     }
 
     internal static Dictionary<string, string> ReadInventory(string resource, string digest, int count, bool display)
@@ -51,7 +51,7 @@ internal static class AmdExtraction
     internal static string Extract(VerifiedAmdPackage package, Action<AmdExtractionPhase, int, int> progress)
     {
         string root = DriverBackup.FinesseRoot();
-        string session = Path.Combine(root, "Preparation", "Original-26.11.2-" + Guid.NewGuid().ToString("N"));
+        string session = Path.Combine(root, "Preparation", "Original-26.12.1-" + Guid.NewGuid().ToString("N"));
         var entries = Inventory();
         try
         {

@@ -17,7 +17,7 @@ $last='finally { Marshal.FreeCoTaskMem(pointer); }'
 $end=$code.IndexOf($last,$start)
 if($start -lt 0 -or $end -lt 0){throw 'Cannot isolate tests'}
 [IO.File]::WriteAllText("$u\DriverBackup.cs",$code.Substring(0,$start)+'return @"'+$w+'";'+$code.Substring($end+$last.Length))
-$flags=@('/nologo','/deterministic+','/debug-','/optimize+','/codepage:65001','/platform:x64','/reference:System.Management.dll','/reference:System.Drawing.dll','/reference:System.Windows.Forms.dll','/reference:System.Xml.Linq.dll','/reference:System.IO.Compression.dll','/reference:System.Security.dll','/reference:System.Web.Extensions.dll','/resource:amd-26.11.2-original-194.sha256,AMD26112Inventory','/define:FINESSE_INTERNAL;FINESSE_LOCAL','/resource:amd-26.11.1-components.sha256,AMD26111Components','/resource:Release\Go1.template.cat,Finesse.Go1.template.cat');
+$flags=@('/nologo','/deterministic+','/debug-','/optimize+','/codepage:65001','/platform:x64','/reference:System.Management.dll','/reference:System.Drawing.dll','/reference:System.Windows.Forms.dll','/reference:System.Xml.Linq.dll','/reference:System.IO.Compression.dll','/reference:System.Security.dll','/reference:System.Web.Extensions.dll','/resource:amd-26.12.1-original-195.sha256,AMD26121Inventory','/define:FINESSE_INTERNAL;FINESSE_LOCAL','/resource:amd-26.11.2-components.sha256,AMD26112Components','/resource:Release\Go1.template.cat,Finesse.Go1.template.cat');
 Push-Location $s
 try{
 Set-Location $s

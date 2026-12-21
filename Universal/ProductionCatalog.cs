@@ -16,7 +16,7 @@ internal static class ProductionCatalog
 
     internal static string Extract(string candidate, string profile)
     {
-        string file = FinesseRuntime.WorkspacePath(Path.Combine(candidate, "u0206168.cat"));
+        string file = FinesseRuntime.WorkspacePath(Path.Combine(candidate, "u0206916.cat"));
         using (var input = Open(profile))
         using (var output = File.Open(file, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             input.CopyTo(output);

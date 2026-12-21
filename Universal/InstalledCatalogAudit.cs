@@ -22,7 +22,7 @@ internal sealed class InstalledCatalogAudit
 
         var inventory = AmdExtraction.Inventory();
         var prepared = AmdCandidate.ExpectedFiles(current.Profile);
-        const string mainCatalog = "u0206168.cat";
+        const string mainCatalog = "u0206916.cat";
         const string bridgeCatalog = "amdpcibridge/amdpcibridgeextension.cat";
         string inf = DriverBackup.ResolveDriverStoreInf(current.PublishedInf);
         string driverStore = Path.GetDirectoryName(inf);
@@ -32,7 +32,7 @@ internal sealed class InstalledCatalogAudit
         DriverBackup.RequireOrdinaryPath(bridge);
         string infHash = DriverBackup.Hash(inf);
         string publishedPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "INF", current.PublishedInf);
-        if (infHash != prepared["u0206168.inf"] || DriverBackup.Hash(publishedPath) != infHash)
+        if (infHash != prepared["u0206916.inf"] || DriverBackup.Hash(publishedPath) != infHash)
             throw new InvalidDataException("FINESSE_AUDIT_ACTIVE_INF_DOES_NOT_MATCH_PROFILE");
         string activeSha = DriverBackup.Hash(catalog);
         string originalSha = inventory[mainCatalog];
@@ -63,8 +63,8 @@ internal sealed class InstalledCatalogAudit
             progress(0, CatalogPreflight.GraphicsFiles.Length);
             foreach (string name in CatalogPreflight.GraphicsFiles)
             {
-                string relative = "B026806/" + name;
-                string member = Path.Combine(driverStore, "B026806", name);
+                string relative = "B026907/" + name;
+                string member = Path.Combine(driverStore, "B026907", name);
                 DriverBackup.RequireOrdinaryPath(member);
                 using (var stream = File.Open(member, FileMode.Open, FileAccess.Read, FileShare.Read))
                 {

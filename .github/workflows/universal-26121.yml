@@ -1,11 +1,11 @@
-name: Universal 26.11.2 unsigned Windows build
+name: Universal 26.12.1 unsigned Windows build
 on:
   workflow_dispatch:
   push:
-    branches: [release/26.11.2-universal, main]
-    paths: ['Universal/**', '.github/workflows/universal-26112.yml']
+    branches: [release/26.12.1-universal, main]
+    paths: ['Universal/**', '.github/workflows/universal-26121.yml']
   pull_request:
-    paths: ['Universal/**', '.github/workflows/universal-26112.yml']
+    paths: ['Universal/**', '.github/workflows/universal-26121.yml']
 permissions:
   contents: read
 jobs:
@@ -30,7 +30,7 @@ jobs:
             if ($LASTEXITCODE -or $head -ne $env:GITHUB_SHA) {throw 'Wrong source commit'}
             & "./$tree/Universal/build.ps1" | Out-Host
             $exe = @(Get-Item "$tree/Rebuild-*/Unsigned/Finesse.exe")
-            if ($exe.Count -ne 1 -or $exe[0].VersionInfo.FileVersion -ne '26.11.2.0') {throw 'Invalid output'}
+            if ($exe.Count -ne 1 -or $exe[0].VersionInfo.FileVersion -ne '26.12.1.0') {throw 'Invalid output'}
             if ((Get-AuthenticodeSignature $exe[0].FullName).Status -ne 'NotSigned') {throw 'Expected unsigned file'}
             (Get-FileHash $exe[0].FullName).Hash
           }
@@ -40,7 +40,7 @@ jobs:
           [ordered]@{
             Schema='Finesse.IndependentUnsignedBuild.v1'
             Event=$env:GITHUB_EVENT_NAME
-            ReleaseEligibleSource=($env:GITHUB_EVENT_NAME -in @('push','workflow_dispatch') -and $env:GITHUB_REF -in @('refs/heads/main','refs/heads/release/26.11.2-universal'))
+            ReleaseEligibleSource=($env:GITHUB_EVENT_NAME -in @('push','workflow_dispatch') -and $env:GITHUB_REF -in @('refs/heads/main','refs/heads/release/26.12.1-universal'))
             SourceCommit=$env:GITHUB_SHA
             Signed=$false
             SeparateSourceTrees=$true
@@ -51,7 +51,7 @@ jobs:
           } | ConvertTo-Json | Set-Content proof/Finesse-IndependentBuild.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: Finesse-26.11.2-Hardware-Test-UNSIGNED-${{ github.sha }}
+          name: Finesse-26.12.1-Hardware-Test-UNSIGNED-${{ github.sha }}
           path: proof/
           if-no-files-found: error
           retention-days: 30

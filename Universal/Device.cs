@@ -36,7 +36,7 @@ internal sealed class DeviceProfile
 
 internal static class DeviceRules
 {
-    internal const string Target = "32.0.32029.2010";
+    internal const string Target = "32.0.32031.5009";
     internal static bool DriverMatches(string version) { return version == Target; }
     internal static InstallNeed Needed(DeviceSnapshot device)
     {
@@ -126,8 +126,8 @@ internal static partial class DeviceProbe
         return System.Text.Encoding.Unicode.GetString(buffer, 0, (int)size).TrimEnd('\0');
     }
 
-    internal static readonly string[] Products = { "{E3BB2460-DEAA-497C-AE8F-C32498867CB7}", "{25CDAD6A-C18B-4BA7-9380-1FCD366B8497}" };
-    internal static readonly string[] Versions = { "2026.1116.1328.2112", "26.20.26320.1325" };
+    internal static readonly string[] Products = { "{57D9ECEE-33B5-4950-A238-C973BEC2CBA6}", "{1ACC760B-3092-420D-AC80-A4D2DE5181EC}" };
+    internal static readonly string[] Versions = { "2026.1209.1154.2112", "26.20.26343.1150" };
     internal static bool HasComponent(int index)
     {
         return IsMsiInstalled(Products[index], Versions[index]);

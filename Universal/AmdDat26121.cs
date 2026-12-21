@@ -3,10 +3,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 
-internal static class AmdDat26112
+internal static class AmdDat26121
 {
     private const int Header = 12;
-    private const string Release = "26.20.29.02-261116a-206168C-AMD-Software-Adrenalin-Edition";
+    private const string Release = "26.20.31.05-261209a-206916C-AMD-Software-Adrenalin-Edition";
 
     internal static byte[] Build(byte[] original, int device, int revision)
     {

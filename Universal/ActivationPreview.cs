@@ -20,7 +20,7 @@ internal sealed class ActivationPreview
         string root = Path.Combine(DriverBackup.FinesseRoot(), "Preparation");
         if (!Directory.Exists(root)) return null;
         DriverBackup.RequireOrdinaryPath(root);
-        string expectedInf = AmdCandidate.ExpectedFiles(device.Profile)["u0206168.inf"];
+        string expectedInf = AmdCandidate.ExpectedFiles(device.Profile)["u0206916.inf"];
         string windowsInf = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "INF");
         bool allowSwitch = CanActivate(device);
         var hashes = new System.Collections.Generic.Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -47,7 +47,7 @@ internal sealed class ActivationPreview
                     AmdCandidate.IsPreviousProfile(device.Profile, infHash);
                 if (infHash != expectedInf && !previousActive) continue;
                 string inf = DriverBackup.ResolveDriverStoreInf(published);
-                string catalog = Path.Combine(Path.GetDirectoryName(inf), "u0206168.cat");
+                string catalog = Path.Combine(Path.GetDirectoryName(inf), "u0206916.cat");
                 DriverBackup.RequireOrdinaryPath(catalog);
                 if (!File.Exists(catalog) || DriverBackup.Hash(inf) != infHash || DriverBackup.Hash(catalog) != hash)
                     continue;
@@ -155,8 +155,8 @@ internal sealed class ActivationPreview
         if (!MatchesDevice(current) || current.PublishedInf != BeforeInf || current.Driver != BeforeVersion ||
             current.ProblemCode != 0 || IsActive(current))
             throw new InvalidOperationException("The active driver changed. Review the staged package again.");
-        string expectedInf = AmdCandidate.ExpectedFiles(current.Profile)["u0206168.inf"];
-        string catalog = Path.Combine(Path.GetDirectoryName(StoreInf), "u0206168.cat");
+        string expectedInf = AmdCandidate.ExpectedFiles(current.Profile)["u0206916.inf"];
+        string catalog = Path.Combine(Path.GetDirectoryName(StoreInf), "u0206916.cat");
         DriverBackup.RequireOrdinaryPath(catalog);
         if (DriverBackup.ResolveDriverStoreInf(PublishedInf) != StoreInf ||
             DriverBackup.Hash(StoreInf) != expectedInf || DriverBackup.Hash(catalog) != CatalogHash)

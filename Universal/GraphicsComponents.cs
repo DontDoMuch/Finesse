@@ -20,7 +20,7 @@ internal static partial class DeviceProbe
     private static readonly Dictionary<string, string> ComponentFiles =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) {
             { "AMDOCL", "amdocl/amdocl.inf" }, { "AMDOGL", "amdogl/amdogl.inf" },
-            { "AMDVLK", "amdvlk/amdvlk.inf" }, { "AMDWIN", "amdwin/amdwin-u0206168.inf" }
+            { "AMDVLK", "amdvlk/amdvlk.inf" }, { "AMDWIN", "amdwin/amdwin-u0206916.inf" }
         };
 
     internal sealed class GraphicsChild
@@ -116,18 +116,18 @@ internal static partial class DeviceProbe
         finally { ActivationPreview.SaveReceipt(receipt, report); }
     }
 
-    internal const string PreviousDriver = "32.0.32015.16001";
+    internal const string PreviousDriver = "32.0.32029.2010";
     internal static Dictionary<string,string> ComponentInventory(string version)
     {
         if (version == DeviceRules.Target) return AmdExtraction.Inventory();
-        if (version == PreviousDriver) return AmdExtraction.ReadInventory("AMD26111Components",
-            "913902950521B49059C850057579BA7675CC7E0767CD5119B190BF15C2EA912A", 40, false);
+        if (version == PreviousDriver) return AmdExtraction.ReadInventory("AMD26112Components",
+            "02D480365E46BC1DC2A9F77462E89DC1D3054AB32E4FBDB6BA9266FE5538D014", 41, false);
         throw new InvalidDataException("No verified component inventory for driver " + version);
     }
 
     internal static string ComponentFile(string name, string version)
     {
-        return name == "AMDWIN" && version == PreviousDriver ? "amdwin/amdwin-u0206030.inf" : ComponentFiles[name];
+        return name == "AMDWIN" && version == PreviousDriver ? "amdwin/amdwin-u0206168.inf" : ComponentFiles[name];
     }
 
     // Only generic bindings and known packages from the opposite release can be replaced.

@@ -17,15 +17,15 @@ internal sealed class AdrenalinRollback
 
     private static readonly Release[] Releases = {
         new Release {
-            Driver = DeviceRules.Target, Name = "26.11.2", Source = "Adrenalin-26.11.2",
+            Driver = DeviceRules.Target, Name = "26.12.1", Source = "Adrenalin-26.12.1",
             Products = DeviceProbe.Products, Versions = DeviceProbe.Versions, Hashes = AdrenalinPreview.Hashes
         },
         new Release {
-            Driver = "32.0.32015.16001", Name = "26.11.1", Source = "Recovery-26.11.1",
+            Driver = "32.0.32029.2010", Name = "26.11.2", Source = "Recovery-26.11.2",
             Products = new[] { AdrenalinPreview.PreviousSettings, AdrenalinPreview.PreviousDvr },
-            Versions = new[] { "2026.1109.2249.2112", "26.20.26313.2245" },
-            Hashes = new[] { "B1AFF2C1494877E15E23025D6B09F898E8E422777DA00CA013695181D7F116F2",
-                "81EA1D60FDED46BF4F6D5695216131AA16821461674E406C999EDF23B9B64A7D" }
+            Versions = new[] { "2026.1116.1328.2112", "26.20.26320.1325" },
+            Hashes = new[] { "56349B7C4BEB862A11A75255A90FE0E177DC9430D00549A0334547B6057A879E",
+                "16D7E770DF78C7B3DC0B24EAFE1BD113BD6F00F15A335A7A53784FEE58CE4413" }
         }
     };
 
@@ -91,13 +91,13 @@ internal sealed class AdrenalinRollback
         string root = DriverBackup.FinesseRoot();
         string media = FinesseRuntime.WorkspacePath(destination ?? Path.Combine(root, "Preparation", Releases[1].Source));
         string session = FinesseRuntime.WorkspacePath(Path.Combine(media, Guid.NewGuid().ToString("N")));
-        const string entry = @"Packages\Drivers\Display\WT6A_INF\B026778\ccc2_install.exe";
+        const string entry = @"Packages\Drivers\Display\WT6A_INF\B026806\ccc2_install.exe";
         string container = FinesseRuntime.WorkspacePath(Path.Combine(session, "ccc2_install.exe"));
         try
         {
             using (var package = AmdPackage.Acquire((phase, done, total) => status(
-                phase == AmdTransferPhase.Downloading ? String.Format("Downloading AMD 26.11.1 from AMD ({0:N0}%)", 100.0 * done / total) :
-                phase == AmdTransferPhase.Connecting ? "Connecting to AMD" : "Verifying the original AMD 26.11.1 package"),
+                phase == AmdTransferPhase.Downloading ? String.Format("Downloading AMD 26.11.2 from AMD ({0:N0}%)", 100.0 * done / total) :
+                phase == AmdTransferPhase.Connecting ? "Connecting to AMD" : "Verifying the original AMD 26.11.2 package"),
                 recovery: true))
             {
                 string tool = PortableDependencies.GetExtractor(root, () => status("Getting the portable extractor"));
@@ -105,7 +105,7 @@ internal sealed class AdrenalinRollback
                 {
                     PortableDependencies.VerifyExtractor(tool);
                     Directory.CreateDirectory(session);
-                    status("Extracting the AMD 26.11.1 recovery installers");
+                    status("Extracting the AMD 26.11.2 recovery installers");
                     using (var extractor = Process.Start(new ProcessStartInfo(tool,
                         "e -y \"-o" + session + "\" \"" + package.Path + "\" \"" + entry + "\"") {
                         WorkingDirectory = session, UseShellExecute = false, CreateNoWindow = true
@@ -118,13 +118,13 @@ internal sealed class AdrenalinRollback
                 }
                 using (var stream = File.OpenRead(container))
                 {
-                    if (DriverBackup.Hash(container) != "4E3437C2DFF51B6B72A814A010F77679B273A8C355AB849BAD836206FB9B3915")
-                        throw new InvalidDataException("The AMD 26.11.1 software container did not match.");
+                    if (DriverBackup.Hash(container) != "538F6E0DB034C596230527B41054BE051252F276E395838ADB72E088F7021818")
+                        throw new InvalidDataException("The AMD 26.11.2 software container did not match.");
                     status("Verifying the saved AMD Settings and DVR installers");
                     AdrenalinPreview.PrepareEmbeddedMsi(stream, Path.Combine(media, MsiName(0)),
-                        71576149, 155561984, Releases[1].Hashes[0]);
+                        71596656, 155627520, Releases[1].Hashes[0]);
                     AdrenalinPreview.PrepareEmbeddedMsi(stream, Path.Combine(media, MsiName(1)),
-                        24322902, 47251456, Releases[1].Hashes[1]);
+                        24322900, 47271936, Releases[1].Hashes[1]);
                 }
                 package.Publish();
             }
@@ -291,9 +291,9 @@ internal sealed class AdrenalinRollback
         if (historicalProfiles == null && (!Installed(release, 0) || !Installed(release, 1))) return null;
         if (historicalProfiles != null)
         {
-            string expected = Path.Combine(DriverBackup.FinesseRoot(), "Preparation", "Recovery-26.11.1");
+            string expected = Path.Combine(DriverBackup.FinesseRoot(), "Preparation", "Recovery-26.11.2");
             if (release.Driver == DeviceRules.Target || !FinesseRuntime.IsUnder(expected, historicalProfiles))
-                throw new InvalidDataException("Use the saved 26.11.1 profile snapshot from the recovery folder.");
+                throw new InvalidDataException("Use the saved 26.11.2 profile snapshot from the recovery folder.");
             historicalProfiles = FinesseRuntime.WorkspacePath(historicalProfiles);
             if (!Directory.Exists(historicalProfiles)) throw new DirectoryNotFoundException(historicalProfiles);
         }
@@ -734,8 +734,8 @@ internal sealed class AdrenalinRollback
 
     private string ComparisonSource(string expected, string current)
     {
-        return release == Releases[0] && profiles.Name == "PreviousSoftware" &&
-            (string)profiles.Attribute("release") == Releases[1].Name
+        return release.Name == "26.11.2" && profiles.Name == "PreviousSoftware" &&
+            (string)profiles.Attribute("release") == "26.11.1"
             ? UpgradeComparisonSource(expected, current) : expected;
     }
 

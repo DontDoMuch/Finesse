@@ -134,8 +134,8 @@ internal sealed class BackupReceipt
 
     public override string ToString()
     {
-        string version = DriverVersion == DeviceRules.Target ? "AMD 26.11.2" :
-            DriverVersion == "32.0.32015.16001" ? "AMD 26.11.1" : DriverVersion;
+        string version = DriverVersion == DeviceRules.Target ? "AMD 26.12.1" :
+            DriverVersion == "32.0.32029.2010" ? "AMD 26.11.2" : DriverVersion;
         return version + " · " + PublishedInf + " · " + CreatedUtc.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + " UTC";
     }
 }
