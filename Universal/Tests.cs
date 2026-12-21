@@ -38,6 +38,7 @@ internal static class Tests
         }
 #endif
 #if FINESSE_LOCAL
+        if (args.Length == 1 && args[0] == "--hosted-membership") { CatalogRegistrationTests.HostedMembership(); return 0; }
         if (args.Length == 1 && args[0] == "--trust-tests") { LocalTrustTests.Run(); return 0; }
         if (args.Length == 0) { LocalTrustTests.Run(); CatalogRegistrationTests.Run(); }
 #endif
@@ -409,6 +410,7 @@ internal static class Tests
         CheckRestoreStaging();
         CheckRestoreProgress();
         CheckSoftwareRollback();
+        CheckRollbackProfiles();
 #endif
         var catalogActivity = new System.Collections.Generic.List<string>();
         using (var sample = new System.IO.StringReader("Processing directory (C:\\work) file (demo.sys)\nParsing INF: C:\\work\\demo.inf\nTesting driver package...\nCatalog generation complete."))
@@ -736,6 +738,25 @@ internal static class Tests
             Equal(buttons[0].Top, buttons[2].Top);
             Equal(buttons[0].Margin, buttons[2].Margin);
         }
+    }
+
+    private static void CheckRollbackProfiles()
+    {
+        var backup = new System.Xml.Linq.XElement("AdrenalinBackup");
+        foreach (var name in new[] { "cmdb.blb", "gallery.blb", "GExDb.blb", "gmdb.blb" })
+            backup.Add(new System.Xml.Linq.XElement("Profile", new System.Xml.Linq.XAttribute("name", name),
+                new System.Xml.Linq.XAttribute("sha256", new string('A', 64))));
+        var live = new System.Xml.Linq.XElement(backup);
+        Equal(false, AdrenalinRollback.OfferCurrentProfiles(backup, live));
+        live.Elements().Last().SetAttributeValue("sha256", new string('B', 64));
+        Equal(true, AdrenalinRollback.OfferCurrentProfiles(backup, live));
+        Equal(false, AdrenalinRollback.SameGameDatabase(@" ""has_upscaling_profile"": ""TRUE""", @" ""has_upscaling_profile"": ""FALSE"""));
+        Equal(false, AdrenalinRollback.SameGameDatabase(@" ""userprofiletype"": 4", @" ""userprofiletype"": -1"));
+        live.Elements().First().Remove();
+        Equal(false, AdrenalinRollback.OfferCurrentProfiles(backup, live));
+        live.Add(new System.Xml.Linq.XElement(live.Elements().Last()));
+        Equal(false, AdrenalinRollback.OfferCurrentProfiles(backup, live));
+        Console.WriteLine("PASS Finesse.RollbackProfiles.v1");
     }
 
     private static void CheckSoftwareRollback()

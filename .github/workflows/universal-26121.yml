@@ -23,6 +23,8 @@ jobs:
           path: second
       - name: Run isolated tests and compare independent builds
         shell: pwsh
+        env:
+          FINESSE_RUNNER: ${{ runner.environment }}
         run: |
           $ErrorActionPreference = 'Stop'
           $hashes = foreach ($tree in 'first','second') {
@@ -31,12 +33,24 @@ jobs:
             & "./$tree/Universal/build.ps1" | Out-Host
             $testLog = @(Get-Item "$tree/Rebuild-*/Tests.log")
             if ($testLog.Count -ne 1 -or !(Select-String -LiteralPath $testLog[0].FullName -Pattern '^PASS Finesse\.DualCatalog\.v1$' -Quiet)) {throw 'Missing catalog regression checks'}
+            if (!(Select-String -LiteralPath $testLog[0].FullName -Pattern '^PASS Finesse\.RollbackProfiles\.v1$' -Quiet)) {throw 'Missing profile regression checks'}
             $exe = @(Get-Item "$tree/Rebuild-*/Unsigned/Finesse.exe")
             if ($exe.Count -ne 1 -or $exe[0].VersionInfo.FileVersion -ne '26.12.1.0') {throw 'Invalid output'}
             if ((Get-AuthenticodeSignature $exe[0].FullName).Status -ne 'NotSigned') {throw 'Expected unsigned file'}
             (Get-FileHash $exe[0].FullName).Hash
           }
           if ($hashes.Count -ne 2 -or $hashes[0] -ne $hashes[1]) {throw 'Build hashes differ'}
+          if ($env:FINESSE_RUNNER -ne 'github-hosted') { throw 'Disposable Windows runner required' }
+          $fixture = Join-Path $env:RUNNER_TEMP 'FinesseMembership'
+          $files = New-Item -ItemType Directory -Path "$fixture/files"
+          1..14 | ForEach-Object { [guid]::NewGuid().ToString() | Set-Content "$files/$_.txt" }
+          New-FileCatalog -Path $files.FullName -CatalogFilePath "$fixture/active.cat" -CatalogVersion 2.0 | Out-Null
+          [guid]::NewGuid().ToString() | Set-Content "$files/extra.txt"
+          New-FileCatalog -Path $files.FullName -CatalogFilePath "$fixture/original.cat" -CatalogVersion 2.0 | Out-Null
+          $test = Get-Item 'first/Rebuild-*/Finesse/Applications/QA/Tests.exe'
+          $log = & $test.FullName --hosted-membership
+          $log | Out-Host
+          if ($LASTEXITCODE -or $log -cnotcontains 'PASS Finesse.WindowsMembership.v1') {throw 'Windows catalog membership failed'}
           New-Item -ItemType Directory -Path proof | Out-Null
           Copy-Item 'first/Rebuild-*/Unsigned/Finesse.exe' proof
           [ordered]@{
@@ -46,6 +60,8 @@ jobs:
             SourceCommit=$env:GITHUB_SHA
             Signed=$false
             CatalogRegression='Finesse.DualCatalog.v1'
+            WindowsMembership='Finesse.WindowsMembership.v1'
+            RollbackProfiles='Finesse.RollbackProfiles.v1'
             SeparateSourceTrees=$true
             Match=$true
             FirstSha256=$hashes[0]

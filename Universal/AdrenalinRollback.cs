@@ -572,7 +572,29 @@ internal sealed class AdrenalinRollback
         return index < 0 ? null : Releases[index];
     }
 
-    internal string PrepareRecovery()
+    // Keep this attempt's snapshot in memory. Never select an unrelated recovery by timestamp.
+    internal sealed class Recovery
+    {
+        internal string Folder;
+        internal AdrenalinRollback CurrentProfiles;
+    }
+
+    internal static bool OfferCurrentProfiles(XElement saved, XElement current)
+    {
+        var entries = current.Elements("Profile").ToArray();
+        if (entries.Length != ProfileFiles.Length) return false;
+        bool different = false;
+        foreach (string name in ProfileFiles)
+        {
+            var matches = entries.Where(p => (string)p.Attribute("name") == name).ToArray();
+            if (matches.Length != 1 || String.IsNullOrEmpty((string)matches[0].Attribute("sha256"))) return false;
+            if (!saved.Elements("Profile").Any(p => (string)p.Attribute("name") == name &&
+                (string)p.Attribute("sha256") == (string)matches[0].Attribute("sha256"))) different = true;
+        }
+        return different;
+    }
+
+    internal Recovery PrepareRecovery()
     {
         var current = new[] { Current(0), Current(1) };
         string log = FinesseRuntime.WorkspacePath(Path.Combine(DriverBackup.FinesseRoot(), "Reports",
@@ -594,7 +616,12 @@ internal sealed class AdrenalinRollback
         }
         CaptureProfiles(ProfileFolder(), log, snapshot);
         snapshot.Save(Path.Combine(log, "PreviousSoftware.xml"));
-        return log;
+        ValidateProfiles(log, snapshot);
+        return new Recovery {
+            Folder = log,
+            CurrentProfiles = OfferCurrentProfiles(profiles, snapshot)
+                ? new AdrenalinRollback(release, log, snapshot, null) : null
+        };
     }
 
     private static string RecoveryMsi(string log, Release release, int component)
@@ -784,12 +811,16 @@ internal sealed class AdrenalinRollback
         return !drift;
     }
 
-    internal bool RestoreProfilesAndOpen(string approvedHash, Action<string> report, Func<bool> confirmRetry)
+    internal bool RestoreProfilesAndOpen(string approvedHash, AdrenalinRollback current, Action<string> report, Func<bool> confirmRetry)
     {
         string manifest = FinesseRuntime.WorkspacePath(Path.Combine(folder, Manifest));
         if (DriverBackup.Hash(manifest) != approvedHash || !Installed(release, 0) || !Installed(release, 1))
             throw new InvalidDataException("The restored AMD Software registrations could not be confirmed.");
-        return ApplyProfiles(report, confirmRetry);
+        if (current == null) return ApplyProfiles(report, confirmRetry);
+        if (current.release != release || !OfferCurrentProfiles(profiles, current.profiles))
+            throw new InvalidDataException(Strings.Get("profileChanged"));
+        ValidateProfiles(current.folder, current.profiles);
+        return current.ApplyProfiles(report, confirmRetry);
     }
 
     private bool ApplyProfiles(Action<string> report, Func<bool> confirmRetry)

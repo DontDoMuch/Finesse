@@ -1652,7 +1652,7 @@ internal sealed class PreviewForm : Form
         SetActions();
         try
         {
-            string recovery = null;
+            AdrenalinRollback.Recovery recovery = null;
             if (software != null)
             {
                 if (AdrenalinRollback.RestartPending(selected))
@@ -1744,8 +1744,9 @@ internal sealed class PreviewForm : Form
         return await worker;
     }
 
-    private async Task FinishSoftwareRestoreAsync(BackupReceipt backup, AdrenalinRollback software, string recovery)
+    private async Task FinishSoftwareRestoreAsync(BackupReceipt backup, AdrenalinRollback software, AdrenalinRollback.Recovery snapshot)
     {
+        string recovery = snapshot.Folder;
         choiceHeading.Text = Strings.Get("restoreApps");
         choiceDescription.Text = String.Format(Strings.Get("restoreWait"), "AMD Software");
         try
@@ -1775,13 +1776,17 @@ internal sealed class PreviewForm : Form
             {
                 if (!IsDisposed && exportingBackup) choiceDescription.Text = message;
             });
-            bool opened = await Task.Run(() => software.RestoreProfilesAndOpen(software.ReceiptHash, progress.Report, ConfirmProfileRetry));
+            var current = snapshot.CurrentProfiles;
+            if (current != null && MessageBox.Show(this, Strings.Get("keepCurrentProfiles"), Program.Title,
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1) != DialogResult.Yes)
+                current = null;
+            bool opened = await Task.Run(() => software.RestoreProfilesAndOpen(software.ReceiptHash, current, progress.Report, ConfirmProfileRetry));
             if (IsDisposed) return;
             await RefreshAsync();
             if (IsDisposed) return;
             if (!opened) { ShowDashboardTimeout(false); return; }
             choiceHeading.Text = Strings.Get("restoreComplete");
-            choiceDescription.Text = String.Format(Strings.Get("restoredApps"), software.Description) + " " + Strings.Get("windowOK");
+            choiceDescription.Text = String.Format(Strings.Get(current == null ? "restoredApps" : "keptProfiles"), software.Description) + " " + Strings.Get("windowOK");
         }
         catch (Exception ex)
         {
