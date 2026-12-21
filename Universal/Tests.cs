@@ -1,0 +1,1368 @@
+using System;
+using System.Globalization;
+using System.Drawing;
+using System.Linq;
+using System.Reflection;
+using System.Windows.Forms;
+
+internal static class Tests
+{
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        // Match the application renderer and fail the run instead of prompting to continue.
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+        Control.CheckForIllegalCrossThreadCalls = true;
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+#if FINESSE_INTERNAL
+        if (args.Length == 1 && args[0] == "--check-upgrade-media")
+        {
+            FinesseRuntime.Initialize(typeof(Tests).Assembly.Location);
+            string destination = FinesseRuntime.WorkspacePath(System.IO.Path.Combine(DriverBackup.FinesseRoot(),
+                "Scratch", "UpgradeMedia-" + Guid.NewGuid().ToString("N")));
+            try
+            {
+                AdrenalinRollback.PrepareUpgradeMedia(Console.WriteLine, destination);
+                Console.WriteLine("Verified both AMD 26.11.1 recovery installers from the original outer package.");
+                return 0;
+            }
+            finally
+            {
+                if (System.IO.Directory.Exists(destination))
+                {
+                    foreach (string file in System.IO.Directory.EnumerateFiles(destination)) System.IO.File.Delete(file);
+                    System.IO.Directory.Delete(destination);
+                }
+            }
+        }
+#endif
+#if FINESSE_LOCAL
+        if (args.Length == 1 && args[0] == "--trust-tests") { LocalTrustTests.Run(); return 0; }
+        if (args.Length == 0) LocalTrustTests.Run();
+#endif
+        FinesseRuntime.Initialize(typeof(Tests).Assembly.Location);
+#if FINESSE_INTERNAL
+        // Transport test only. Never dispatch real driver operations from this test session.
+        if (args.Length == 3 && args[0] == "--verify-pending-upgrade")
+        {
+            var current = DeviceProbe.Read();
+            var active = ActivationPreview.Find(current);
+            if (active == null || !active.IsActive(current) || active.CatalogHash != args[1] ||
+                active.RestartPending() || !current.ComponentsReady || !current.AdrenalinVerified ||
+                AdrenalinPreview.RestartPending() || AdrenalinRollback.PendingProfiles() != args[2]) return 13;
+            AdrenalinRollback.VerifyPendingWithoutWritingProfiles(args[2]);
+            Console.WriteLine("Verified all four live profiles without rewriting them. Recovery completed.");
+            return 0;
+        }
+        if (args.Length == 1 && args[0] == "--check-previous-components")
+        {
+            var previous = DeviceProbe.Read();
+            if (previous.Driver != DeviceProbe.PreviousDriver || previous.ProblemCode != 0 ||
+                !previous.PreviousAdrenalinVerified || previous.Matches != 1 ||
+                previous.Backup != BackupStatus.Eligible || previous.InvalidComponents.Length != 0) return 13;
+            Console.WriteLine("Display: {0} {1}, AMD Settings and DVR verified", previous.Driver, previous.PublishedInf);
+            foreach (var child in DeviceProbe.GraphicsChildren(previous.InstanceId))
+                Console.WriteLine("{0} {1} {2} healthy={3}", child.Name, child.Inf, child.Version, child.Healthy);
+            return previous.ComponentsReady ? 0 : 2;
+        }
+        if (args.Length == 4 && args[0] == "--check-profile-samples")
+        {
+            string original = System.IO.File.ReadAllText(args[1]);
+            string changed = System.IO.File.ReadAllText(args[2]);
+            string restored = System.IO.File.ReadAllText(args[3]);
+            Console.WriteLine("Known first-launch changes: {0}. Restored match: {1}.",
+                AdrenalinRollback.KnownGameDrift(original, changed), AdrenalinRollback.SameGameDatabase(original, restored));
+            return AdrenalinRollback.KnownGameDrift(original, changed) &&
+                AdrenalinRollback.SameGameDatabase(original, restored) ? 0 : 13;
+        }
+        if (args.Length == 3 && args[0] == "--install-session")
+        {
+            int expectedStep = 1;
+            return InstallSession.Serve(args[1], args[2], (step, fields) =>
+            {
+                if ((int)step != expectedStep++ || fields.Any(s => s != @"Test data\설치 26.11.2")) return 13;
+                return step == InstallSession.Step.Software ? 3010 : 0;
+            });
+        }
+        if (args.Length == 1 && args[0] == "--test-install-session")
+        {
+            using (var session = new InstallSession())
+            {
+                int[] counts = { 2, 4, 6, 3, 2 };
+                for (int i = 0; i < counts.Length; i++)
+                {
+                    var step = (InstallSession.Step)(i + 1);
+                    int code = session.Run(step, Enumerable.Repeat(@"Test data\설치 26.11.2", counts[i]).ToArray());
+                    Console.WriteLine("Simulation: {0}, result {1}", step, code);
+                    if (code != (i == 4 ? 3010 : 0)) return 13;
+                }
+            }
+            Console.WriteLine("All five simulated steps completed in one elevated process.");
+            return 0;
+        }
+#endif
+#if FINESSE_RELEASE
+        if (args.Length == 1 && args[0] == "--verify-production-catalogs")
+        {
+            foreach (var profile in DeviceProfile.Supported)
+            {
+                var folder = FinesseRuntime.WorkspacePath(System.IO.Path.Combine(System.IO.Path.GetTempPath(), Guid.NewGuid().ToString("N")));
+                System.IO.Directory.CreateDirectory(folder);
+                try { ProductionCatalog.Extract(folder, profile.Name); }
+                finally
+                {
+                    System.IO.File.Delete(System.IO.Path.Combine(folder, "u0206168.cat"));
+                    System.IO.Directory.Delete(folder);
+                }
+            }
+            return 0;
+        }
+#endif
+        if (args.Length == 1 && args[0] == "--check-desktop-workspace")
+        {
+            Equal(DriverBackup.FinesseRoot(), FinesseRuntime.ResolveInteractiveWorkspace());
+            Console.WriteLine("The Windows desktop account resolves to the launch workspace.");
+            return 0;
+        }
+#if FINESSE_INTERNAL
+        if (args.Length == 2 && args[0] == "--capture-current-software" ||
+            args.Length == 3 && args[0] == "--import-legacy-software")
+        {
+            var device = DeviceProbe.Read();
+            var backup = BackupReceipt.List(System.IO.Path.Combine(DriverBackup.FinesseRoot(), "Backups"), device.InstanceId)
+                .First(item => System.IO.Path.GetFileName(item.Folder) == args[1]);
+            if (args.Length == 2 && !DriverRestore.CheckBackup(backup, device))
+                throw new Exception("The selected backup does not match the active driver.");
+            var software = AdrenalinRollback.Capture(backup, args.Length == 3 ? args[2] : null);
+            if (software == null) throw new Exception("The selected backup has no matching installed AMD Software.");
+            Console.WriteLine("{0}. Saved profiles: {1}.", software.Description, software.ProfileCount);
+            return 0;
+        }
+        if (args.Length == 2 && args[0] == "--check-restore-candidate")
+        {
+            var device = DeviceProbe.Read();
+            var backup = BackupReceipt.List(System.IO.Path.Combine(DriverBackup.FinesseRoot(), "Backups"), device.InstanceId)
+                .First(item => item.PublishedInf == args[1]);
+            DriverRestore.CheckBackup(backup, null);
+            Console.WriteLine("Verified compatible restore candidate directly from the backup files: " + backup);
+            return 0;
+        }
+        if (args.Length == 3 && args[0] == "--export-backup")
+            return DriverBackup.RunWorker(args[1], args[2]);
+        if (args.Length == 1 && args[0] == "--backup-current")
+        {
+            var before = DeviceProbe.Read();
+            string folder = DriverBackup.Export(before, verifying => Console.WriteLine(verifying ? "Verifying backup" : "Exporting driver"));
+            var saved = BackupReceipt.List(System.IO.Path.GetDirectoryName(folder), before.InstanceId)
+                .Single(entry => entry.Folder == folder && entry.DriverVersion == before.Driver && entry.PublishedInf == before.PublishedInf);
+            saved.Verify();
+            Console.WriteLine("Verified {0} {1} in {2}", before.Driver, before.PublishedInf, folder);
+            return 0;
+        }
+        if (args.Length == 2 && (args[0] == "--check-install" || args[0] == "--verify-after-reboot"))
+        {
+            var device = DeviceProbe.Read();
+            var plan = ActivationPreview.Find(device);
+            if (plan == null || !plan.IsActive(device) || plan.CatalogHash != args[1] || plan.RestartPending() ||
+                !device.ComponentsReady || !device.AdrenalinVerified || AdrenalinPreview.RestartPending() ||
+                AdrenalinRollback.UpgradeNeedsResume() || AdrenalinRollback.PendingProfiles() != null ||
+                DeviceRules.Needed(device) != InstallNeed.None)
+            {
+                Console.Error.WriteLine("Incomplete installation, pending restart or unexpected catalog.");
+                return 13;
+            }
+            string frontend = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                @"AMD\CNext\CNext\RadeonSoftware.exe");
+            AmdExtraction.VerifyAmdSignature(frontend);
+            var evidence = new System.Xml.Linq.XElement("FinesseVerification",
+                new System.Xml.Linq.XAttribute("boot", ActivationPreview.BootTime()),
+                new System.Xml.Linq.XAttribute("catalog", plan.CatalogHash),
+                new System.Xml.Linq.XAttribute("driver", device.Driver),
+                new System.Xml.Linq.XAttribute("inf", device.PublishedInf),
+                new System.Xml.Linq.XAttribute("problem", device.ProblemCode),
+                new System.Xml.Linq.XAttribute("settings", DeviceProbe.MsiVersion(DeviceProbe.Products[0])),
+                new System.Xml.Linq.XAttribute("dvr", DeviceProbe.MsiVersion(DeviceProbe.Products[1])));
+            var bound = DeviceProbe.GraphicsChildren(device.InstanceId).ToArray();
+            if (bound.Length != 4 || bound.Any(c => c.Generic || !c.Healthy || c.Version != DeviceRules.Target)) return 13;
+            foreach (var c in bound)
+                evidence.Add(new System.Xml.Linq.XElement(c.Name, c.Inf));
+            if (args[0] == "--verify-after-reboot")
+            {
+                bool software;
+                string report = plan.VerifyRestart(device, out software);
+                if (report == null) { Console.Error.WriteLine("No new boot since activation."); return 3; }
+                evidence.Add(new System.Xml.Linq.XElement("ActivationReceipt", report));
+            }
+            string target = FinesseRuntime.WorkspacePath(System.IO.Path.Combine(DriverBackup.FinesseRoot(), "Reports",
+                (args[0] == "--verify-after-reboot" ? "Postboot-" : "Installed-") + Guid.NewGuid().ToString("N") + ".xml"));
+            evidence.Save(target);
+            Console.WriteLine(evidence);
+            Console.WriteLine(target);
+            return 0;
+        }
+        if (args.Length == 1 && args[0] == "--check-installed-adrenalin")
+        {
+            var device = DeviceProbe.Read();
+            Console.WriteLine("Expected Adrenalin and DVR versions installed: " + device.AdrenalinVerified);
+            Console.WriteLine("Install selection: " + DeviceRules.Needed(device));
+            return device.AdrenalinVerified ? 0 : 1;
+        }
+        if (args.Length == 3 && args[0] == "--test-software-extraction")
+        {
+            AdrenalinPreview.Prepare(args[1], args[2], Console.WriteLine);
+            return 0;
+        }
+        if (args.Length == 1 && args[0] == "--review-activation")
+        {
+            var device = DeviceProbe.Read();
+            var plan = ActivationPreview.Find(device, verifyPrevious: true);
+            if (plan == null) return 3;
+            Console.WriteLine("{0}: {1}; active and healthy: {2}; SHA-256: {3}",
+                device.Profile, plan.PublishedInf, plan.IsActive(device), plan.CatalogHash);
+            return 0;
+        }
+        if (args.Length == 1 && args[0] == "--prepare-fresh-stage")
+        {
+            long next = 0;
+            Console.WriteLine("Getting and verifying the AMD package");
+            string original;
+            using (var package = AmdPackage.Acquire((phase, bytes, total) =>
+            {
+                if (bytes == 0) Console.WriteLine(phase);
+                if (phase == AmdTransferPhase.Downloading && bytes >= next)
+                {
+                    Console.WriteLine("Downloaded {0} / {1} bytes", bytes, total);
+                    next = bytes + 100000000;
+                }
+            }))
+            {
+                Console.WriteLine("Extracting and verifying original AMD files");
+                original = AmdExtraction.Extract(package, (phase, done, total) =>
+                {
+                    if (done == 0 || done == total) Console.WriteLine("{0}: {1}/{2}", phase, done, total);
+                });
+            }
+            string profile = DeviceProbe.Read().Profile;
+            Console.WriteLine("Preparing " + profile);
+            string candidate = AmdCandidate.Prepare(original, profile, (done, total) => { });
+            Console.WriteLine("Generating catalog");
+            string catalog = DriverCatalog.Generate(candidate, profile, (phase, done, total) =>
+            {
+                if (done == 0 || done == total) Console.WriteLine("{0}: {1}/{2}", phase, done, total);
+            });
+            string signed = CatalogSigning.SignIsolatedCopy(catalog, () => Console.WriteLine("Checking the test signature"));
+            var paths = new System.Xml.Linq.XElement("Inputs",
+                new System.Xml.Linq.XAttribute("original", original), new System.Xml.Linq.XAttribute("candidate", candidate),
+                new System.Xml.Linq.XAttribute("signedCatalog", signed));
+            paths.Save(System.IO.Path.Combine(DriverBackup.FinesseRoot(), "InternalFreshStage", "Inputs.xml"));
+            Console.WriteLine(paths);
+            return 0;
+        }
+        if (args.Length == 4 && args[0] == "--stage-driver-preview")
+            return StagingPreview.Run(args[1], args[2], args[3]);
+#endif
+        if (args.Length == 1 && args[0] == "--audit-installed-catalog")
+        {
+            var audit = InstalledCatalogAudit.Check(DeviceProbe.Read(), (done, total) => { });
+            Console.WriteLine("{0}: AMD registered {1}/14; active registered {2}/14; active Authenticode 0x{3:X8}; bridge matches: {4}; separate bridge package: {5}\n{6}",
+                audit.PublishedInf, audit.OriginalMembers, audit.ActiveMembers, audit.ActiveCatalogPolicy,
+                audit.BridgeCatalogMatches, audit.BridgeCatalogInSeparatePackage, audit.Report);
+            return 0;
+        }
+        if (args.Length == 3 && args[0] == "--check-catalogs")
+        {
+            string signed = CatalogSigning.SignIsolatedCopy(System.IO.Path.Combine(args[2], "u0206168.cat"), () => { });
+            var check = CatalogPreflight.Check(args[1], args[2], signed, AmdCandidate.Profiles[0], (done, total) => { });
+            Console.WriteLine("Original: {0}/14; preview: {1}/14; original driver policy: 0x{2:X8}; local Authenticode: 0x{3:X8}; local driver policy: 0x{4:X8}\n{5}",
+                check.OriginalMembers, check.PreparedMembers, check.OriginalDriverPolicy, check.LocalAuthenticodePolicy, check.LocalDriverPolicy, check.Report);
+            Equal(14, check.OriginalMembers);
+            Equal(14, check.PreparedMembers);
+            return 0;
+        }
+        if (args.Length == 2 && args[0] == "--sign-catalog-preview")
+        {
+            Console.WriteLine(CatalogSigning.SignIsolatedCopy(args[1], () => Console.WriteLine("Checking signature and Windows trust")));
+            return 0;
+        }
+        if (args.Length == 3 && args[0] == "--generate-catalog")
+        {
+            Console.WriteLine(DriverCatalog.Generate(args[1], args[2], (phase, done, total) =>
+            {
+                if (done == 0 || done == total) Console.WriteLine("{0}: {1}/{2}", phase, done, total);
+            }));
+            return 0;
+        }
+        if (args.Length == 2 && args[0] == "--verify-profile-recipes")
+        {
+            foreach (string profile in AmdCandidate.Profiles)
+                Console.WriteLine("{0}: {1}", profile, AmdCandidate.VerifyRecipe(args[1], profile));
+            return 0;
+        }
+        if (args.Length == 3 && args[0] == "--prepare-candidate")
+        {
+            Console.WriteLine(AmdCandidate.Prepare(args[1], args[2], (done, total) =>
+            {
+                if (done == 0 || done == total) Console.WriteLine("{0}/{1} candidate files", done, total);
+            }));
+            return 0;
+        }
+        if (args.Length == 2 && args[0] == "--extract-original")
+        {
+            using (var package = AmdPackage.OpenVerified(args[1], (phase, count) =>
+            {
+                if (count == 0) Console.WriteLine(phase);
+            }))
+            {
+                string result = AmdExtraction.Extract(package, (phase, done, total) =>
+                {
+                    if (done == 0 || done == total || phase == AmdExtractionPhase.Extracting)
+                        Console.WriteLine("{0}: {1}/{2}", phase, done, total);
+                });
+                Console.WriteLine(result);
+            }
+            return 0;
+        }
+        Equal(195, AmdExtraction.Inventory().Count);
+        string root = DriverBackup.FinesseRoot();
+        string apps = System.IO.Path.Combine(root, "Applications");
+        string downloads = System.IO.Path.GetDirectoryName(root);
+        Equal(true, FinesseRuntime.IsDownload(System.IO.Path.Combine(downloads, "BYOF-Finesse", "Finesse-26.11.2-Universal.exe"), root));
+        Equal(true, FinesseRuntime.IsDownload(System.IO.Path.Combine(downloads, "Release", "Tester", "Finesse.exe"), root));
+        Equal(true, FinesseRuntime.IsDownload(System.IO.Path.Combine(root, "Finesse.exe"), root));
+        Equal(false, FinesseRuntime.IsDownload(System.IO.Path.Combine(root, "Backups", "Finesse.exe"), root));
+        Equal(false, FinesseRuntime.IsDownload(System.IO.Path.Combine(apps, "hash", "Finesse.exe"), root));
+        Equal(false, FinesseRuntime.IsDownload(System.IO.Path.Combine(downloads + "-old", "Finesse.exe"), root));
+        Equal(false, FinesseRuntime.IsDownload(System.IO.Path.Combine(downloads, "Release", "..", "..", "Finesse.exe"), root));
+        Equal(true, FinesseRuntime.IsDownload(System.IO.Path.Combine(downloads, "Finesse (1).exe"), root));
+        Equal(false, FinesseRuntime.IsDownload(System.IO.Path.Combine(downloads, "Finesse.zip"), root));
+        Equal(false, FinesseRuntime.IsDownload(System.IO.Path.Combine(apps, "Finesse.exe"), root));
+        Equal(false, FinesseRuntime.IsDownload(System.IO.Path.Combine(downloads, "..", "Finesse.exe"), root));
+        Equal(true, FinesseRuntime.IsUnder(apps, typeof(Tests).Assembly.Location));
+        Equal(false, FinesseRuntime.IsUnder(apps, System.IO.Path.Combine(apps + "-old", "Finesse.exe")));
+        Equal(false, FinesseRuntime.IsUnder(apps, System.IO.Path.Combine(apps, "..", "Finesse.exe")));
+        Equal(false, FinesseRuntime.IsUnder(apps, "Finesse.exe"));
+        string otherRoot = System.IO.Path.Combine(System.IO.Path.GetPathRoot(root), "Users", "OtherFinesseUser", "Downloads", "Finesse");
+        string renamed = System.IO.Path.Combine(apps, "Internal", "Finesse (1).exe");
+        Equal(root, FinesseRuntime.SelectWorkspace(renamed, root, () => { throw new Exception("Unexpected desktop lookup."); }));
+        Equal(root, FinesseRuntime.SelectWorkspace(renamed, otherRoot, () => root));
+        Equal(otherRoot, FinesseRuntime.SelectWorkspace(renamed, otherRoot, null));
+        Equal(true, FinesseRuntime.IsUnder(apps, renamed));
+        Equal(System.IO.Path.Combine(root, "Scratch"), Environment.GetEnvironmentVariable("TEMP"));
+        Equal(Environment.GetEnvironmentVariable("TEMP"), Environment.GetEnvironmentVariable("TMP"));
+        Equal(true, DeviceProbe.SoftwareMatches("10, 01, 02, 2112", true, true));
+        Equal(false, DeviceProbe.SoftwareMatches("10.01.02.2112", true, false));
+        Equal(false, DeviceProbe.SoftwareMatches("10.01.02.2112", false, true));
+        Equal(false, DeviceProbe.SoftwareMatches(null, true, true));
+        Equal(false, DeviceProbe.SoftwareMatches("10.01.02.2000", true, true));
+        var sampleDevice = new DeviceSnapshot { Driver = DeviceRules.Target, ProblemCode = 0 };
+        Equal(InstallNeed.Software, DeviceRules.Needed(sampleDevice));
+        sampleDevice.AdrenalinVerified = true;
+        Equal(InstallNeed.None, DeviceRules.Needed(sampleDevice));
+        sampleDevice.NeedsProfileUpdate = true;
+        Equal(InstallNeed.Driver, DeviceRules.Needed(sampleDevice));
+        sampleDevice.NeedsProfileUpdate = false;
+        sampleDevice.ProblemCode = 43;
+        Equal(InstallNeed.Driver, DeviceRules.Needed(sampleDevice));
+        sampleDevice.Driver = "32.0.32015.16001";
+        sampleDevice.ProblemCode = 0;
+        Equal(InstallNeed.Driver, DeviceRules.Needed(sampleDevice));
+        sampleDevice.AdrenalinVerified = false;
+        Equal(InstallNeed.Both, DeviceRules.Needed(sampleDevice));
+#if FINESSE_INTERNAL
+        CheckInternalInstallRules();
+        var children = new[] { "AMDOCL", "AMDOGL", "AMDVLK", "AMDWIN" }.Select(name =>
+            new DeviceProbe.GraphicsChild { Name = name, Healthy = true, Inf = "oem44.inf", Version = DeviceRules.Target }).ToArray();
+        Equal(0, DeviceProbe.InvalidComponents(children, c => true).Length);
+        Equal("AMDWIN", DeviceProbe.InvalidComponents(children.Take(3), c => true).Single());
+        Equal("AMDOCL", DeviceProbe.InvalidComponents(children.Concat(children.Take(1)), c => true).Single());
+        Equal("AMDOGL", DeviceProbe.InvalidComponents(children, c => c.Name != "AMDOGL").Single());
+        Equal(4, DeviceProbe.InvalidComponents(children, c => true, DeviceProbe.PreviousDriver).Length);
+        Equal(40, DeviceProbe.ComponentInventory(DeviceProbe.PreviousDriver).Count);
+        Equal("amdwin/amdwin-u0206030.inf", DeviceProbe.ComponentFile("AMDWIN", DeviceProbe.PreviousDriver));
+        Equal("amdwin/amdwin-u0206168.inf", DeviceProbe.ComponentFile("AMDWIN", DeviceRules.Target));
+        children[0].Healthy = false;
+        children[1].Version = "0";
+        children[2].Inf = "c_swcomponent.inf";
+        Equal(2, DeviceProbe.InvalidComponents(children, c => true).Length);
+        Equal(false, ActivationPreview.DifferentBoot(null, "boot"));
+        Equal(false, ActivationPreview.DifferentBoot("boot", "boot"));
+        Equal(true, ActivationPreview.DifferentBoot("old", "new"));
+        Equal("AMDOCL", DeviceProbe.ComponentName(@"SWD\DRIVERENUM\amdocl&5&test"));
+        Equal(null, DeviceProbe.ComponentName(@"SWD\DRIVERENUM\AMDOCL_OTHER&5&test"));
+        Equal(null, DeviceProbe.ComponentName(@"PCI\DRIVERENUM\AMDOCL&5&test"));
+        Equal(true, new DeviceProbe.GraphicsChild { Inf = "C_SWCOMPONENT.INF" }.Generic);
+        Equal(false, new DeviceProbe.GraphicsChild { Inf = "oem44.inf" }.Generic);
+        CheckRestoreStaging();
+        CheckRestoreProgress();
+        CheckSoftwareRollback();
+#endif
+        var catalogActivity = new System.Collections.Generic.List<string>();
+        using (var sample = new System.IO.StringReader("Processing directory (C:\\work) file (demo.sys)\nParsing INF: C:\\work\\demo.inf\nTesting driver package...\nCatalog generation complete."))
+            DriverCatalog.ReadInf2CatOutput(sample, (phase, file) => catalogActivity.Add(phase + ":" + file)).GetAwaiter().GetResult();
+        Equal("ReadingFile:demo.sys,ReadingInf:demo.inf,TestingPackage:,WritingCatalog:", String.Join(",", catalogActivity));
+        var extractionPercent = new System.Collections.Generic.List<int>();
+        using (var sample = new System.IO.StringReader("Archive has 22% notes\r   0%\b\b  12%\r  8%\r  55% package\r100%"))
+            AmdExtraction.ReadExtractorOutput(sample, extractionPercent.Add).GetAwaiter().GetResult();
+        Equal("0,12,55,100", String.Join(",", extractionPercent));
+        Equal(false, PortableDependencies.ApprovedToolUri(new Uri("https://release-assets.githubusercontent.com.example.net/github-production-release-asset-123")));
+        Equal(true, PortableDependencies.ApprovedToolUri(new Uri("https://release-assets.githubusercontent.com/github-production-release-asset/466446150/4f51ebfc-9976-48d8-ac7f-505ef5061407")));
+        Equal(false, PortableDependencies.ApprovedToolUri(new Uri("https://release-assets.githubusercontent.com/github-production-release-asset/123/file")));
+        if (args.Length == 1 && args[0] == "--amd-head")
+        {
+            using (var response = AmdPackage.OpenResponse("HEAD"))
+            {
+                Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+                Equal(AmdPackage.Bytes, response.ContentLength);
+                Console.WriteLine("AMD HTTPS headers verified: {0} bytes.", response.ContentLength);
+            }
+            return 0;
+        }
+        if (args.Length == 3 && args[0] == "--verify-export")
+        {
+            DriverBackup.VerifyExport(args[1], args[2]);
+            Console.WriteLine("Existing export verified.");
+            return 0;
+        }
+        var go1 = DeviceRules.Profile("PCI\\VEN_1002&DEV_15BF&SUBSYS_381217AA&REV_04\\x");
+        var goS = DeviceRules.Profile("PCI\\VEN_1002&DEV_15BF&SUBSYS_380C17AA&REV_04\\x");
+        var go2 = DeviceRules.Profile("PCI\\VEN_1002&DEV_150E&SUBSYS_381C17AA&REV_C5\\x");
+        Equal("Legion Go 1", go1.Name);
+#if FINESSE_LOCAL
+        Equal(false, LocalRelease.VerifyPublisher(typeof(Tests).Assembly.Location));
+        foreach (var selected in DeviceProfile.Supported) {
+        string localFolder = System.IO.Path.Combine(DriverBackup.FinesseRoot(), Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(localFolder);
+        try
+        {
+            string template = LocalRelease.Extract(localFolder, selected.Name);
+            Equal(LocalRelease.HashFor(selected.Name), DriverBackup.Hash(template));
+            var local = new InstallSession.Sequence();
+            Equal(true, local.Accept(InstallSession.Step.Stage, new[] { "original", "candidate", template, LocalRelease.HashFor(selected.Name) }));
+            var signedDigest = new string('A',64);
+            local.BindSignedCatalog(signedDigest);
+            Equal(false, local.Accept(InstallSession.Step.Activate, new[] { "id", "inf", LocalRelease.HashFor(selected.Name), "gpu", "old", "version" }));
+            Equal(true, local.Accept(InstallSession.Step.Activate, new[] { "id", "inf", signedDigest, "gpu", "old", "version" }));
+        }
+        finally
+        {
+            System.IO.File.Delete(System.IO.Path.Combine(localFolder, "u0206168.cat"));
+            System.IO.Directory.Delete(localFolder); }
+        }
+#endif
+#if FINESSE_RELEASE
+        string fixtureInf = System.IO.Path.Combine(System.IO.Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".inf");
+        try
+        {
+            System.IO.File.WriteAllText(fixtureInf, "CatalogFile=" + System.IO.Path.GetFileNameWithoutExtension(fixtureInf) + ".cat");
+            bool refused = false;
+            try { ProductionCatalog.RequireRestorePublisher(fixtureInf); }
+            catch (System.IO.InvalidDataException ex) { refused = ex.Message == Strings.Get("backupPublisher"); }
+            Equal(true, refused);
+            Equal(true, System.IO.File.Exists(fixtureInf));
+        }
+        finally { System.IO.File.Delete(fixtureInf); }
+#endif
+        Equal("AMD Radeon(TM) 780M", go1.GraphicsName);
+#if FINESSE_GO1_ONLY
+        Equal(1, DeviceProfile.Supported.Length);
+        Equal("Go1", go1.Suffix);
+        Equal(null, goS);
+        Equal(null, go2);
+#else
+        Equal("Legion Go S (Z1 Extreme)", goS.Name);
+        Equal("Legion Go 2 (Z2 Extreme)", go2.Name);
+        Equal(go1.GraphicsName, goS.GraphicsName);
+        Equal("AMD Radeon(TM) 890M Graphics", go2.GraphicsName);
+        Equal(DeviceProfile.Supported[0].Device, DeviceProfile.Supported[1].Device);
+        Equal(DeviceProfile.Supported[0].Revision, DeviceProfile.Supported[1].Revision);
+        Equal(DeviceProfile.Supported[0].Family, DeviceProfile.Supported[1].Family);
+        Equal(false, DeviceProfile.Supported[0].HardwareId == DeviceProfile.Supported[1].HardwareId);
+#endif
+        for (int i = 0; i < AmdCandidate.Profiles.Length; i++)
+        {
+            var policy = AmdProfilePolicies.ForProfile(i);
+            foreach (string expected in new[] { "dvr_ui_component_na,%REG_SZ%,true",
+                "cpumetrics_ui_component_NA,%REG_SZ%,false", "AdvancedMetrics_NA,%REG_SZ%,false",
+                "InitDelay,%REG_DWORD%,0x0000000A", "ShowRSOverlay,%REG_SZ%,false" })
+                Equal(1, policy.Count(row => row == "HKR,," + expected));
+            Equal(1, policy.Count(row => row.StartsWith("HKR,,InitDelay,", StringComparison.OrdinalIgnoreCase)));
+            var profileName = AmdCandidate.Profiles[i];
+            Equal(false, AmdCandidate.IsPreviousProfile(profileName, AmdCandidate.ExpectedFiles(profileName)["u0206168.inf"]));
+            Equal(true, AmdCandidate.IsPreviousProfile(profileName, new[] {
+                "B07D5032DEDD90D1ACCDCC6791836061A0A66F0CF33BDBF98988863D05EEB7DD",
+                "5F0E693B719625188B92DBFF1EC77240F49C0D006ACC083FA9E7D1D57CD50459",
+                "9E93B397ABFC27FE13F03042D25B4C1B5A1C6FFAA1C3FE9B405B5D2D2E45AF6F" }[i]));
+        }
+        Equal(null, DeviceRules.Profile("PCI\\VEN_1002&DEV_150E&SUBSYS_381C17AA&REV_C4\\x"));
+        Equal(null, DeviceRules.Profile("PCI\\VEN_1002&DEV_15BF&SUBSYS_00000000&REV_04\\x"));
+        Equal(false, DeviceRules.WindowsSupported(1, 19045));
+        Equal(true, DeviceRules.WindowsSupported(1, 22000));
+        Equal(false, DeviceRules.WindowsSupported(3, 26100));
+        Equal(true, DeviceRules.DriverMatches("32.0.32029.2010"));
+        Equal(false, DeviceRules.DriverMatches("32.0.32029.2011"));
+        Equal(true, AmdPackage.ApprovedDownload(new Uri("https://download.amd.com/drivers/" + AmdPackage.FileName)));
+        Equal(false, AmdPackage.ApprovedDownload(new Uri("https://download.amd.com.example.net/drivers/" + AmdPackage.FileName)));
+        Equal(false, AmdPackage.ApprovedDownload(new Uri("http://drivers.amd.com/drivers/" + AmdPackage.FileName)));
+        Equal(false, AmdPackage.ApprovedDownload(new Uri("https://drivers.amd.com/drivers/" + AmdPackage.FileName + "?redirect=1")));
+        using (var sample = new System.IO.MemoryStream(new byte[] { 97, 98, 99 }))
+        {
+            long progress = 0;
+            AmdPackage.VerifyStream(sample, 3, "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD", value => progress = value);
+            Equal(3L, progress);
+            sample.Position = 0;
+            bool rejected = false;
+            try { AmdPackage.VerifyStream(sample, 3, AmdPackage.Sha256, value => { }); }
+            catch (System.IO.InvalidDataException) { rejected = true; }
+            Equal(true, rejected);
+        }
+        var us = CultureInfo.GetCultureInfo("en-US");
+        Equal("100 MB / 1.76 GB", PreviewForm.FormatTransfer(100000000, AmdPackage.Bytes, us));
+        Equal("3:48", PreviewForm.FormatEta(100, 200, 228, us));
+        Equal(null, PreviewForm.FormatEta(10, 100, 0.5, us));
+        Equal("0:00", PreviewForm.FormatEta(100, 100, 3, us));
+        Equal(BackupStatus.Eligible, DeviceRules.Backup(0, "amdwddmg", "oem8.inf"));
+        Equal(BackupStatus.BasicDisplay, DeviceRules.Backup(0, "BasicDisplay", "basicdisplay.inf"));
+        Equal(BackupStatus.Unhealthy, DeviceRules.Backup(43, "amdwddmg", "oem8.inf"));
+        Equal(BackupStatus.Unverified, DeviceRules.Backup(null, "amdwddmg", "oem8.inf"));
+        Equal(BackupStatus.Unverified, DeviceRules.Backup(0, "amdwddmg", null));
+        Equal("es", Strings.Language("es-MX"));
+        Equal("en", Strings.Language("ja-JP"));
+        // Keep the same outer message loop as Finesse. Standalone DoEvents calls
+        // can uninstall the UI synchronization context between async steps.
+        using (var loop = new ApplicationContext())
+        {
+            EventHandler start = null;
+            start = (sender, argsIgnored) => {
+                Application.Idle -= start;
+                try { CheckLanguages(); }
+                finally { loop.ExitThread(); }
+            };
+            Application.Idle += start;
+            Application.Run(loop);
+        }
+        return CheckLive(args);
+    }
+
+    private static void CheckLanguages()
+    {
+        foreach (string culture in new[] { "en-US", "ko-KR", "ru-RU", "fr-FR", "de-DE", "it-IT", "es-MX" })
+        {
+            Console.WriteLine("Checking preview layout and workflow for " + culture);
+            CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.GetCultureInfo(culture);
+            System.Threading.Thread.CurrentThread.CurrentUICulture = CultureInfo.DefaultThreadCurrentUICulture;
+            Equal(8, Strings.Get("steps").Split('|').Length);
+            Equal(true, Strings.Get("choice").Length > 0);
+            Equal(true, Strings.Get("backupPublisher").Length > 0);
+            Equal(true, String.Format(Strings.Get("code"), 43).Contains("43"));
+            Equal(true, String.Format(Strings.Get("componentsExplain"), "OpenCL").Contains("OpenCL"));
+            Equal(true, String.Format(Strings.Get("componentsActive"), "Vulkan").Contains("Vulkan"));
+            var activationText = String.Format(Strings.Get("activateDetails"), "26.11.1", "old.inf", "26.11.2", "new.inf");
+            foreach (var detail in new[] { "26.11.1", "old.inf", "26.11.2", "new.inf" })
+                Equal(true, activationText.Contains(detail));
+            foreach (var key in new[] { "checkMedia", "checkCurrent", "driverPresent", "olderProfile", "driverChange", "appsPresent", "repairNeeded", "repairReason", "mediaFailed", "currentFailed", "prepareRecovery", "downloadRecovery", "prepareFiles", "recoveryFailed", "blockedBy", "installedVersion", "reviewReplacement", "conflictHelp", "verifyRecovery", "waitMsi", "registrationChanged", "reviewAgain", "softwareFailed", "msiBusy", "msiFatal", "softwareStopped", "checkStage", "activeAlready", "stageHint", "activeOK", "afterBootOK", "applyUpdate", "offerSoftware", "activationCancel", "activationFail", "receiptError", "noMedia", "savedApps", "alreadyMatches", "restoreWarning", "restoreAppsWarning", "driverOnlyBackup", "checkHealth", "restoreWorking", "restoreWait", "restartRestore", "resumeRestore", "savingRecovery", "restoreChecking", "verifyVersion", "restoreOK", "restoreFailed", "restoreCancelled", "restoreStopped", "restoreApps", "windowFailed", "restoredApps", "windowOK", "windowCheck", "partialRestore", "recoveryPath" })
+            {
+                var message = Strings.Get(key);
+                Equal(true, !String.IsNullOrWhiteSpace(message));
+                Equal(true, String.Format(message, "26.11.2", 4).Length > 0);
+            }
+            Equal(true, String.Format(Strings.Get("driverChange"), "old.inf", "new.inf").Contains("new.inf"));
+            Equal(true, String.Format(Strings.Get("restoreAppsWarning"), "AMD Settings", 4).Contains("4"));
+            Equal(true, Strings.Get("downloadRecovery").Contains("26.11.1"));
+            CheckActionLayout();
+        }
+    }
+
+    private static int CheckLive(string[] args)
+    {
+        if (Array.IndexOf(args, "--live") >= 0)
+        {
+            var live = DeviceProbe.Read();
+            Console.WriteLine("Windows supported: {0}; candidates: {1}; device: {2}; driver: {3}; code: {4}; Adrenalin verified: {5}; frontend version: {6}; backup eligibility: {7}; published INF: {8}",
+                live.WindowsSupported, live.Matches, live.Profile, live.Driver, live.ProblemCode,
+                live.AdrenalinVerified, live.AdrenalinFileVersion, live.Backup, live.PublishedInf);
+            var backups = BackupReceipt.List(System.IO.Path.Combine(DriverBackup.FinesseRoot(), "Backups"), live.InstanceId);
+            if (backups.Length > 0)
+            {
+                backups[0].Verify();
+                CheckBackupSelector(backups);
+                Console.WriteLine("Live restore selector verified: {0}", backups[0]);
+            }
+#if FINESSE_INTERNAL
+            for (int component = 0; component < DeviceProbe.Products.Length; component++)
+                Console.WriteLine("{0}: {1}, exact match: {2}", AdrenalinPreview.ComponentNames[component],
+                    DeviceProbe.MsiVersion(DeviceProbe.Products[component]), DeviceProbe.HasComponent(component));
+            Console.WriteLine("Adrenalin restart pending: {0}; Settings resume needed: {1}; install selection: {2}",
+                AdrenalinPreview.RestartPending(), AdrenalinRollback.UpgradeNeedsResume(), DeviceRules.Needed(live));
+            Console.WriteLine("26.11.1 recovery installers verified: " + AdrenalinRollback.UpgradeMediaAvailable());
+            var staged = ActivationPreview.Find(live);
+            if (live.Matches == 1)
+                foreach (var child in DeviceProbe.GraphicsChildren(live.InstanceId))
+                    Console.WriteLine("{0} active INF: {1}, version: {2}, healthy: {3}", child.Name, child.Inf, child.Version, child.Healthy);
+            if (staged != null)
+            {
+                DriverRestore.SelectStagedDriver(live.InstanceId, DeviceRules.Target, staged.StoreInf);
+                Console.WriteLine("Verified exact staged activation candidate: {0}", staged.PublishedInf);
+                Console.WriteLine("Unused Finesse packages eligible for cleanup: {0}",
+                    String.Join(",", DriverStoreCleanup.Inspect(live, staged).Select(item => item.Approval)));
+            }
+#endif
+        }
+        Console.WriteLine("Preview checks passed.");
+        return 0;
+    }
+
+    private static void CheckBackupSelector(BackupReceipt[] backups)
+    {
+        using (var form = new PreviewForm(refreshOnShow: false) { Opacity = 0, ShowInTaskbar = false })
+        {
+            form.SetBounds(-10000, -10000, 900, 680);
+            form.Show();
+            var field = BindingFlags.Instance | BindingFlags.NonPublic;
+            typeof(PreviewForm).GetMethod("SetChoice", field).Invoke(form, new object[] { true });
+            typeof(PreviewForm).GetMethod("DisplayBackups", field).Invoke(form, new object[] { backups });
+            var list = (ComboBox)typeof(PreviewForm).GetField("backupList", field).GetValue(form);
+            var description = (Label)typeof(PreviewForm).GetField("choiceDescription", field).GetValue(form);
+            Equal(true, list.Visible);
+            Equal(true, list.Width > 100 && list.Height >= list.Font.Height);
+            Equal(backups.Length, list.Items.Count);
+            Equal(backups[0], list.SelectedItem);
+            Equal(true, description.Text.Contains(backups[0].ToString()));
+            var installSteps = (Label[])typeof(PreviewForm).GetField("steps", field).GetValue(form);
+            var recoverySteps = (Label[])typeof(PreviewForm).GetField("restoreSteps", field).GetValue(form);
+            Equal(0, installSteps.Count(step => step.Parent != null && step.Visible));
+#if FINESSE_INTERNAL
+            Equal(4, recoverySteps.Count(step => step.Visible));
+#else
+            Equal(2, recoverySteps.Count(step => step.Visible));
+#endif
+            var check = (Button)typeof(PreviewForm).GetField("checkBackup", field).GetValue(form);
+            Equal(true, check.Visible && check.Enabled);
+            typeof(PreviewForm).GetMethod("SetChoice", field).Invoke(form, new object[] { false });
+            Equal(false, list.Visible);
+            Equal(0, recoverySteps.Count(step => step.Visible));
+        }
+    }
+
+#if FINESSE_INTERNAL
+    private static void CheckRestoreStaging()
+    {
+        Equal("oem17.inf", DriverRestore.EnsureStaged(() => "oem17.inf", () => { throw new Exception("Unexpected staging."); }));
+        string published = null;
+        Equal("oem81.inf", DriverRestore.EnsureStaged(() => published, () =>
+        {
+            published = "oem81.inf";
+            return 0;
+        }));
+        bool rejected = false;
+        try { DriverRestore.EnsureStaged(() => null, () => 0); }
+        catch (System.IO.InvalidDataException) { rejected = true; }
+        Equal(true, rejected);
+
+        string root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "Finesse-RestoreFixture-" + Guid.NewGuid().ToString("N"));
+        string folder = System.IO.Path.Combine(root, "Backup");
+        string inf = System.IO.Path.Combine(folder, "display.inf");
+        string catalog = System.IO.Path.Combine(folder, "display.cat");
+        string receipt = System.IO.Path.Combine(folder, BackupReceipt.ReceiptName);
+        System.IO.Directory.CreateDirectory(folder);
+        try
+        {
+            System.IO.File.WriteAllText(inf, "[Version]\r\nCatalogFile=display.cat\r\n");
+#if FINESSE_LOCAL
+            System.IO.File.WriteAllBytes(catalog, CatalogSigning.SignContent(LocalRelease.Template("Legion Go 1"), () => {}));
+#else
+            System.IO.File.WriteAllText(catalog, "Catalog fixture");
+#endif
+            BackupReceipt.Save(folder, new DeviceSnapshot { InstanceId = "restore-fixture", PublishedInf = "oem17.inf",
+                Driver = DeviceRules.Target }, new System.Collections.Generic.Dictionary<string, string> {
+                    { "display.inf", DriverBackup.Hash(inf) }, { "display.cat", DriverBackup.Hash(catalog) }
+                });
+            var reviewed = BackupReceipt.List(root, "restore-fixture").Single();
+            Equal(inf, reviewed.VerifyRestorePackage());
+            System.IO.File.AppendAllText(receipt, Environment.NewLine);
+            rejected = false;
+            try { reviewed.VerifyRestorePackage(); }
+            catch (System.IO.InvalidDataException) { rejected = true; }
+            Equal(true, rejected);
+        }
+        finally
+        {
+            foreach (string file in new[] { inf, catalog, receipt, receipt + ".partial" }) System.IO.File.Delete(file);
+            System.IO.Directory.Delete(folder);
+            System.IO.Directory.Delete(root);
+        }
+    }
+
+    private static void CheckRestoreProgress()
+    {
+        string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "Finesse-Progress-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Equal(null, RestoreProgress.Read(path));
+            RestoreProgress.Write(path, "Verifying the backup");
+            Equal("Verifying the backup", RestoreProgress.Read(path));
+            RestoreProgress.Write(path, "Installing AMD DVR");
+            Equal("Installing AMD DVR", RestoreProgress.Read(path));
+        }
+        finally
+        {
+            System.IO.File.Delete(path);
+            System.IO.File.Delete(path + ".partial");
+        }
+
+        var flags = BindingFlags.Static | BindingFlags.NonPublic;
+        var create = typeof(PreviewForm).GetMethod("ActionButton", flags);
+        using (var actions = new FlowLayoutPanel { Width = 1100, WrapContents = false })
+        {
+            var buttons = new[] { Strings.Get("restoreAll"), Strings.Get("restoreChosen"), "Back to summary" }
+                .Select(text => (Button)create.Invoke(null, new object[] { text, false })).ToArray();
+            actions.Controls.AddRange(buttons);
+            typeof(PreviewForm).GetMethod("FitActions", flags).Invoke(null, new object[] { actions, buttons });
+            actions.PerformLayout();
+            Equal(buttons[0].Top, buttons[1].Top);
+            Equal(buttons[0].Top, buttons[2].Top);
+            Equal(buttons[0].Margin, buttons[2].Margin);
+        }
+    }
+
+    private static void CheckSoftwareRollback()
+    {
+        Equal(true, InstallSession.Allowed(0, InstallSession.Step.Stage, 4));
+        Equal(true, InstallSession.Allowed(0, InstallSession.Step.Activate, 6));
+        Equal(true, InstallSession.Allowed(InstallSession.Step.Activate, InstallSession.Step.Software, 3));
+        Equal(false, InstallSession.Allowed(InstallSession.Step.Stage, InstallSession.Step.Software, 2));
+        Equal(false, InstallSession.Allowed(InstallSession.Step.Stage, InstallSession.Step.Stage, 4));
+        Equal(false, InstallSession.Allowed(InstallSession.Step.Components, InstallSession.Step.Activate, 6));
+        Equal(false, InstallSession.Allowed(0, (InstallSession.Step)99, 2));
+        Equal(false, InstallSession.Allowed(0, InstallSession.Step.Software, 4));
+        var sequence = new InstallSession.Sequence();
+        var cached = new InstallSession.Sequence();
+        Equal(true, cached.Accept(InstallSession.Step.Backup, new[] { "oem43.inf", "folder" }));
+        Equal(false, cached.Accept(InstallSession.Step.Components, new[] { "inf", "hash", "child" }));
+        Equal(false, cached.Accept(InstallSession.Step.Activate, new[] { "id", "inf", "hash", "gpu", "other", "version" }));
+        Equal(true, cached.Accept(InstallSession.Step.Activate, new[] { "id", "inf", "hash", "gpu", "OEM43.INF", "version" }));
+        Equal(false, cached.Accept(InstallSession.Step.Activate, new[] { "id", "inf", "hash", "gpu", "oem43.inf", "version" }));
+        Equal(true, cached.Accept(InstallSession.Step.Components, new[] { "inf", "hash", "child" }));
+        Equal(true, cached.Accept(InstallSession.Step.Software, new[] { "inf", "gpu", "recovery" }));
+        Equal(true, sequence.Accept(InstallSession.Step.Backup, new[] { "old", "folder" }));
+        Equal(false, sequence.Accept(InstallSession.Step.Software, new[] { "inf", "gpu" }));
+        Equal(true, sequence.Accept(InstallSession.Step.Stage, new[] { "source", "driver", "file", "hash" }));
+        Equal(false, sequence.Accept(InstallSession.Step.Activate, new[] { "id", "inf", "other", "gpu", "old", "version" }));
+        Equal(true, sequence.Accept(InstallSession.Step.Activate, new[] { "id", "inf", "hash", "gpu", "old", "version" }));
+        Equal(false, sequence.Accept(InstallSession.Step.Components, new[] { "inf", "other", "child" }));
+        Equal(true, sequence.Accept(InstallSession.Step.Components, new[] { "inf", "hash", "child" }));
+        Equal(false, sequence.Accept(InstallSession.Step.Software, new[] { "inf", "other" }));
+        Equal(false, sequence.Accept(InstallSession.Step.Software, new[] { "other", "gpu" }));
+        Equal(true, sequence.Accept(InstallSession.Step.Software, new[] { "inf", "gpu" }));
+        Equal(false, sequence.Accept(InstallSession.Step.Software, new[] { "inf", "gpu" }));
+        const string db = "{\r\n  \"lst_dtc_tsmp_high\": 55,\r\n  \"lst_dtc_tsmp_low\": -77,\r\n  \"userprofiletype\": 5\r\n}";
+        const string firstGame = "        {\n            \"exe_path\": \"a.exe\",\n            \"title\": \"A\"\n        }";
+        string otherGame = firstGame.Replace("a.exe","b.exe").Replace("\"A\"","\"B\"");
+        string thirdGame = firstGame.Replace("a.exe","c.exe").Replace("\"A\"","\"C\"");
+        Func<string[],string> database = rows => "{\n    \"games\": [\n" + String.Join(",\n", rows) + "\n    ]\n}";
+        string fullSet = database(new[] {firstGame,otherGame,thirdGame});
+        string keptSet = database(new[] {firstGame,thirdGame});
+        string reviewed = "B" + Environment.NewLine + "b.exe";
+        Equal(reviewed, AdrenalinRollback.SingleOmission(fullSet, keptSet, path => path == "b.exe"));
+        Equal(reviewed, AdrenalinRollback.SingleOmission(fullSet.Replace("\n","\r\n"), keptSet.Replace("\n","\r\n"), path => true));
+        Equal(true, AdrenalinRollback.SingleOmission(fullSet, database(new[] {otherGame,thirdGame}), path => true) != null);
+        Equal(true, AdrenalinRollback.SingleOmission(fullSet, database(new[] {firstGame,otherGame}), path => true) != null);
+        foreach (string invalid in new[] { fullSet, "{}", "{", keptSet.Replace("\"A\"","\"X\""),
+            database(new[] {thirdGame,firstGame}), database(new[] {thirdGame}), database(new string[0]) })
+            Equal(true, AdrenalinRollback.SingleOmission(fullSet, invalid, path => true) == null);
+        Equal(true, AdrenalinRollback.SingleOmission(fullSet, keptSet, path => false) == null);
+        Equal(true, AdrenalinRollback.SingleOmission(fullSet.Replace("b.exe","a.exe"), keptSet, path => true) == null);
+        Equal(false, AdrenalinRollback.MissingLocalGame(@"\\server\share\missing.exe"));
+        Equal(false, AdrenalinRollback.MissingLocalGame(System.IO.Path.Combine(Environment.SystemDirectory, "cmd.exe")));
+        Equal(false, AdrenalinRollback.MissingLocalGame(System.IO.Path.Combine(Environment.SystemDirectory, @"..\missing.exe")));
+        Equal(true, AdrenalinRollback.SameGameDatabase(db, db.Replace("55", "66").Replace("-77", "88")));
+        Equal(false, AdrenalinRollback.SameGameDatabase(db, db.Replace("type\": 5", "type\": 2")));
+        Equal(false, AdrenalinRollback.SameGameDatabase(db, db.Replace("high", "low")));
+        string weekly = db.Replace("lst_dtc_tsmp_high", "week_played_mins");
+        Equal(true, AdrenalinRollback.SameGameDatabase(weekly, weekly.Replace("55", "0")));
+        Equal(false, AdrenalinRollback.SameGameDatabase(weekly, weekly.Replace("55", "0").Replace("type\": 5", "type\": 2")));
+        Equal(false, AdrenalinRollback.SameGameDatabase(weekly, db));
+        Equal(false, AdrenalinRollback.SameGameDatabase(weekly, weekly.Replace("55", "false")));
+        string withVrs = db.Insert(3, "            \"UniversalVRSMode\": -1,\r\n");
+        Equal(db, AdrenalinRollback.UpgradeComparisonSource(withVrs, db));
+        Equal(withVrs, AdrenalinRollback.UpgradeComparisonSource(withVrs, withVrs));
+        Equal(false, AdrenalinRollback.SameGameDatabase(withVrs, db));
+        foreach (string mode in new[] { "0", "1", "-2" })
+            Equal(false, AdrenalinRollback.SameGameDatabase(
+                AdrenalinRollback.UpgradeComparisonSource(withVrs.Replace("-1", mode), db), db));
+        Equal(false, AdrenalinRollback.SameGameDatabase(AdrenalinRollback.UpgradeComparisonSource(withVrs, db),
+            db.Replace("type\": 5", "type\": 2")));
+        string changed = db.Replace("type\": 5", "type\": 2");
+        Equal(true, AdrenalinRollback.KnownGameDrift(db, changed.Replace("-77", "33")));
+        Equal(false, AdrenalinRollback.KnownGameDrift(changed, db));
+        Equal(false, AdrenalinRollback.KnownGameDrift(db, changed.Replace("high", "low")));
+        Equal(false, AdrenalinRollback.KnownGameDrift(db, changed + " "));
+        Equal(false, AdrenalinRollback.KnownGameDrift(db, db.Replace("55", "45")));
+        const string flags = "{\n \"has_upscaling_profile\": \"FALSE\",\n \"has_framegen_profile\": \"FALSE\"\n}";
+        Equal(true, AdrenalinRollback.KnownGameDrift(flags, flags.Replace("FALSE", "TRUE")));
+        Equal(false, AdrenalinRollback.KnownGameDrift(flags.Replace("FALSE", "TRUE"), flags));
+        int launches = 0, retries = 0;
+        AdrenalinRollback.RequireUpgradeWindow(true);
+        bool windowWarning = false;
+        try {
+            AdrenalinRollback.RequireUpgradeWindow(AdrenalinRollback.CheckLaunch(
+                () => false, () => { throw new Exception("Unexpected comparison"); },
+                () => { throw new Exception("Unexpected prompt"); },
+                () => { throw new Exception("Unexpected write"); }));
+        } catch (AdrenalinRollback.DashboardTimeoutException ex) {
+            windowWarning = ex.Message.Contains(Strings.Get("windowFailed")) &&
+                ex.Message.Contains(Strings.Get("windowCheck")) && !ex.Message.Contains(Strings.Get("profileChanged"));
+        }
+        Equal(true, windowWarning);
+        Equal(true, AdrenalinRollback.CheckLaunch(() => ++launches > 0, () => launches == 2, () => true, () => retries++));
+        Equal(2, launches);
+        Equal(1, retries);
+        foreach (bool consent in new[] { false, true })
+        {
+            retries = 0;
+            bool failed = false;
+            try { AdrenalinRollback.CheckLaunch(() => true, () => false, () => consent, () => retries++); }
+            catch (System.IO.InvalidDataException) { failed = true; }
+            Equal(true, failed);
+            Equal(consent ? 1 : 0, retries);
+        }
+        Equal(-1, AdrenalinRollback.Replacement(0, new string[0], value => null));
+        Equal(0, AdrenalinRollback.Replacement(0, new[] { DeviceProbe.Products[0] }, value => DeviceProbe.Versions[0]));
+        Equal(1, AdrenalinRollback.Replacement(1, new[] { AdrenalinPreview.PreviousDvr }, value => "26.20.26313.2245"));
+        bool blocked = false;
+        try { AdrenalinRollback.Replacement(0, new[] { DeviceProbe.Products[0] }, value => "2030.1.1.1"); }
+        catch (InvalidOperationException) { blocked = true; }
+        Equal(true, blocked);
+    }
+
+    private static void CheckInternalInstallRules()
+    {
+        const string previousSettings = "{9E860308-0949-4D1D-BABD-980EEC7CE8CD}";
+        var conflict = AdrenalinPreview.CheckComponent(0, previousSettings, "2026.1109.2249.2112");
+        Equal("AMD Settings", conflict.Component);
+        Equal(true, conflict.KnownSettings);
+        Equal(false, AdrenalinPreview.CheckComponent(0, previousSettings, "2026.1201.1.2112").KnownSettings);
+        Equal(false, AdrenalinPreview.CheckComponent(0, previousSettings, null).KnownSettings);
+        Equal(false, AdrenalinPreview.CheckComponent(0, "{5926714E-3CA7-41A4-9714-BEACA4022381}", "2026.1109.2249.2112").KnownSettings);
+        var unknownDvr = AdrenalinPreview.CheckComponent(1, DeviceProbe.Products[1], "26.20.26321.1");
+        Equal(conflict, AdrenalinPreview.PreferredConflict(new[] { conflict, null }));
+        Equal(unknownDvr, AdrenalinPreview.PreferredConflict(new[] { conflict, unknownDvr }));
+        var recoveryUrl = new Uri("https://drivers.amd.com/drivers/" + AmdPackage.RecoveryFileName);
+        Equal(true, AmdPackage.ApprovedDownload(recoveryUrl, recovery: true));
+        Equal(false, AmdPackage.ApprovedDownload(recoveryUrl));
+        Equal(null, AdrenalinPreview.CheckComponent(0, DeviceProbe.Products[0], DeviceProbe.Versions[0]));
+        Equal(null, AdrenalinPreview.CheckComponent(1, DeviceProbe.Products[1], DeviceProbe.Versions[1]));
+        Equal("AMD DVR", AdrenalinPreview.CheckComponent(1, DeviceProbe.Products[1], "26.20.26321.1").Component);
+        Equal(null, AdrenalinPreview.CheckComponent(1, "{950E3302-BBCC-4AFE-9834-6AF9B8C8BBE2}", "26.20.26313.2245"));
+
+        var installed = new bool[2];
+        var calls = new System.Collections.Generic.List<int>();
+        var softwareReceipt = new System.Xml.Linq.XElement("AdrenalinInstallation");
+        var mixed = new[] { false, true };
+        Equal(0, AdrenalinPreview.InstallComponents(i => mixed[i], i =>
+        {
+            Equal(0, i);
+            mixed[i] = true;
+            return 0;
+        }, new System.Xml.Linq.XElement("AdrenalinInstallation")));
+        Equal(1618, AdrenalinPreview.InstallComponents(i => false, i =>
+        {
+            Equal(0, i);
+            return 1618;
+        }, softwareReceipt));
+        Equal(3010, AdrenalinPreview.InstallComponents(i => false, i =>
+        {
+            Equal(0, i);
+            return 3010;
+        }, softwareReceipt));
+        Equal(13, AdrenalinPreview.InstallComponents(i => false, i =>
+        {
+            Equal(0, i);
+            return 0;
+        }, softwareReceipt));
+        Equal(AdrenalinPreview.SettingsRestart, AdrenalinPreview.InstallComponents(i => installed[i], i =>
+        {
+            Equal(0, i);
+            return AdrenalinPreview.SettingsRestart;
+        }, softwareReceipt));
+        Equal(1603, AdrenalinPreview.InstallComponents(i => installed[i], i =>
+        {
+            calls.Add(i);
+            if (i == 1) return 1603;
+            installed[i] = true;
+            return 0;
+        }, softwareReceipt));
+        Equal("0,1", String.Join(",", calls));
+        calls.Clear();
+        Equal(3010, AdrenalinPreview.InstallComponents(i => installed[i], i =>
+        {
+            calls.Add(i);
+            installed[i] = true;
+            return 3010;
+        }, softwareReceipt));
+        Equal("1", String.Join(",", calls));
+        Equal(DeviceProbe.Products[0], (string)softwareReceipt.Element("AlreadyInstalled").Attribute("product"));
+        Equal(0, AdrenalinPreview.InstallComponents(i => installed[i], i => { throw new Exception("Unexpected MSI launch."); }, softwareReceipt));
+
+        var receipt = new System.Xml.Linq.XElement("FinesseActivation",
+            new System.Xml.Linq.XElement("BootBeforeActivation", "first boot"),
+            new System.Xml.Linq.XElement("ExitCode", 3010));
+        Equal(true, ActivationPreview.RestartPending(receipt, "first boot"));
+        string record = System.IO.Path.Combine(System.IO.Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".xml");
+        try
+        {
+            System.IO.File.WriteAllText(record, "<FinesseActivation>");
+            Equal(null, ActivationPreview.ReadHistory(record));
+            ActivationPreview.SaveReceipt(receipt, record);
+            Equal(true, ActivationPreview.RestartPending(ActivationPreview.ReadHistory(record), "first boot"));
+        }
+        finally { System.IO.File.Delete(record); }
+        Equal(false, ActivationPreview.RestartPending(receipt, "next boot"));
+        receipt.SetElementValue("ExitCode", 0);
+        Equal(false, ActivationPreview.RestartPending(receipt, "first boot"));
+        var active = new DeviceSnapshot { WindowsSupported = true, Matches = 1, InstanceId = "fixture",
+            ProblemCode = 0, Driver = DeviceRules.Target, PublishedInf = "OEM44.INF" };
+        var plan = new ActivationPreview { Instance = "fixture", PublishedInf = "oem44.inf" };
+        Equal(true, plan.IsActive(active));
+        active.PublishedInf = "oem45.inf";
+        Equal(false, plan.IsActive(active));
+        Equal(false, ActivationPreview.CanActivate(active));
+        active.NeedsProfileUpdate = true;
+        Equal(true, ActivationPreview.CanActivate(active));
+        active.ProblemCode = 43;
+        Equal(false, ActivationPreview.CanActivate(active));
+        receipt.SetElementValue("ReviewSoftwareAfterRestart", true);
+        Equal(true, ActivationPreview.RequestedSoftware(receipt));
+    }
+#endif
+
+    private static void CheckActionLayout()
+    {
+        using (var font = new Font("Segoe UI", 22))
+        using (var form = new PreviewForm(refreshOnShow: false) { Opacity = 0, ShowInTaskbar = false, Size = new Size(900, 680) })
+        {
+            form.SetBounds(-10000, -10000, 900, 680);
+            form.Show();
+            Equal(true, System.Threading.SynchronizationContext.Current is WindowsFormsSynchronizationContext);
+            var field = BindingFlags.Instance | BindingFlags.NonPublic;
+            var actions = (Control)typeof(PreviewForm).GetField("actions", field).GetValue(form);
+            var backupSelector = (ComboBox)typeof(PreviewForm).GetField("backupList", field).GetValue(form);
+            Equal(false, backupSelector.Visible);
+            foreach (string name in new[] { "install", "verify", "openDiscord", "withAdrenalin", "driverOnly", "cancelChoice", "continueWithoutBackup", "backToSummary", "approveBackup", "declineBackup", "retryBackup" })
+                ((Button)typeof(PreviewForm).GetField(name, field).GetValue(form)).Font = font;
+#if FINESSE_INTERNAL
+            ((Button)typeof(PreviewForm).GetField("backupCurrent", field).GetValue(form)).Font = font;
+            CheckButtons(actions, "install", "verify", "restoreDriver", "backupCurrentSetup", "openDiscord");
+            var backupButton = (Button)typeof(PreviewForm).GetField("backupCurrent", field).GetValue(form);
+            backupButton.Enabled = true;
+            typeof(PreviewForm).GetField("snapshot", field).SetValue(form,
+                new DeviceSnapshot { ProblemCode = 0, PublishedInf = "oem44.inf", Service = "amdwddmg" });
+            backupButton.PerformClick();
+            Equal(Strings.Get("backupCurrentSetup"),
+                ((Label)typeof(PreviewForm).GetField("checklistHeading", field).GetValue(form)).Text);
+            typeof(PreviewForm).GetMethod("SetChoice", field).Invoke(form, new object[] { false });
+#else
+            CheckButtons(actions, "install", "verify", "restoreDriver", "openDiscord");
+#endif
+            var setChoice = typeof(PreviewForm).GetMethod("SetChoice", field);
+            setChoice.Invoke(form, new object[] { true });
+            CheckButtons(actions, "with", "only", "cancel");
+            typeof(PreviewForm).GetField("snapshot", field).SetValue(form, new DeviceSnapshot { ProblemCode = 43 });
+            typeof(PreviewForm).GetMethod("ReviewBackup", field).Invoke(form, null);
+            CheckButtons(actions, "backupContinue", "cancel");
+            var explanation = (Label)typeof(PreviewForm).GetField("choiceDescription", field).GetValue(form);
+            Equal(true, explanation.Text.Contains("43"));
+            typeof(PreviewForm).GetMethod("ShowWithoutBackup", field).Invoke(form, null);
+            CheckButtons(actions, "dependenciesApprove", "cancel");
+            Equal(true, explanation.Text.Contains(Strings.Get("backupAccepted")));
+            setChoice.Invoke(form, new object[] { true });
+            typeof(PreviewForm).GetField("snapshot", field).SetValue(form,
+                new DeviceSnapshot { ProblemCode = 0, PublishedInf = "oem8.inf", Service = "amdwddmg" });
+            typeof(PreviewForm).GetMethod("ReviewBackup", field).Invoke(form, null);
+            CheckButtons(actions, "backupApprove", "backupDecline", "cancel");
+            Equal(true, explanation.Text.Contains("oem8.inf"));
+            var decline = (Button)typeof(PreviewForm).GetField("declineBackup", field).GetValue(form);
+            decline.PerformClick();
+            CheckButtons(actions, "backupContinue", "cancel");
+            Equal(true, explanation.Text.Contains(Strings.Get("backupDeclined")));
+            setChoice.Invoke(form, new object[] { true });
+            typeof(PreviewForm).GetMethod("ReviewBackup", field).Invoke(form, null);
+            var approve = (Button)typeof(PreviewForm).GetField("approveBackup", field).GetValue(form);
+            var exporter = typeof(PreviewForm).GetField("exportBackup", field);
+            exporter.SetValue(form, new Func<DeviceSnapshot, Action<bool>, System.Threading.Tasks.Task<string>>((expected, update) =>
+                { throw new UnauthorizedAccessException(@"Downloads\Finesse\Backups"); }));
+            approve.PerformClick();
+            CheckButtons(actions, "backupRetry", "backupDecline", "cancel");
+            Equal(true, explanation.Text.Contains(@"Downloads\Finesse\Backups"));
+            exporter.SetValue(form, new Func<DeviceSnapshot, Action<bool>, System.Threading.Tasks.Task<string>>((expected, update) =>
+                { throw new System.IO.IOException("unused destination", new System.ComponentModel.Win32Exception(1223)); }));
+            ((Button)typeof(PreviewForm).GetField("retryBackup", field).GetValue(form)).PerformClick();
+            Equal(Strings.Get("backupCancelled"), ((Label)typeof(PreviewForm).GetField("choiceHeading", field).GetValue(form)).Text);
+            Equal(Strings.Get("backupApproval"), explanation.Text);
+            CheckButtons(actions, "backupRetry", "backupDecline", "cancel");
+            var pending = new System.Threading.Tasks.TaskCompletionSource<string>();
+            Action<bool> showPhase = null;
+            exporter.SetValue(form, new Func<DeviceSnapshot, Action<bool>, System.Threading.Tasks.Task<string>>((expected, update) =>
+                { showPhase = update; return pending.Task; }));
+            ((Button)typeof(PreviewForm).GetField("retryBackup", field).GetValue(form)).PerformClick();
+            var progress = (ProgressBar)typeof(PreviewForm).GetField("backupProgress", field).GetValue(form);
+            var heading = (Label)typeof(PreviewForm).GetField("choiceHeading", field).GetValue(form);
+            Equal(true, progress.Visible);
+            Equal(ProgressBarStyle.Marquee, progress.Style);
+            Equal(Strings.Get("backupExporting"), heading.Text);
+            showPhase(true);
+            Application.DoEvents();
+            Equal(Strings.Get("backupVerifying"), heading.Text);
+            pending.SetResult(@"Downloads\Finesse\Backups\oem8.inf-example");
+            PumpUntil(() => heading.Text == Strings.Get("backupSaved"));
+            Equal(false, progress.Visible);
+            Equal(@"Downloads\Finesse\Backups\oem8.inf-example", explanation.Text);
+            CheckButtons(actions);
+            PumpUntil(() => heading.Text == Strings.Get("catalogConsentTitle"), timeoutMs: 5000);
+            CheckButtons(actions, "dependenciesApprove", "cancel");
+            Equal(false, explanation.Text.Contains(@"Downloads\Finesse\Backups\oem8.inf-example"));
+            var package = new System.Threading.Tasks.TaskCompletionSource<VerifiedAmdPackage>();
+            Action<AmdTransferPhase, long, long> updatePackage = null;
+            typeof(PreviewForm).GetField("acquirePackage", field).SetValue(form,
+                new Func<Action<AmdTransferPhase, long, long>, System.Threading.Tasks.Task<VerifiedAmdPackage>>(update =>
+                    { updatePackage = update; return package.Task; }));
+            var bar = (PackageProgressBar)typeof(PreviewForm).GetField("packageProgress", field).GetValue(form);
+            Equal(Strings.Get("catalogConsentTitle"), heading.Text);
+            Equal(true, explanation.Text.Contains(Strings.Get("packagePurpose")));
+            Equal(true, explanation.Text.Contains(@"Downloads\Finesse\Dependencies"));
+            var status = (ScrollableControl)explanation.Parent;
+            Size smallSize = form.Size;
+            form.Size = new Size(1280, 750);
+            form.PerformLayout();
+            status.PerformLayout();
+            Application.DoEvents();
+            if (status.VerticalScroll.Visible)
+                throw new Exception(String.Format("Consent scroll at {0}: form {1}, status {2}, text {3}, heading {4}, display {5}", CultureInfo.CurrentUICulture, form.Size, status.ClientSize, explanation.Size, heading.Size, status.DisplayRectangle));
+#if FINESSE_LOCAL
+            var previousTitle = heading.Text;
+            var previousText = explanation.Text;
+            heading.Text = Strings.Get("restoreDriver");
+            explanation.Text = String.Format(Strings.Get("restoreWarning"), "AMD 26.11.1 · oem43.inf · 2026-12-20 18:41:28 UTC")
+                + Environment.NewLine + Environment.NewLine
+                + String.Format(Strings.Get("restoreAppsWarning"), "AMD Settings 2026.1109.2249.2112 / AMD DVR 26.20.26313.2245", 4);
+            foreach (var screen in new[] { new Size(1280,750), new Size(1050,740), new Size(900,680) })
+            {
+                form.Size = screen;
+                form.PerformLayout();
+                status.PerformLayout();
+                Application.DoEvents();
+                if (status.HorizontalScroll.Visible || explanation.Width > status.ClientSize.Width)
+                    throw new Exception("Restore warning clipped horizontally " + screen + CultureInfo.CurrentUICulture.Name);
+                if (status.VerticalScroll.Visible && !status.AutoScroll)
+                    throw new Exception("Restore warning inaccessible " + screen);
+                if (status.VerticalScroll.Visible) Console.WriteLine("Restore warning scrolls vertically " + screen + CultureInfo.CurrentUICulture.Name);
+            }
+            heading.Text = previousTitle;
+            explanation.Text = previousText;
+#endif
+            form.Size = smallSize;
+            Equal(true, updatePackage == null);
+            CheckButtons(actions, "dependenciesApprove", "cancel");
+            ((Button)typeof(PreviewForm).GetField("approveDependencies", field).GetValue(form)).PerformClick();
+            Equal(true, bar.Visible);
+            Equal(0, bar.Percent);
+            Equal("", explanation.Text);
+            var transfer = (Label)typeof(PreviewForm).GetField("packageTransfer", field).GetValue(form);
+            Equal(true, transfer.Visible);
+            const long announcedBytes = 2000000000;
+            updatePackage(AmdTransferPhase.Downloading, announcedBytes / 2, announcedBytes);
+            PumpUntil(() => bar.Percent == 50);
+            string displayedBytes = transfer.Text;
+            if (!displayedBytes.Replace(',', '.').Contains("1.00 GB / 2.00 GB"))
+                throw new Exception("Unexpected displayed bytes: [" + displayedBytes + "]");
+            Equal(50, bar.Percent);
+            using (var image = new Bitmap(bar.Width, bar.Height))
+            {
+                bar.DrawToBitmap(image, bar.ClientRectangle);
+                Equal(PackageProgressBar.Fill.ToArgb(), image.GetPixel(bar.Width / 4, 4).ToArgb());
+                Equal(PackageProgressBar.Track.ToArgb(), image.GetPixel(bar.Width * 3 / 4, 4).ToArgb());
+            }
+            updatePackage(AmdTransferPhase.Hashing, AmdPackage.Bytes / 5, AmdPackage.Bytes);
+            PumpUntil(() => bar.Percent == 20);
+            Equal(Strings.Get("packageHashing"), heading.Text);
+            Equal(20, bar.Percent);
+            Equal(false, transfer.Visible);
+            updatePackage(AmdTransferPhase.CheckingSignature, 0, AmdPackage.Bytes);
+            PumpUntil(() => bar.Indeterminate && heading.Text == Strings.Get("signatureWaiting"));
+            Equal(Strings.Get("progress"), bar.AccessibleName);
+            var extraction = new System.Threading.Tasks.TaskCompletionSource<string>();
+            Action<AmdExtractionPhase, int, int> updateExtraction = null;
+            typeof(PreviewForm).GetField("extractPackage", field).SetValue(form,
+                new Func<VerifiedAmdPackage, Action<AmdExtractionPhase, int, int>, System.Threading.Tasks.Task<string>>((verified, update) =>
+                {
+                    Equal(AmdPackage.FileName, verified.Path);
+                    updateExtraction = update;
+                    return extraction.Task;
+                }));
+            package.SetResult(new VerifiedAmdPackage(AmdPackage.FileName, new System.IO.MemoryStream()));
+            PumpUntil(() => updateExtraction != null);
+            CheckButtons(actions);
+            Equal(true, bar.Visible && bar.Indeterminate);
+            updateExtraction(AmdExtractionPhase.Extracting, 0, 0);
+            PumpUntil(() => heading.Text == Strings.Get("extractOriginal"));
+            Equal(true, bar.Visible && bar.Indeterminate);
+            updateExtraction(AmdExtractionPhase.Extracting, 37, 100);
+            PumpUntil(() => bar.Visible && !bar.Indeterminate && bar.Percent == 37);
+            Equal(0.37.ToString("P0", CultureInfo.CurrentUICulture), bar.AccessibleName);
+            updateExtraction(AmdExtractionPhase.VerifyingFiles, 100, 195);
+            PumpUntil(() => bar.Visible && bar.Percent == 51 && transfer.Text == "100 / 195");
+            Equal(false, bar.Indeterminate);
+            typeof(PreviewForm).GetField("snapshot", field).SetValue(form,
+                new DeviceSnapshot { Profile = "Legion Go 1", Driver = DeviceRules.Target });
+            var candidate = new System.Threading.Tasks.TaskCompletionSource<string>();
+            Action<int, int> updateCandidate = null;
+            typeof(PreviewForm).GetField("prepareCandidate", field).SetValue(form,
+                new Func<string, string, Action<int, int>, System.Threading.Tasks.Task<string>>((path, profile, update) =>
+                {
+                    Equal("Verified original files", path);
+                    Equal("Legion Go 1", profile);
+                    updateCandidate = update;
+                    return candidate.Task;
+                }));
+            extraction.SetResult("Verified original files");
+            PumpUntil(() => updateCandidate != null);
+            updateCandidate(97, 194);
+            PumpUntil(() => bar.Visible && bar.Percent == 50 && transfer.Text == "97 / 194");
+#if FINESSE_RELEASE || FINESSE_LOCAL
+            var signed = new System.Threading.Tasks.TaskCompletionSource<string>();
+            typeof(PreviewForm).GetField("extractProductionCatalog", field).SetValue(form,
+                new Func<string, string, System.Threading.Tasks.Task<string>>((path, profile) =>
+                {
+                    Equal("Unsigned candidate folder", path);
+                    Equal("Legion Go 1", profile);
+                    return signed.Task;
+                }));
+            candidate.SetResult("Unsigned candidate folder");
+#else
+            var catalog = new System.Threading.Tasks.TaskCompletionSource<string>();
+            Action<CatalogPhase, int, int> updateCatalog = null;
+            Action<Inf2CatActivity, string> updateCatalogDetails = null;
+            typeof(PreviewForm).GetField("generateCatalog", field).SetValue(form,
+                new Func<string, string, Action<CatalogPhase, int, int>, Action<Inf2CatActivity, string>, System.Threading.Tasks.Task<string>>((path, profile, update, details) =>
+                {
+                    Equal("Unsigned candidate folder", path);
+                    Equal("Legion Go 1", profile);
+                    updateCatalog = update;
+                    updateCatalogDetails = details;
+                    return catalog.Task;
+                }));
+            candidate.SetResult("Unsigned candidate folder");
+            PumpUntil(() => updateCatalog != null);
+            updateCatalog(CatalogPhase.Generating, 0, 0);
+            PumpUntil(() => heading.Text == Strings.Get("catalogGenerate") && bar.Visible && bar.Indeterminate);
+            updateCatalogDetails(Inf2CatActivity.ReadingInf, "u0206168.inf");
+            PumpUntil(() => explanation.Text.Contains(Strings.Get("catalogParsing")) && explanation.Text.Contains("u0206168.inf"));
+            updateCatalog(CatalogPhase.CheckingOutput, 97, 194);
+            PumpUntil(() => bar.Percent == 50 && transfer.Text == "97 / 194" && !bar.Indeterminate);
+            var signed = new System.Threading.Tasks.TaskCompletionSource<string>();
+            Action updateSigning = null;
+            typeof(PreviewForm).GetField("signCatalog", field).SetValue(form,
+                new Func<string, Action, System.Threading.Tasks.Task<string>>((path, checking) =>
+                {
+                    Equal("Generated driver catalog", path);
+                    updateSigning = checking;
+                    return signed.Task;
+                }));
+            catalog.SetResult("Generated driver catalog");
+            PumpUntil(() => updateSigning != null);
+            updateSigning();
+            PumpUntil(() => heading.Text == Strings.Get("catalogSignChecking"));
+#endif
+            var preflight = new System.Threading.Tasks.TaskCompletionSource<CatalogPreflight>();
+            Action<int, int> updatePreflight = null;
+            typeof(PreviewForm).GetField("checkCatalogs", field).SetValue(form,
+                new Func<string, string, string, string, Action<int, int>, System.Threading.Tasks.Task<CatalogPreflight>>((original, working, output, profile, progressCallback) =>
+                {
+                    Equal("Verified original files", original);
+                    Equal("Unsigned candidate folder", working);
+                    Equal("Preview signed catalog", output);
+                    updatePreflight = progressCallback;
+                    return preflight.Task;
+                }));
+            signed.SetResult("Preview signed catalog");
+            PumpUntil(() => updatePreflight != null);
+            updatePreflight(7, 14);
+            PumpUntil(() => bar.Percent == 50 && transfer.Text == "7 / 14" && !bar.Indeterminate);
+            preflight.SetResult(new CatalogPreflight { OriginalMembers = 14, PreparedMembers = 14,
+                LocalAuthenticodePolicy = unchecked((int)0x800B0109), LocalDriverPolicy = unchecked((int)0x800B0109), Report = "Catalog preflight report" });
+            PumpUntil(() => !bar.Visible);
+#if FINESSE_INTERNAL
+            Equal(Strings.Get("catalogPolicyBlocked"), heading.Text);
+            Equal(true, explanation.Text.Contains("0x800B0109"));
+            Equal(true, explanation.Text.Contains(String.Format(Strings.Get("catalogPreviewDriverPolicy"), unchecked((int)0x800B0109))));
+            CheckButtons(actions, "catalogAuditAction", "back");
+            typeof(PreviewForm).GetField("auditCatalogs", field).SetValue(form,
+                new Func<DeviceSnapshot, Action<int, int>, System.Threading.Tasks.Task<InstalledCatalogAudit>>((device, update) =>
+                    System.Threading.Tasks.Task.FromResult(new InstalledCatalogAudit {
+                        OriginalMembers = 14, ActiveMembers = 14, PublishedInf = "oem8.inf",
+                        BridgeCatalogMatches = true, BridgeCatalogInSeparatePackage = true, Report = "Report"
+                    })));
+            ((Button)typeof(PreviewForm).GetField("auditInstalledCatalogs", field).GetValue(form)).PerformClick();
+            Equal(Strings.Get("catalogAuditDone"), heading.Text);
+            Equal(true, explanation.Text.Contains(Strings.Get("catalogBridgeSeparate")));
+#else
+            Equal(Strings.Get("driverPreviewComplete"), heading.Text);
+            Equal(false, explanation.Text.Contains("0x800B0109"));
+            Equal(Strings.Get("driverPreparationPreview"), explanation.Text);
+            CheckButtons(actions, "back");
+#endif
+            setChoice.Invoke(form, new object[] { false });
+#if FINESSE_INTERNAL
+            CheckButtons(actions, "install", "verify", "restoreDriver", "backupCurrentSetup", "openDiscord");
+#else
+            CheckButtons(actions, "install", "verify", "restoreDriver", "openDiscord");
+#endif
+#if FINESSE_INTERNAL
+            setChoice.Invoke(form, new object[] { true });
+            typeof(PreviewForm).GetField("stageDriver", field).SetValue(form, true);
+            var basic = new DeviceSnapshot { WindowsSupported = true, Matches = 1,
+                InstanceId = DeviceProfile.Supported[0].HardwareId + @"\fixture", Profile = DeviceProfile.Supported[0].Name,
+                ProblemCode = 0, Driver = "10.0.26100.1", PublishedInf = "display.inf", Service = "BasicDisplay" };
+            typeof(PreviewForm).GetField("snapshot", field).SetValue(form, basic);
+            Equal(InstallNeed.Both, DeviceRules.Needed(basic));
+            Equal(true, ActivationPreview.CanActivate(basic));
+            Equal(true, DriverRestore.IsExpectedDevice(basic, basic.PublishedInf, basic.Driver, basic.InstanceId));
+            Equal(false, DriverRestore.IsExpectedDevice(basic, basic.PublishedInf, basic.Driver, "different"));
+            typeof(PreviewForm).GetMethod("ReviewBackup", field).Invoke(form, null);
+            Equal(true, explanation.Text.Contains(Strings.Get("backupBasic")));
+            Equal(true, explanation.Text.Contains(Strings.Get("installApproval")));
+            CheckButtons(actions, "backupContinue", "cancel");
+            basic.ProblemCode = 43;
+            Equal(false, DriverRestore.IsExpectedDevice(basic, basic.PublishedInf, basic.Driver, basic.InstanceId));
+            Equal(false, ActivationPreview.CanActivate(basic));
+            typeof(PreviewForm).GetMethod("ReviewBackup", field).Invoke(form, null);
+            Equal(Strings.Get("oemBaselineRequired"), explanation.Text);
+            CheckButtons(actions, "back");
+            basic.ProblemCode = 0;
+            basic.PublishedInf = "oem12.inf";
+            Equal(false, ActivationPreview.CanActivate(basic));
+            var matching = new DeviceSnapshot { WindowsSupported = true, Matches = 1, InstanceId = "fixture",
+                ProblemCode = 0, Driver = DeviceRules.Target, AdrenalinVerified = true };
+            var state = new PreviewForm.InstallReview { Device = matching };
+            typeof(PreviewForm).GetField("readInstallReview", field).SetValue(form,
+                new Func<bool, System.Threading.Tasks.Task<PreviewForm.InstallReview>>(
+                    include => System.Threading.Tasks.Task.FromResult(state)));
+            typeof(PreviewForm).GetMethod("SetChoice", field).Invoke(form, new object[] { true });
+            var review = (System.Threading.Tasks.Task)typeof(PreviewForm).GetMethod("ReviewAdrenalinAsync", field)
+                .Invoke(form, new object[] { matching, true });
+            PumpUntil(() => review.IsCompleted);
+            review.GetAwaiter().GetResult();
+            var reviewHeading = (Label)typeof(PreviewForm).GetField("choiceHeading", field).GetValue(form);
+            Equal(Strings.Get("softwareAlready"), reviewHeading.Text);
+            CheckButtons(actions, "back");
+            state.ProfileRecovery = "fixture";
+            review = (System.Threading.Tasks.Task)typeof(PreviewForm).GetMethod("ReviewAdrenalinAsync", field)
+                .Invoke(form, new object[] { matching, true });
+            PumpUntil(() => review.IsCompleted);
+            review.GetAwaiter().GetResult();
+            Equal(Strings.Get("restoreProfiles"), reviewHeading.Text);
+            Equal(Strings.Get("resumeProfiles"), explanation.Text);
+            CheckButtons(actions, "restoreProfiles", "reviewMissing", "back");
+            foreach (bool upgrade in new[] { true, false })
+            {
+                typeof(PreviewForm).GetMethod("ShowDashboardTimeout", field).Invoke(form, new object[] { upgrade });
+                Equal(Strings.Get("windowFailed"), reviewHeading.Text);
+                Equal(upgrade ? String.Format(Strings.Get("dashboardResume"), Strings.Get("verify"), Strings.Get("restoreProfiles"))
+                    : Strings.Get("dashboardRestored"), explanation.Text);
+                CheckButtons(actions, "restartTen", "back");
+            }
+            state.ProfileRecovery = null;
+            review = (System.Threading.Tasks.Task)typeof(PreviewForm).GetMethod("ReviewAdrenalinAsync", field)
+                .Invoke(form, new object[] { matching, false });
+            PumpUntil(() => review.IsCompleted);
+            review.GetAwaiter().GetResult();
+            Equal(Strings.Get("driverPresent"), reviewHeading.Text);
+            CheckButtons(actions, "back");
+            state.RestartSoftware = true;
+            review = (System.Threading.Tasks.Task)typeof(PreviewForm).GetMethod("ReviewAdrenalinAsync", field)
+                .Invoke(form, new object[] { matching, true });
+            PumpUntil(() => review.IsCompleted);
+            review.GetAwaiter().GetResult();
+            Equal(Strings.Get("restartAppTitle"), reviewHeading.Text);
+            CheckButtons(actions, "restartTen", "back");
+            Equal(10, PreviewForm.RestartSeconds(0));
+            Equal(1, PreviewForm.RestartSeconds(9999));
+            Equal(0, PreviewForm.RestartSeconds(10000));
+            int restarts = 0;
+            typeof(PreviewForm).GetField("requestRestart", field).SetValue(form,
+                new Func<System.Threading.Tasks.Task>(() => System.Threading.Tasks.Task.FromResult(++restarts)));
+            ((Button)actions.Controls[0]).PerformClick();
+            Equal(String.Format(Strings.Get("restartCounting"), 10), reviewHeading.Text);
+            CheckButtons(actions, "cancel");
+            ((Button)actions.Controls[0]).PerformClick();
+            PumpUntil(() => actions.Controls.Count == 2);
+            Equal(0, restarts);
+            if (CultureInfo.CurrentUICulture.Name == "en-US")
+            {
+                var elapsed = System.Diagnostics.Stopwatch.StartNew();
+                ((Button)actions.Controls[0]).PerformClick();
+                PumpUntil(() => restarts == 1, timeoutMs: 15000);
+                Equal(true, elapsed.ElapsedMilliseconds >= 10000);
+            }
+            state.RestartDriver = true;
+            foreach (bool software in new[] { true, false })
+            {
+                review = (System.Threading.Tasks.Task)typeof(PreviewForm).GetMethod("ReviewAdrenalinAsync", field)
+                    .Invoke(form, new object[] { matching, software });
+                PumpUntil(() => review.IsCompleted);
+                review.GetAwaiter().GetResult();
+                Equal(Strings.Get("restartDriverTitle"), reviewHeading.Text);
+                CheckButtons(actions, "restartTen", "back");
+            }
+            typeof(PreviewForm).GetMethod("ShowAdrenalinConflict", field).Invoke(form, new object[] {
+                AdrenalinPreview.CheckComponent(0, "{9E860308-0949-4D1D-BABD-980EEC7CE8CD}", "2026.1109.2249.2112")
+            });
+            Equal(String.Format(Strings.Get("blockedBy"), "AMD Settings"), reviewHeading.Text);
+            CheckButtons(actions, "back");
+            typeof(PreviewForm).GetMethod("SetChoice", field).Invoke(form, new object[] { false });
+#endif
+        }
+    }
+
+    private static void PumpUntil(Func<bool> condition, [System.Runtime.CompilerServices.CallerLineNumber] int line = 0, int timeoutMs = 2000)
+    {
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
+        while (!condition() && elapsed.ElapsedMilliseconds < timeoutMs)
+        {
+            Application.DoEvents();
+            System.Threading.Thread.Sleep(5);
+        }
+        Equal(true, condition(), line);
+    }
+
+    private static void CheckButtons(Control actions, params string[] keys)
+    {
+        actions.PerformLayout();
+        var buttons = actions.Controls.OfType<Button>().Where(button => button.Visible)
+            .OrderBy(button => button.Top).ToArray();
+        if (keys.Length != buttons.Length)
+            throw new Exception("Expected buttons " + String.Join(", ", keys) + ". Visible buttons: " +
+                String.Join(", ", buttons.Select(button => button.Text)) +
+                " Total controls " + actions.Controls.Count + ", visible " + actions.Visible +
+                ", caller " + new System.Diagnostics.StackTrace().GetFrame(1).GetILOffset());
+        for (int i = 0; i < buttons.Length; i++)
+        {
+            var button = buttons[i];
+            Equal(false, button.UseCompatibleTextRendering);
+            using (var surface = new Bitmap(button.Width, button.Height))
+                button.DrawToBitmap(surface, new Rectangle(Point.Empty, button.Size));
+            Equal(Strings.Get(keys[i]), button.Text);
+            Equal(buttons[0].Size, button.Size);
+            Equal(ContentAlignment.MiddleCenter, button.TextAlign);
+            Size text = TextRenderer.MeasureText(button.Text, button.Font);
+            if (button.Width < text.Width + 16 || button.Height < text.Height + 8)
+                throw new Exception(String.Format("{0}: button {1} is too small for label {2}.", button.Text, button.Size, text));
+        }
+    }
+
+    private static void Equal(object expected, object actual, [System.Runtime.CompilerServices.CallerLineNumber] int line = 0)
+    {
+        if (!Object.Equals(expected, actual))
+            throw new Exception(String.Format("Expected {0}, received {1} at test line {2}", expected, actual, line));
+    }
+}

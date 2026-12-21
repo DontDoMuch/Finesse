@@ -7,7 +7,8 @@ param(
     [Parameter(Mandatory)][ValidatePattern('^[A-Fa-f0-9]{40}$')][string]$CertificateThumbprint,
     [Parameter(Mandatory)][ValidatePattern('^[A-Fa-f0-9]{40}$')][string]$SourceCommit,
     [Parameter(Mandatory)][string]$SignTool,
-    [Parameter(Mandatory)][string]$OutputDirectory
+    [Parameter(Mandatory)][string]$OutputDirectory,
+    [ValidatePattern('^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$')][string]$ReleaseVersion = '26.11.1'
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -24,6 +25,12 @@ $sha = [Security.Cryptography.SHA256]::Create()
 try { $certHash = [BitConverter]::ToString($sha.ComputeHash($cert.RawData)).Replace('-', '') }
 finally { $sha.Dispose() }
 if ($certHash -ine $ExpectedCertificateSha256) { throw 'BYOF certificate fingerprint mismatch.' }
+$enableUpdateProof = [version]$ReleaseVersion -ge [version]'26.11.2'
+if ($enableUpdateProof) {
+    $fileVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($inputExe)
+    $actualVersion = '{0}.{1}.{2}' -f $fileVersion.FileMajorPart, $fileVersion.FileMinorPart, $fileVersion.FileBuildPart
+    if ($actualVersion -cne $ReleaseVersion) { throw 'Release version does not match the Windows executable version.' }
+}
 $outDir = [IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path -LiteralPath $outDir) { throw 'Use a new release output directory.' }
 if (-not $PSCmdlet.ShouldProcess($outDir, 'Sign a copy of the approved unsigned executable')) { return }
@@ -40,9 +47,9 @@ try {
     $signedHash = (Get-FileHash -LiteralPath $signed -Algorithm SHA256).Hash
     $verified = & (Join-Path $PSScriptRoot 'Test-FinesseRelease.ps1') -Executable $signed -PublicCertificate $public -ExpectedCertificateSha256 $ExpectedCertificateSha256 -ExpectedExecutableSha256 $signedHash
     Set-Content -LiteralPath (Join-Path $stage 'SHA256SUMS.txt') -Value "$signedHash  Finesse.exe" -Encoding Ascii
-    [ordered]@{
+    $receipt = [ordered]@{
         Schema = 'Finesse.ReleaseVerification.v1'
-        Version = '26.11.1'
+        Version = $ReleaseVersion
         SourceCommit = $SourceCommit.ToLowerInvariant()
         UnsignedExecutableSha256 = $ExpectedUnsignedSha256.ToUpperInvariant()
         SignedExecutableSha256 = $signedHash
@@ -54,7 +61,18 @@ try {
         PhysicalAcceptanceVerifiedByScript = $false
         IndependentBuildMatchVerifiedByScript = $false
         Published = $false
-    } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $stage 'Finesse-Verification.json') -Encoding UTF8
+    }
+    if ($enableUpdateProof) {
+        $payload = [Text.Encoding]::ASCII.GetBytes("Finesse.Update.v1`n$ReleaseVersion`n$signedHash`n")
+        $key = [Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($cert)
+        if ($null -eq $key) { throw 'An RSA BYOF signing identity is required for update proof.' }
+        try {
+            $signature = $key.SignData($payload, [Security.Cryptography.HashAlgorithmName]::SHA256,
+                [Security.Cryptography.RSASignaturePadding]::Pkcs1)
+            $receipt['UpdateSignature'] = [Convert]::ToBase64String($signature)
+        } finally { $key.Dispose() }
+    }
+    $receipt | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $stage 'Finesse-Verification.json') -Encoding UTF8
     [IO.Directory]::Move($stage,$outDir)
     Write-Host "Signed candidate created: $outDir"
 }
