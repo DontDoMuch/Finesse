@@ -7,9 +7,10 @@ $w="$u\Finesse"
 $app="$w\Applications\QA"
 [void][IO.Directory]::CreateDirectory($app)
 $vswhere = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
-$vs = & $vswhere -latest -products '*' -version '[17.0,18.0)' -requires Microsoft.Component.MSBuild -property installationPath
-if (!$vs) {throw 'Visual Studio 2022 MSBuild is required'}
+$vs = & $vswhere -latest -products '*' -version '[17.0,)' -requires Microsoft.Component.MSBuild -property installationPath
+if (!$vs) {throw 'Visual Studio 2022 or newer MSBuild is required'}
 $csc=Join-Path $vs 'MSBuild\Current\Bin\Roslyn\csc.exe'
+Write-Host "Roslyn compiler $csc $((Get-Item $csc).VersionInfo.ProductVersion)"
 $code=[IO.File]::ReadAllText("$s\DriverBackup.cs")
 $start=$code.IndexOf('const uint doNotVerifyFolderExists')
 $last='finally { Marshal.FreeCoTaskMem(pointer); }'
@@ -29,6 +30,11 @@ if($LASTEXITCODE -or (Get-Content "$u\Tests.log" -Tail 1) -ne 'Preview checks pa
 [void][IO.Directory]::CreateDirectory("$u\Unsigned")
 & $csc @flags /target:winexe /win32manifest:app.manifest "/out:$u\Unsigned\Finesse.exe" @src DriverBackup.cs
 if($LASTEXITCODE){throw 'candidate compilation'}
+$probe = Join-Path $u 'Probe.exe'
+& $csc /nologo /platform:x64 "/out:$probe" "$s\Checks\Probe.cs"
+if ($LASTEXITCODE) {throw 'Could not build the artifact probe'}
+& $probe "$u\Unsigned\Finesse.exe" $u
+if ($LASTEXITCODE) {throw 'Artifact launch path or profile checks failed'}
 (Get-FileHash "$u\Unsigned\Finesse.exe").Hash
 $u
 }finally{Pop-Location}

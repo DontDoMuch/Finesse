@@ -4,7 +4,7 @@ This directory contains the .NET Framework installer for the Go 1, Go S Z1 Extre
 
 ## Maintainer workflow
 
-Run Universal/build.ps1 with PowerShell 7 and VS 2022 MSBuild on Windows. The tests run in an isolated workspace. The universal-26112 workflow checks two source trees, compares both unsigned executables and uploads the unsigned candidate with its build evidence. No installation or signing runs in this job.
+Run Universal/build.ps1 with PowerShell 7 and VS 2022 or newer MSBuild on Windows. The tests run in an isolated workspace. The universal-26112 workflow checks two source trees, compares both unsigned executables and uploads the unsigned candidate with its build evidence. No installation or signing runs in this job.
 
 Use the unsigned artifact from the approved commit and independently check its SHA-256. For local signing use Release/Sign-FinesseRelease.ps1 with -ReleaseVersion 26.11.2, that commit and the approved BYOF identity. Keep private keys offline. Follow VERIFYING.md for the four draft assets. After review and merge, dispatch attest-universal-26112 from main with the matching source build run, signed hash, certificate fingerprint, draft tag and physical evidence. Publication is a separate maintainer action.
 
