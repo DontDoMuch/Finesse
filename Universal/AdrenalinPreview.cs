@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -11,6 +12,7 @@ internal static class AdrenalinPreview
 {
     internal const int ComponentConflict = 60001;
     internal const int SettingsRestart = 60002;
+    internal const int DriverRestart = 60003;
     internal const string PreviousSettings = "{E3BB2460-DEAA-497C-AE8F-C32498867CB7}";
     internal const string PreviousDvr = "{25CDAD6A-C18B-4BA7-9380-1FCD366B8497}";
     private static readonly string[] UpgradeCodes = {
@@ -56,10 +58,43 @@ internal static class AdrenalinPreview
     {
         for (int component = 0; component < UpgradeCodes.Length; component++)
         {
-            if (DeviceProbe.HasComponent(component)) continue;
-            foreach (string product in RelatedProducts(component))
-                yield return CheckComponent(component, product, DeviceProbe.MsiVersion(product));
+            var target = DeviceProbe.InspectMsi(DeviceProbe.Products[component], DeviceProbe.Versions[component]);
+            if (target.RequireReadable(ComponentNames[component])) continue;
+            var products = new List<string>(RelatedProducts(component));
+            RequireConsistentRegistration(target, DeviceProbe.Products[component], products);
+            foreach (string product in products)
+            {
+                string version = DeviceProbe.MsiVersion(product);
+                var conflict = CheckComponent(component, product, version);
+                // The target AMD DVR MSI handles older products within its own UpgradeCode.
+                // Never pass the predecessor's product code to msiexec or use it for rollback.
+                if (conflict != null && CanUpgradeLegacyDvr(component, products.Count, product, version,
+                    DeviceProbe.IsMsiInstalled, DeviceProbe.MsiProperty)) continue;
+                yield return conflict;
+            }
         }
+    }
+
+    internal static void RequireConsistentRegistration(MsiCheck check, string product, IEnumerable<string> related)
+    {
+        check.RequireReadable(product);
+        bool listed = related.Any(id => String.Equals(id, product, StringComparison.OrdinalIgnoreCase));
+        if (listed != (check.State != MsiState.Missing)) throw new MsiReadException(product);
+    }
+
+    // Only called for products enumerated under the pinned UpgradeCode above.
+    internal static bool CanUpgradeLegacyDvr(int component, int count, string product, string version,
+        Func<string, string, bool> installed, Func<string, string, string> property)
+    {
+        Guid id;
+        return component == 1 && count == 1 && version == "26.20.26288.1800" &&
+            Guid.TryParseExact(product, "B", out id) && id != Guid.Empty &&
+            !String.Equals(product, DeviceProbe.Products[1], StringComparison.OrdinalIgnoreCase) &&
+            !String.Equals(product, PreviousDvr, StringComparison.OrdinalIgnoreCase) &&
+            installed(product, version) && property(product, "InstalledProductName") == "AMD DVR" &&
+            property(product, "Publisher") == "Advanced Micro Devices, Inc." &&
+            property(product, "Language") == "1033" && property(product, "AssignmentType") == "1" &&
+            String.Equals(property(product, "PackageName"), "amddvr64.msi", StringComparison.OrdinalIgnoreCase);
     }
 
     internal static IEnumerable<string> RelatedProducts(int component)
@@ -69,8 +104,7 @@ internal static class AdrenalinPreview
             var code = new StringBuilder(39);
             uint status = MsiEnumRelatedProducts(UpgradeCodes[component], 0, index, code);
             if (status == 259) yield break;
-            if (status != 0) throw new InvalidOperationException("Windows Installer could not verify " +
-                ComponentNames[component] + " registrations (" + status + ").");
+            if (status != 0) throw new MsiReadException(ComponentNames[component] + " (" + status + ")");
             yield return code.ToString();
         }
     }
@@ -178,13 +212,18 @@ internal static class AdrenalinPreview
         using (var identity = WindowsIdentity.GetCurrent())
             if (!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator)) return 5;
         var before = DeviceProbe.Read();
-        if (!Matches(before, publishedInf, instance) || !before.ComponentsReady) return 13;
+        if (!Matches(before, publishedInf, instance)) return 13;
+        var plan = ActivationPreview.Find(before);
+        if (plan != null ? plan.RestartPending() : DeviceProbe.ComponentRestartPending()) return DriverRestart;
         if (RestartPending()) return 3010;
+        if (!before.ComponentsReady) return 13;
+        if (before.MsiIssue != null) return MsiReadException.ExitCode;
         if (before.AdrenalinVerified) return 0;
         string folder = Path.Combine(DriverBackup.FinesseRoot(), "Reports", "Adrenalin-" + Guid.NewGuid().ToString("N"));
         DriverBackup.RequireOrdinaryPath(folder);
         Directory.CreateDirectory(folder);
-        var receipt = new XElement("AdrenalinInstallation", new XAttribute("driverInf", publishedInf));
+        var receipt = new XElement("AdrenalinInstallation", new XAttribute("driverInf", publishedInf),
+            new XAttribute("submittedUtc", DateTimeOffset.UtcNow.ToString("O")));
         try
         {
             var conflict = FindConflict();
@@ -205,6 +244,7 @@ internal static class AdrenalinPreview
             }
             if (result != 0) return result;
             var after = DeviceProbe.Read();
+            if (after.MsiIssue != null) throw new MsiReadException(after.MsiIssue);
             bool verified = Matches(after, publishedInf, instance) && after.ComponentsReady && after.AdrenalinVerified;
             receipt.Add(new XElement("Verified", verified), new XElement("RestartRequested", false));
             return verified ? 0 : 13;
@@ -214,11 +254,17 @@ internal static class AdrenalinPreview
             receipt.Add(new XElement("Error", ex.Message));
             throw;
         }
-        finally { ActivationPreview.SaveReceipt(receipt, Path.Combine(folder, "InstallResult.xml")); }
+        finally
+        {
+            receipt.SetAttributeValue("completedUtc", DateTimeOffset.UtcNow.ToString("O"));
+            ActivationPreview.SaveReceipt(receipt, Path.Combine(folder, "InstallResult.xml"));
+        }
     }
 
     internal static int InstallComponents(Func<int, bool> installed, Func<int, int> install, XElement receipt)
     {
+        // Check both registrations before the first change, then recheck at each step.
+        for (int i = 0; i < Files.Length; i++) installed(i);
         for (int i = 0; i < Files.Length; i++)
         {
             if (installed(i))

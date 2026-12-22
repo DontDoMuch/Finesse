@@ -116,7 +116,7 @@ internal static class Tests
 #if FINESSE_RELEASE
         if (args.Length == 1 && args[0] == "--verify-production-catalogs")
         {
-            foreach (var profile in DeviceProfile.Supported)
+            foreach (var profile in DeviceProfile.Supported.Where(p => !DeviceProfile.IsNative(p.Name)))
             {
                 var folder = FinesseRuntime.WorkspacePath(System.IO.Path.Combine(System.IO.Path.GetTempPath(), Guid.NewGuid().ToString("N")));
                 System.IO.Directory.CreateDirectory(folder);
@@ -212,6 +212,17 @@ internal static class Tests
             Console.WriteLine(target);
             return 0;
         }
+        if (args.Length == 1 && args[0] == "--audit-msi")
+        {
+            CheckMsiDetection();
+            var probe = new DeviceSnapshot { Driver = DeviceRules.Target, ProblemCode = 0, NeedsProfileUpdate = true };
+            var checks = DeviceProbe.Products.Select((p,i) => DeviceProbe.InspectMsi(p,DeviceProbe.Versions[i])).ToArray();
+            DeviceProbe.CheckSoftware(probe, checks[0], checks[1]);
+            for (int i = 0; i < checks.Length; i++)
+                Console.WriteLine("{0} {1} {2}", AdrenalinPreview.ComponentNames[i], checks[i].State, checks[i].Detail);
+            Console.WriteLine("MSI access check: {0}", probe.MsiIssue == null ? "readable" : DeviceRules.Needed(probe).ToString());
+            return probe.MsiIssue == null ? 0 : 5;
+        }
         if (args.Length == 1 && args[0] == "--check-installed-adrenalin")
         {
             var device = DeviceProbe.Read();
@@ -304,9 +315,27 @@ internal static class Tests
             }));
             return 0;
         }
+        if (args.Length == 1 && args[0] == "--verify-native-z2")
+        {
+            // Use only a fixture copied into the isolated rebuild tree.
+            var nativeRoot = System.IO.Path.GetFullPath(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", ".."));
+            if (System.IO.Path.GetFileName(nativeRoot) != "Finesse" ||
+                !System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(nativeRoot)).StartsWith("Rebuild-")) return 2;
+            typeof(FinesseRuntime).GetProperty("WorkspaceRoot", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, nativeRoot, null);
+            var source = System.IO.Path.Combine(nativeRoot, "Stock");
+            var candidate = AmdCandidate.Prepare(source, DeviceProfile.NativeZ2, (done,total) => {});
+            var cat = System.IO.Path.Combine(candidate, "u0206916.cat");
+            var check = CatalogPreflight.Check(source, candidate, cat, DeviceProfile.NativeZ2, (done,total) => {});
+            Equal(true, check.CatalogChecksPassed);
+            Equal(true, check.CandidatePolicyPassed);
+            Equal(14, check.OriginalMembers);
+            Equal(14, check.PreparedMembers);
+            Console.WriteLine("PASS native Z2, 195 stock files, Microsoft catalog, 14/14 graphics members. " + check.Report);
+            return 0;
+        }
         if (args.Length == 2 && args[0] == "--verify-profile-recipes")
         {
-            foreach (string profile in AmdCandidate.Profiles)
+            foreach (string profile in DeviceProfile.Supported.Select(p => p.Name))
                 Console.WriteLine("{0}: {1}", profile, AmdCandidate.VerifyRecipe(args[1], profile));
             return 0;
         }
@@ -384,7 +413,10 @@ internal static class Tests
         sampleDevice.AdrenalinVerified = false;
         Equal(InstallNeed.Both, DeviceRules.Needed(sampleDevice));
 #if FINESSE_INTERNAL
+        CheckMsiDetection();
         CheckInternalInstallRules();
+        CheckUpgradeReports();
+        CheckActivationOrder();
         var children = new[] { "AMDOCL", "AMDOGL", "AMDVLK", "AMDWIN" }.Select(name =>
             new DeviceProbe.GraphicsChild { Name = name, Healthy = true, Inf = "oem44.inf", Version = DeviceRules.Target }).ToArray();
         Equal(0, DeviceProbe.InvalidComponents(children, c => true).Length);
@@ -445,7 +477,7 @@ internal static class Tests
         Equal("Legion Go 1", go1.Name);
 #if FINESSE_LOCAL
         Equal(false, LocalRelease.VerifyPublisher(typeof(Tests).Assembly.Location));
-        foreach (var selected in DeviceProfile.Supported) {
+        foreach (var selected in DeviceProfile.Supported.Where(p => !DeviceProfile.IsNative(p.Name))) {
         string localFolder = System.IO.Path.Combine(DriverBackup.FinesseRoot(), Guid.NewGuid().ToString("N"));
         System.IO.Directory.CreateDirectory(localFolder);
         try
@@ -487,6 +519,26 @@ internal static class Tests
 #else
         Equal("Legion Go S (Z1 Extreme)", goS.Name);
         Equal("Legion Go 2 (Z2 Extreme)", go2.Name);
+        const string z2Id = @"PCI\VEN_1002&DEV_1900&SUBSYS_380317AA&REV_B9\4&8490451&0&0041";
+        var z2 = DeviceRules.Profile(z2Id);
+        Equal(4, DeviceProfile.Supported.Length);
+        Equal(DeviceProfile.NativeZ2, z2.Name);
+        Equal("AMD Radeon 780M Graphics", z2.GraphicsName);
+        Equal(z2, DeviceRules.Profile(z2Id.ToLowerInvariant()));
+        Equal(null, DeviceRules.Profile(z2Id.Replace("REV_B9", "REV_C7")));
+        Equal(null, DeviceRules.Profile(z2Id.Replace("3803", "381C")));
+        Equal(null, DeviceRules.Profile(z2Id.Replace("1002", "1003")));
+        Equal(false, AmdCandidate.Profiles.Contains(z2.Name));
+        var nativeFiles = AmdCandidate.ExpectedFiles(z2.Name);
+        var stockZ2 = AmdExtraction.Inventory();
+        Equal(195, nativeFiles.Count);
+        Equal(true, nativeFiles.All(entry => entry.Value == stockZ2[entry.Key]));
+        var nativeSequence = new InstallSession.Sequence();
+        string nativeDigest = stockZ2["u0206916.cat"];
+        Equal(true, nativeSequence.Accept(InstallSession.Step.Stage, new[] { "stock", "candidate", "catalog", nativeDigest }));
+        Equal(false, nativeSequence.Accept(InstallSession.Step.Activate, new[] { "id", "inf", new string('F',64), "gpu", "old", "version" }));
+        Equal(true, nativeSequence.Accept(InstallSession.Step.Activate, new[] { "id", "inf", nativeDigest, "gpu", "old", "version" }));
+        Console.WriteLine("PASS Finesse.NativeZ2.v1");
         Equal(go1.GraphicsName, goS.GraphicsName);
         Equal("AMD Radeon(TM) 890M Graphics", go2.GraphicsName);
         Equal(DeviceProfile.Supported[0].Device, DeviceProfile.Supported[1].Device);
@@ -494,15 +546,49 @@ internal static class Tests
         Equal(DeviceProfile.Supported[0].Family, DeviceProfile.Supported[1].Family);
         Equal(false, DeviceProfile.Supported[0].HardwareId == DeviceProfile.Supported[1].HardwareId);
 #endif
+        var prefs = AdapterPreferences.Defaults();
+        Equal(12, prefs.Count);
+        Equal("true", prefs["ShowRSOverlay"]);
+        Equal("true", prefs["SystemTray"]);
+        Equal("true", prefs["AllowWebContent"]);
+        Equal("hide", prefs["LogoUrl"]);
+        Equal(0, prefs["HotkeysDisabled"]);
+        Equal("Alt,R", prefs["ToggleRsHotkey"]);
+        Equal(1, prefs["DrvFrameGenEnabled"]);
+        Equal("1", prefs[@"UMD\DXVA\ColorVibrance_ENABLE_DEF"]);
+        Equal(false, prefs.ContainsKey(@"UMD\DrvFrameGenEnabled"));
+        Equal(true, InstallSession.Allowed(0, InstallSession.Step.Preferences, 2));
+        Equal(false, InstallSession.Allowed(InstallSession.Step.Stage, InstallSession.Step.Preferences, 2));
+        var simulated = new System.Collections.Generic.Dictionary<string,object> { {"ShowRSOverlay","false"} };
+        Func<string,object> readPref = k => simulated.ContainsKey(k) ? simulated[k] : null;
+        Action<string,object> putPref = (k,v) => { if (v == null) simulated.Remove(k); else simulated[k] = v; };
+        try { AdapterPreferences.Update(readPref, putPref, () => { throw new System.IO.IOException(); }); }
+        catch (System.IO.IOException) { }
+        Equal(1, simulated.Count);
+        Equal("false", simulated["ShowRSOverlay"]);
+        AdapterPreferences.Update(readPref, putPref, () => {});
+        Equal(true, prefs.All(item => Object.Equals(item.Value, simulated[item.Key])));
+        AdapterPreferences.Update(readPref, (k,v) => { throw new Exception("repeated write"); }, () => {});
+        Console.WriteLine("PASS Finesse.AdapterPreferences.v1");
         for (int i = 0; i < AmdCandidate.Profiles.Length; i++)
         {
             var policy = AmdProfilePolicies.ForProfile(i);
-            foreach (string expected in new[] { "dvr_ui_component_na,%REG_SZ%,true",
+            foreach (string expected in new[] { "dvr_ui_component_na,%REG_SZ%,false",
                 "cpumetrics_ui_component_NA,%REG_SZ%,false", "AdvancedMetrics_NA,%REG_SZ%,false",
-                "InitDelay,%REG_DWORD%,0x0000000A", "ShowRSOverlay,%REG_SZ%,false" })
+                "InitDelay,%REG_DWORD%,0x0000000A", "ShowRSOverlay,%REG_SZ%,true" })
                 Equal(1, policy.Count(row => row == "HKR,," + expected));
             Equal(1, policy.Count(row => row.StartsWith("HKR,,InitDelay,", StringComparison.OrdinalIgnoreCase)));
+            foreach (var row in AmdProfilePolicies.Software)
+            {
+                string prefix = row.Substring(0, row.IndexOf('%'));
+                Equal(1, policy.Count(v => v.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)));
+                Equal(true, policy.Contains(row));
+            }
             var profileName = AmdCandidate.Profiles[i];
+            Equal(true, AmdCandidate.IsPreviousProfile(profileName, new[] {
+                "A9568126CD667B2621FF65474C0F8C0457FE34D01D7428D20849C82C8B04CDAD",
+                "8A1B5C7C964E3ECBBEF969F88E8C92029700D2F4162E6CB4ACE7DB93775365AB",
+                "928A56A21A1ECCBEEDFDF0848675DFBA7584C6033D484BC287B5924A295B9720" }[i]));
             Equal(false, AmdCandidate.IsPreviousProfile(profileName, AmdCandidate.ExpectedFiles(profileName)["u0206916.inf"]));
             Equal(true, AmdCandidate.IsPreviousProfile(profileName, new[] {
                 "B07D5032DEDD90D1ACCDCC6791836061A0A66F0CF33BDBF98988863D05EEB7DD",
@@ -867,6 +953,194 @@ internal static class Tests
         try { AdrenalinRollback.Replacement(0, new[] { DeviceProbe.Products[0] }, value => "2030.1.1.1"); }
         catch (InvalidOperationException) { blocked = true; }
         Equal(true, blocked);
+    }
+
+    private static void CheckActivationOrder()
+    {
+        var plan = new ActivationPreview { Instance = "fixture", PublishedInf = "oem10.inf", CatalogHash = "hash" };
+        var device = new DeviceSnapshot { InvalidComponents = new[] { "AMDWIN" } };
+        Func<string, int, System.Xml.Linq.XElement> make = (utc, code) => new System.Xml.Linq.XElement("FinesseActivation",
+            new System.Xml.Linq.XAttribute("instance", "fixture"),
+            new System.Xml.Linq.XAttribute("expectedInf", "OEM10.INF"),
+            new System.Xml.Linq.XAttribute("expectedVersion", DeviceRules.Target),
+            new System.Xml.Linq.XAttribute("catalogSha256", "hash"),
+            new System.Xml.Linq.XAttribute("submittedUtc", utc),
+            new System.Xml.Linq.XElement("BootBeforeActivation", "boot-1"),
+            new System.Xml.Linq.XElement("BindingConfirmed", true),
+            new System.Xml.Linq.XElement("ExitCode", code));
+        var old = make("2026-12-21T11:00:00.0000000+00:00", 0);
+        old.SetElementValue("ReviewSoftwareAfterRestart", true);
+        var newest = make("2026-12-21T11:01:00.0000000+00:00", 3010);
+        var other = make("2026-12-21T11:02:00.0000000+00:00", 0);
+        other.SetAttributeValue("catalogSha256", "other");
+        var files = Enumerable.Range(0,4).Select(i => System.IO.Path.Combine(System.IO.Path.GetTempPath(),
+            Guid.NewGuid().ToString("N") + ".xml")).ToArray();
+        try
+        {
+            ActivationPreview.SaveReceipt(newest, files[1]);
+            ActivationPreview.SaveReceipt(old, files[0]);
+            ActivationPreview.SaveReceipt(other, files[2]);
+            ActivationPreview.SaveReceipt(make("bad-date", 0), files[3]);
+            System.IO.File.SetLastWriteTimeUtc(files[1], DateTime.UtcNow.AddDays(-1));
+            foreach (var order in new[] { files, files.Reverse().ToArray() })
+            {
+                System.Xml.Linq.XElement selected;
+                Equal(files[1], plan.LatestMatching(order, out selected));
+                Equal(false, ActivationPreview.RequestedSoftware(selected));
+                Equal(true, ActivationPreview.RestartPending(selected, "boot-1"));
+                Equal(false, ActivationPreview.RestartPending(selected, "boot-2"));
+                Equal(false, ActivationPreview.SuggestComponentRestart(selected, device, "boot-1"));
+            }
+            Equal(true, ActivationPreview.SuggestComponentRestart(old, device, "boot-1"));
+            Equal(false, ActivationPreview.SuggestComponentRestart(old, device, "boot-2"));
+            device.InvalidComponents = new string[0];
+            Equal(false, ActivationPreview.SuggestComponentRestart(old, device, "boot-1"));
+        }
+        finally { foreach (string file in files) System.IO.File.Delete(file); }
+        Console.WriteLine("PASS Finesse.ActivationOrder.v1");
+    }
+
+    private static void CheckUpgradeReports()
+    {
+        var target = new DeviceSnapshot { Driver = DeviceRules.Target };
+        var inventory = DeviceProbe.ComponentInventory(target.Driver);
+        string[] names = { "AMDOCL", "AMDOGL", "AMDVLK", "AMDWIN" };
+        // Old package references are independent of the production lookup.
+        string[][] hashes = {
+            new[] { "9AECFFD8DDDEA99013317BF7BBFDE34D878989E39534C2EEAB23F9E9EC259B00",
+                "698C316C33816CE419AA1AE4739FE53E8D47C264369FE5F805CDAE6ECF63F619",
+                "EAD541CFA0330DC1528016D64BE1FDD256F2F78C29E88F36CD4512CD0AA9265A",
+                "9B3D030C2C57B639C9C6675EBFA9589F9C065120B732AF80C19DC84E1EE4B768" },
+            new[] { "3E54D77B5C7FACF1D6F8F8F182F3F17D0007C62F5E968DC7955FB51188C937A2",
+                "23D943A0CE5ECDA294DDF4E0807C573909A9E878EE36854953270E45128E4438",
+                "2139ABCDB085E1195BD4FDA47130A46E42D49C34F537704375A69AE03DD24125",
+                "5C1515C43AEA51EEE13F22B27162D7AFFAFBC244613B0771B751CF072441F282" }
+        };
+        for (int i = 0; i < 2; i++)
+        {
+            var rows = names.Select(n => new DeviceProbe.GraphicsChild { Name = n, Healthy = true,
+                Inf = "oem10.inf", Version = i == 0 ? "32.0.32015.7029" : "32.0.32015.16001" }).ToArray();
+            Func<DeviceProbe.GraphicsChild, string> lookup = c => c.Version == target.Driver
+                ? inventory[DeviceProbe.ComponentFile(c.Name, target.Driver)] : hashes[i][Array.IndexOf(names, c.Name)];
+            DeviceProbe.ClassifyComponents(target, rows, lookup);
+            Equal(0, target.InvalidComponents.Length);
+            Equal(4, target.RepairComponents.Length);
+            Equal(false, DeviceProbe.LegacySource(rows[0], DeviceProbe.PreviousDriver, lookup));
+            rows[1].Version = target.Driver;
+            DeviceProbe.ClassifyComponents(target, rows, lookup);
+            Equal("AMDOCL,AMDVLK,AMDWIN", String.Join(",", target.RepairComponents));
+            DeviceProbe.ClassifyComponents(target, rows, c => c.Version == target.Driver ? lookup(c) : "bad");
+            Equal("AMDOCL,AMDVLK,AMDWIN", String.Join(",", target.InvalidComponents.OrderBy(n => n)));
+            Equal(0, target.RepairComponents.Length);
+            rows[0].Healthy = false;
+            rows[2].Version = "32.0.0.1";
+            DeviceProbe.ClassifyComponents(target, rows, lookup);
+            Equal(2, target.InvalidComponents.Length);
+            DeviceProbe.ClassifyComponents(target, rows.Take(2).Concat(rows.Take(1)).ToArray(), lookup);
+            Equal(true, target.ComponentDetails.Contains("AMDOCL (x2)"));
+            Equal(true, target.ComponentDetails.Contains("AMDWIN (x0)"));
+            foreach (var row in rows) { row.Version = target.Driver; row.Healthy = true; }
+            DeviceProbe.ClassifyComponents(target, rows, lookup);
+            Equal(true, target.ComponentsReady);
+        }
+        Func<DeviceSnapshot> ready = () => new DeviceSnapshot { Driver = DeviceRules.Target, Matches = 1,
+            Service = "amd", ProblemCode = 0, PublishedInf = "oem10.inf", InstanceId = "test" };
+        var pending = ready();
+        pending.InvalidComponents = new[] { "AMDWIN" };
+        int waits = 0;
+        Equal(true, DeviceProbe.SettleComponents(pending, ready, ms => waits++).ComponentsReady);
+        Equal(1, waits);
+        waits = 0;
+        Equal(false, DeviceProbe.SettleComponents(pending, () => pending, ms => waits++).ComponentsReady);
+        Equal(4, waits);
+        bool changed = false;
+        try { DeviceProbe.SettleComponents(pending, () => new DeviceSnapshot(), ms => {}); }
+        catch (System.IO.IOException) { changed = true; }
+        Equal(true, changed);
+        const string old = "26.20.26288.1800";
+        const string sample = "{11111111-2222-3333-4444-555555555555}";
+        var fields = new System.Collections.Generic.Dictionary<string,string> {
+            { "InstalledProductName", "AMD DVR" }, { "Publisher", "Advanced Micro Devices, Inc." },
+            { "Language", "1033" }, { "AssignmentType", "1" }, { "PackageName", "amddvr64.msi" }
+        };
+        Func<string,string,string> read = (id,key) => fields[key];
+        Func<string,string,bool> installed = (id,v) => true;
+        Equal(true, AdrenalinPreview.CanUpgradeLegacyDvr(1, 1, sample, old, installed, read));
+        foreach (string key in fields.Keys.ToArray())
+            Equal(false, AdrenalinPreview.CanUpgradeLegacyDvr(1, 1, sample, old, installed,
+                (id,k) => k == key ? null : fields[k]));
+        Equal(false, AdrenalinPreview.CanUpgradeLegacyDvr(0, 1, sample, old, installed, read));
+        Equal(false, AdrenalinPreview.CanUpgradeLegacyDvr(1, 2, sample, old, installed, read));
+        Equal(false, AdrenalinPreview.CanUpgradeLegacyDvr(1, 1, sample, old, (id,v) => false, read));
+        Equal(false, AdrenalinPreview.CanUpgradeLegacyDvr(1, 1, sample, "26.20.26288.1801", installed, read));
+        Equal(false, AdrenalinPreview.CanUpgradeLegacyDvr(1, 1, DeviceProbe.Products[1], old, installed, read));
+        Console.WriteLine("PASS Finesse.LegacyUpgrade.v1");
+    }
+
+    private static void CheckMsiDetection()
+    {
+        var device = new DeviceSnapshot { Driver = DeviceRules.Target, ProblemCode = 0,
+            AdrenalinFileVersion = "10,01,02,2112" };
+        var current = DeviceProbe.Versions.Select(v => MsiCheck.Classify(5, 0, v, v)).ToArray();
+        for (int i = 0; i < 2; i++)
+        {
+            string expected = DeviceProbe.Versions[i];
+            string old = i == 0 ? "2026.1116.1328.2112" : "26.20.26320.1325";
+            var checks = (MsiCheck[])current.Clone();
+            foreach (var check in new[] { MsiCheck.Classify(-1, 1605, "", expected),
+                MsiCheck.Classify(-1, 5, "", expected), MsiCheck.Classify(5, 0, old, expected), current[i] })
+            {
+                checks[i] = check;
+                DeviceProbe.CheckSoftware(device, checks[0], checks[1]);
+                device.NeedsProfileUpdate = false;
+                Equal(check.State == MsiState.Unverified ? InstallNeed.Unverified :
+                    check.State == MsiState.Current ? InstallNeed.None : InstallNeed.Software, DeviceRules.Needed(device));
+                Equal(InstallNeed.None, DeviceRules.Needed(device, false));
+                device.NeedsProfileUpdate = true;
+                Equal(check.State == MsiState.Unverified ? InstallNeed.Unverified :
+                    check.State == MsiState.Current ? InstallNeed.Driver : InstallNeed.Both, DeviceRules.Needed(device));
+                Equal(InstallNeed.Driver, DeviceRules.Needed(device, false));
+            }
+            Equal(MsiState.Missing, MsiCheck.Classify(-1, 1605, "", expected).State);
+            Equal(MsiState.Different, MsiCheck.Classify(5, 0, old, expected).State);
+            Equal(MsiState.Current, current[i].State);
+            var missing = MsiCheck.Classify(-1, 1605, "", expected);
+            var different = MsiCheck.Classify(5, 0, old, expected);
+            var known = new[] { DeviceProbe.Products[i] };
+            AdrenalinPreview.RequireConsistentRegistration(missing, known[0], new string[0]);
+            AdrenalinPreview.RequireConsistentRegistration(different, known[0], known);
+            Equal(false, AdrenalinPreview.CheckComponent(i, known[0], old).KnownSettings);
+            foreach (var conflicting in new[] { missing, different })
+            {
+                bool blocked = false;
+                try { AdrenalinPreview.RequireConsistentRegistration(conflicting, known[0],
+                    conflicting == missing ? known : new string[0]); }
+                catch (MsiReadException) { blocked = true; }
+                Equal(true, blocked);
+            }
+            foreach (var unreadable in new[] { MsiCheck.Classify(-1, 5, "", expected),
+                MsiCheck.Classify(5, 5, "", expected), MsiCheck.Classify(5, 1605, "", expected),
+                MsiCheck.Classify(5, 0, "", expected), MsiCheck.Classify(5, 0, "invalid", expected),
+                MsiCheck.Classify(5, 234, "", expected), MsiCheck.Classify(1, 0, expected, expected),
+                MsiCheck.Classify(2, 0, expected, expected), MsiCheck.Classify(-1, 0, expected, expected) })
+            {
+                Equal(MsiState.Unverified, unreadable.State);
+                int launched = 0;
+                bool stopped = false;
+                try
+                {
+                    AdrenalinPreview.InstallComponents(n => n == i ? unreadable.RequireReadable("fixture") : false,
+                        n => { launched++; return 0; }, new System.Xml.Linq.XElement("fixture"));
+                }
+                catch (MsiReadException) { stopped = true; }
+                Equal(true, stopped);
+                Equal(0, launched);
+            }
+        }
+        device.AdrenalinFileVersion = null;
+        DeviceProbe.CheckSoftware(device, current[0], current[1]);
+        Equal(false, device.AdrenalinVerified);
+        Console.WriteLine("PASS Finesse.MsiDetection.v1");
     }
 
     private static void CheckInternalInstallRules()
@@ -1289,6 +1563,19 @@ internal static class Tests
             var reviewHeading = (Label)typeof(PreviewForm).GetField("choiceHeading", field).GetValue(form);
             Equal(Strings.Get("softwareAlready"), reviewHeading.Text);
             CheckButtons(actions, "catalogAuditAction", "back");
+            matching.MsiIssue = "AMD DVR MSI (-1, 5)";
+            matching.AdrenalinVerified = false;
+            matching.NeedsProfileUpdate = true;
+            review = (System.Threading.Tasks.Task)typeof(PreviewForm).GetMethod("ReviewAdrenalinAsync", field)
+                .Invoke(form, new object[] { matching, true });
+            PumpUntil(() => review.IsCompleted);
+            review.GetAwaiter().GetResult();
+            Equal(Strings.Get("msiUnknown"), reviewHeading.Text);
+            Equal(true, explanation.Text.Contains(matching.MsiIssue));
+            CheckButtons(actions, "back");
+            matching.NeedsProfileUpdate = false;
+            matching.MsiIssue = null;
+            matching.AdrenalinVerified = true;
             state.ProfileRecovery = "fixture";
             review = (System.Threading.Tasks.Task)typeof(PreviewForm).GetMethod("ReviewAdrenalinAsync", field)
                 .Invoke(form, new object[] { matching, true });
@@ -1312,6 +1599,19 @@ internal static class Tests
             review.GetAwaiter().GetResult();
             Equal(Strings.Get("driverPresent"), reviewHeading.Text);
             CheckButtons(actions, "catalogAuditAction", "back");
+            matching.InvalidComponents = new[] { "AMDWIN" };
+            foreach (bool sameBoot in new[] { true, false })
+            {
+                state.SuggestRestart = sameBoot;
+                review = (System.Threading.Tasks.Task)typeof(PreviewForm).GetMethod("ReviewAdrenalinAsync", field)
+                    .Invoke(form, new object[] { matching, true });
+                PumpUntil(() => review.IsCompleted);
+                review.GetAwaiter().GetResult();
+                Equal(Strings.Get("componentsFailed"), reviewHeading.Text);
+                if (sameBoot) CheckButtons(actions, "restartTen", "back");
+                else CheckButtons(actions, "back");
+            }
+            matching.InvalidComponents = new string[0];
             state.RestartSoftware = true;
             review = (System.Threading.Tasks.Task)typeof(PreviewForm).GetMethod("ReviewAdrenalinAsync", field)
                 .Invoke(form, new object[] { matching, true });

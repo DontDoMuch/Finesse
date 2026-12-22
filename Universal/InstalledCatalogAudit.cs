@@ -9,7 +9,7 @@ internal sealed class InstalledCatalogAudit
 {
     internal string Report, PublishedInf;
     internal int OriginalMembers, ActiveMembers, ActiveCatalogPolicy;
-    internal bool BridgeCatalogMatches, BridgeCatalogInSeparatePackage;
+    internal bool NativeAmd, BridgeCatalogMatches, BridgeCatalogInSeparatePackage;
 
     internal static InstalledCatalogAudit Check(DeviceSnapshot expected, Action<int, int> progress)
     {
@@ -36,7 +36,7 @@ internal sealed class InstalledCatalogAudit
             throw new InvalidDataException("FINESSE_AUDIT_ACTIVE_INF_DOES_NOT_MATCH_PROFILE");
         string activeSha = DriverBackup.Hash(catalog);
         string originalSha = inventory[mainCatalog];
-        if (activeSha == originalSha) throw new InvalidDataException("FINESSE_AUDIT_ACTIVE_CATALOG_IS_ORIGINAL_AMD");
+        bool native = DeviceProfile.IsNative(current.Profile);
         string bridgeSha = File.Exists(bridge) ? DriverBackup.Hash(bridge) : null;
         string separateBridge = bridgeSha == prepared[bridgeCatalog] ? null :
             FindMatchingBridge(Path.GetDirectoryName(driverStore), prepared[bridgeCatalog]);
@@ -45,7 +45,7 @@ internal sealed class InstalledCatalogAudit
             BridgeCatalogMatches = bridgeSha == prepared[bridgeCatalog] || separateBridge != null,
             BridgeCatalogInSeparatePackage = separateBridge != null
         };
-        var receipt = new XElement("FinesseInstalledCatalogAudit", new XAttribute("createdUtc", DateTimeOffset.UtcNow.ToString("O")),
+        var receipt = new XElement("FinesseInstalledCatalogAudit", new XAttribute("nativeAmd", native), new XAttribute("createdUtc", DateTimeOffset.UtcNow.ToString("O")),
             new XAttribute("executableSha256", DriverBackup.Hash(typeof(InstalledCatalogAudit).Assembly.Location)),
             new XAttribute("device", current.InstanceId), new XAttribute("publishedInf", current.PublishedInf),
             new XAttribute("driverVersion", current.Driver), new XAttribute("problemCode", current.ProblemCode.ToString()),
@@ -56,7 +56,7 @@ internal sealed class InstalledCatalogAudit
             new XElement("BridgeCatalog", new XAttribute("matchesCandidate", result.BridgeCatalogMatches),
                 new XAttribute("expectedSha256", prepared[bridgeCatalog]), new XAttribute("displayPackageSha256", bridgeSha ?? ""),
                 new XAttribute("matchingSeparateCatalog", separateBridge ?? "")));
-        result.Measure(driverStore, originalSha, activeSha, receipt, progress);
+        result.Measure(driverStore, originalSha, activeSha, receipt, progress, native);
         DeviceSnapshot after = DeviceProbe.Read();
         if (after.InstanceId != current.InstanceId || after.PublishedInf != current.PublishedInf ||
             after.Driver != current.Driver || after.ProblemCode != current.ProblemCode)
@@ -78,17 +78,19 @@ internal sealed class InstalledCatalogAudit
 
     internal bool CanRegisterOriginal
     {
-        get { return ActiveCatalogPolicy == 0 && ActiveMembers == CatalogPreflight.GraphicsFiles.Length &&
+        get { return !NativeAmd && ActiveCatalogPolicy == 0 && ActiveMembers == CatalogPreflight.GraphicsFiles.Length &&
                      OriginalMembers >= 0 && OriginalMembers < CatalogPreflight.GraphicsFiles.Length; }
     }
 
-    internal void Measure(string driverStore, string originalSha, string activeSha, XElement receipt, Action<int,int> progress)
+    internal void Measure(string driverStore, string originalSha, string activeSha, XElement receipt, Action<int,int> progress, bool native = false)
     {
         OriginalMembers = ActiveMembers = 0;
         var inventory = AmdExtraction.Inventory();
         string catalog = Path.Combine(driverStore, "u0206916.cat");
         DriverBackup.RequireOrdinaryPath(catalog);
-        if (DriverBackup.Hash(catalog) != activeSha || activeSha == originalSha)
+        NativeAmd = native;
+        if (native) CatalogPreflight.RequireOfficial(catalog, inventory["u0206916.cat"]);
+        if (DriverBackup.Hash(catalog) != activeSha || (activeSha == originalSha) != native)
             throw new InvalidDataException("FINESSE_ACTIVE_CATALOG_CHANGED");
         ActiveCatalogPolicy = AmdExtraction.WindowsSignatureStatus(catalog);
         var known = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

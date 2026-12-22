@@ -38,6 +38,32 @@ internal static partial class DeviceProbe
         return ComponentFiles.ContainsKey(name) ? name : null;
     }
 
+    // Source identification only. Never use these legacy packages as install or rollback media.
+    // 26.10.1 v5.0.1 Internal/V4-Unchanged-190.json and amd-26.11.1-components.sha256.
+    private static readonly Dictionary<string, string> OctoberInf =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) {
+            { "AMDOCL", "9AECFFD8DDDEA99013317BF7BBFDE34D878989E39534C2EEAB23F9E9EC259B00" },
+            { "AMDOGL", "698C316C33816CE419AA1AE4739FE53E8D47C264369FE5F805CDAE6ECF63F619" },
+            { "AMDVLK", "EAD541CFA0330DC1528016D64BE1FDD256F2F78C29E88F36CD4512CD0AA9265A" },
+            { "AMDWIN", "9B3D030C2C57B639C9C6675EBFA9589F9C065120B732AF80C19DC84E1EE4B768" }
+        };
+    private static readonly Dictionary<string, string> NovemberInf =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) {
+            { "AMDOCL", "3E54D77B5C7FACF1D6F8F8F182F3F17D0007C62F5E968DC7955FB51188C937A2" },
+            { "AMDOGL", "23D943A0CE5ECDA294DDF4E0807C573909A9E878EE36854953270E45128E4438" },
+            { "AMDVLK", "2139ABCDB085E1195BD4FDA47130A46E42D49C34F537704375A69AE03DD24125" },
+            { "AMDWIN", "5C1515C43AEA51EEE13F22B27162D7AFFAFBC244613B0771B751CF072441F282" }
+        };
+
+    internal static bool LegacySource(GraphicsChild child, string target, Func<GraphicsChild, string> publishedHash)
+    {
+        if (target != DeviceRules.Target || !child.Healthy) return false;
+        var pins = child.Version == "32.0.32015.7029" ? OctoberInf :
+                   child.Version == "32.0.32015.16001" ? NovemberInf : null;
+        string expected;
+        return pins != null && pins.TryGetValue(child.Name, out expected) && publishedHash(child) == expected;
+    }
+
     // Restrict selection to immediate children of this handheld's display adapter.
     internal static IEnumerable<GraphicsChild> GraphicsChildren(string instance)
     {
@@ -70,12 +96,12 @@ internal static partial class DeviceProbe
         }).ToArray();
     }
 
-    private static bool PublishedComponentMatches(GraphicsChild child, Dictionary<string, string> inventory)
+    private static string PublishedHash(GraphicsChild child)
     {
         if (!System.Text.RegularExpressions.Regex.IsMatch(child.Inf ?? "", @"\Aoem[0-9]+\.inf\z",
-            System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return false;
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return null;
         string file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "INF", child.Inf);
-        return File.Exists(file) && DriverBackup.Hash(file) == inventory[ComponentFile(child.Name, child.Version)];
+        return File.Exists(file) ? DriverBackup.Hash(file) : null;
     }
 
     private static string ComponentSource(string name, Dictionary<string, string> inventory, string version)
@@ -104,16 +130,23 @@ internal static partial class DeviceProbe
         if (plan == null || !plan.IsActive(device) || plan.PublishedInf != published || plan.CatalogHash != hash ||
             plan.RestartPending() || device.InvalidComponents.Length != 0 || device.RepairComponents.Length == 0 ||
             String.Join(",", device.RepairComponents) != names) return 13;
-        var receipt = new XElement("GraphicsComponents", new XAttribute("driver", published));
+        var receipt = new XElement("GraphicsComponents", new XAttribute("driver", published),
+            new XAttribute("submittedUtc", DateTimeOffset.UtcNow.ToString("O")));
         string report = FinesseRuntime.WorkspacePath(Path.Combine(DriverBackup.FinesseRoot(), "Reports",
             "GraphicsComponents-" + Guid.NewGuid().ToString("N") + ".xml"));
         Directory.CreateDirectory(Path.GetDirectoryName(report));
         try
         {
-            return BindComponents(device, receipt, d => plan.IsActive(d));
+            int result = BindComponents(device, receipt, d => plan.IsActive(d));
+            receipt.SetElementValue("ExitCode", result);
+            return result;
         }
         catch (Exception ex) { receipt.Add(new XElement("Error", ex.Message)); return 13; }
-        finally { ActivationPreview.SaveReceipt(receipt, report); }
+        finally
+        {
+            receipt.SetAttributeValue("completedUtc", DateTimeOffset.UtcNow.ToString("O"));
+            ActivationPreview.SaveReceipt(receipt, report);
+        }
     }
 
     internal const string PreviousDriver = "32.0.32029.2010";
@@ -130,19 +163,54 @@ internal static partial class DeviceProbe
         return name == "AMDWIN" && version == PreviousDriver ? "amdwin/amdwin-u0206168.inf" : ComponentFiles[name];
     }
 
-    // Only generic bindings and known packages from the opposite release can be replaced.
-    private static void InspectComponents(DeviceSnapshot device)
+    internal static void ClassifyComponents(DeviceSnapshot device, GraphicsChild[] children, Func<GraphicsChild, string> publishedHash)
     {
         var inventory = ComponentInventory(device.Driver);
-        var children = GraphicsChildren(device.InstanceId).ToArray();
+        string other = device.Driver == PreviousDriver ? DeviceRules.Target : PreviousDriver;
         foreach (var child in children)
         {
-            string other = device.Driver == PreviousDriver ? DeviceRules.Target : PreviousDriver;
-            child.Repairable = child.Generic || (child.Healthy && child.Version == other &&
-                PublishedComponentMatches(child, ComponentInventory(other)));
+            if (!ComponentFiles.ContainsKey(child.Name)) continue;
+            child.Repairable = child.Generic || LegacySource(child, device.Driver, publishedHash) ||
+                (child.Healthy && child.Version == other &&
+                 publishedHash(child) == ComponentInventory(other)[ComponentFile(child.Name, other)]);
         }
-        device.RepairComponents = children.Where(c => c.Repairable).Select(c => c.Name).OrderBy(n => n).ToArray();
-        device.InvalidComponents = InvalidComponents(children, c => PublishedComponentMatches(c, inventory), device.Driver);
+        device.InvalidComponents = InvalidComponents(children,
+            c => publishedHash(c) == inventory[ComponentFile(c.Name, c.Version)], device.Driver);
+        device.RepairComponents = children.Where(c => c.Repairable && !device.InvalidComponents.Contains(c.Name))
+            .Select(c => c.Name).OrderBy(n => n).ToArray();
+        device.ComponentDetails = String.Join(", ", device.InvalidComponents.Select(name => {
+            var matches = children.Where(c => c.Name == name).ToArray();
+            if (matches.Length != 1) return name + " (x" + matches.Length + ")";
+            var c1 = matches[0];
+            return name + " (" + (c1.Version ?? "?") + ", " + (c1.Inf ?? "?") +
+                (c1.Healthy ? "" : ", !") + ")";
+        }));
+    }
+
+    // Re-enumerate for UI reviews only. Never wait in an elevated selection callback.
+    internal static DeviceSnapshot ReadForReview()
+    {
+        return SettleComponents(Read(), Read, Thread.Sleep);
+    }
+
+    internal static DeviceSnapshot SettleComponents(DeviceSnapshot first, Func<DeviceSnapshot> read, Action<int> delay)
+    {
+        var current = first;
+        for (int i = 0; i < 4 && current.InvalidComponents.Length > 0 && current.Driver == DeviceRules.Target; i++)
+        {
+            delay(750);
+            current = read();
+            if (current.InstanceId != first.InstanceId || current.PublishedInf != first.PublishedInf ||
+                current.Driver != first.Driver || current.ProblemCode != 0 || current.Matches != 1 ||
+                current.Backup != BackupStatus.Eligible)
+                throw new IOException(Strings.Get("checkCurrent"));
+        }
+        return current;
+    }
+
+    private static void InspectComponents(DeviceSnapshot device)
+    {
+        ClassifyComponents(device, GraphicsChildren(device.InstanceId).ToArray(), PublishedHash);
     }
 
     private static string Media(string version)
@@ -228,8 +296,12 @@ internal static partial class DeviceProbe
     private static int BindComponents(DeviceSnapshot device, XElement receipt, Func<DeviceSnapshot,bool> active)
     {
         var inventory = ComponentInventory(device.Driver);
-        var targets = GraphicsChildren(device.InstanceId).Where(c => device.RepairComponents.Contains(c.Name)).ToArray();
-        if (String.Join(",", targets.Select(c => c.Name).OrderBy(n => n)) != String.Join(",", device.RepairComponents)) return 13;
+        // Recheck the exact rows we will bind, including the predecessor hashes.
+        var rows = GraphicsChildren(device.InstanceId).ToArray();
+        var fresh = new DeviceSnapshot { Driver = device.Driver };
+        ClassifyComponents(fresh, rows, PublishedHash);
+        if (fresh.InvalidComponents.Length != 0 || !fresh.RepairComponents.SequenceEqual(device.RepairComponents)) return 13;
+        var targets = rows.Where(c => device.RepairComponents.Contains(c.Name)).ToArray();
         var sources = targets.ToDictionary(c => c.Name, c => ComponentSource(c.Name, inventory, device.Driver));
         foreach (var child in targets)
         {

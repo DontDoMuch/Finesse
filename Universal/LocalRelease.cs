@@ -9,7 +9,7 @@ using System.Security.Cryptography.X509Certificates;
 internal static class LocalRelease
 {
     internal const string Publisher = "DFD146DA843AAA3CD5F0EDAED2D0BC10CF8AE1A28756733EC0315DE00F7F7BA6";
-    internal const string TemplateHash = "8600F3C6AFC9E3A371AD800F43215A6336D4C8F98E7370D8E1B2D4CC576B76D2";
+    internal const string TemplateHash = "C873DD8EA8E5610691D6ACE482CC1E57186D0A58CC0A21732527E5B58C478019";
 
     internal static string Digest(byte[] bytes)
     {
@@ -45,8 +45,8 @@ internal static class LocalRelease
         switch (Identity(profile).Suffix)
         {
             case "Go1": return TemplateHash;
-            case "GoS": return "108CE037ACCA5F29220A4BA7EA4771C3AB4499D4B0F17C139AE3B7A7EA525B20";
-            case "Go2": return "0654E8D83191443B311A220DDC16E24551BE5C42DB692DF2B1EF736E3F47F6C7";
+            case "GoS": return "9CF3E1998C937C7E941CF601A140CDEB9EF5B4B176830BA78A90A5DCC602041F";
+            case "Go2": return "BE47F8F919558BD27D7E5DC4761050269C2A07B51BA1CDEEF0F76A5C0D7E7F30";
             default: throw new InvalidDataException("No matching catalog.");
         }
     }
@@ -100,6 +100,11 @@ internal static class LocalRelease
         string path = Path.Combine(Path.GetDirectoryName(plan.StoreInf), "u0206916.cat");
         var bytes = File.ReadAllBytes(path);
         if (Digest(bytes) != plan.CatalogHash) return false;
+        if (DeviceProfile.IsNative(plan.Profile))
+        {
+            CatalogPreflight.RequireOfficial(path, AmdExtraction.Inventory()["u0206916.cat"]);
+            return true;
+        }
         var signed = new SignedCms();
         var template = new SignedCms();
         signed.Decode(bytes);

@@ -17,6 +17,25 @@ internal sealed class ActivationPreview
     {
         if (!device.WindowsSupported || device.Matches != 1 || device.ProblemCode != 0 ||
             (device.Backup == BackupStatus.BasicDisplay && !device.CanUseBasicDisplay)) return null;
+        // A native package may have been installed directly by AMD. Only reuse the
+        // active OEM INF when both copies and the signed stock catalog are pinned.
+        if (DeviceProfile.IsNative(device.Profile) && DeviceRules.DriverMatches(device.Driver))
+        {
+            string published = device.PublishedInf;
+            if (!System.Text.RegularExpressions.Regex.IsMatch(published ?? "", @"\Aoem[0-9]+\.inf\z",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)) return null;
+            var stock = AmdExtraction.Inventory();
+            string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "INF", published);
+            if (!File.Exists(path) || DriverBackup.Hash(path) != stock["u0206916.inf"]) return null;
+            string inf = DriverBackup.ResolveDriverStoreInf(published);
+            if (DriverBackup.Hash(inf) != stock["u0206916.inf"]) return null;
+            string catalog = Path.Combine(Path.GetDirectoryName(inf), "u0206916.cat");
+            DriverBackup.RequireOrdinaryPath(catalog);
+            CatalogPreflight.RequireOfficial(catalog, stock["u0206916.cat"]);
+            return new ActivationPreview { Profile = device.Profile, PublishedInf = published, StoreInf = inf,
+                CatalogHash = stock["u0206916.cat"], Instance = device.InstanceId, BeforeInf = published,
+                BeforeVersion = device.Driver, StageReport = "" };
+        }
         string root = Path.Combine(DriverBackup.FinesseRoot(), "Preparation");
         if (!Directory.Exists(root)) return null;
         DriverBackup.RequireOrdinaryPath(root);
@@ -51,8 +70,10 @@ internal sealed class ActivationPreview
                 DriverBackup.RequireOrdinaryPath(catalog);
                 if (!File.Exists(catalog) || DriverBackup.Hash(inf) != infHash || DriverBackup.Hash(catalog) != hash)
                     continue;
+                if (DeviceProfile.IsNative(device.Profile))
+                    CatalogPreflight.RequireOfficial(catalog, AmdExtraction.Inventory()["u0206916.cat"]);
 #if FINESSE_RELEASE
-                try { ProductionCatalog.Require(catalog, device.Profile); }
+                else try { ProductionCatalog.Require(catalog, device.Profile); }
                 catch (InvalidDataException) { continue; }
 #endif
                 var plan = new ActivationPreview { Profile = device.Profile, PublishedInf = published, StoreInf = inf, CatalogHash = hash,
@@ -82,7 +103,7 @@ internal sealed class ActivationPreview
         return device.WindowsSupported && device.Matches == 1 && device.InstanceId == Instance;
     }
 
-    internal string Activate(InstallSession session, bool includeSoftware = false)
+    internal bool Activate(InstallSession session, bool includeSoftware = false)
     {
         string attempt = Guid.NewGuid().ToString("N");
         string report = ReceiptPath(attempt);
@@ -94,14 +115,16 @@ internal sealed class ActivationPreview
             throw new IOException(detail ?? "The Finesse activation worker exited with code " + code + ".");
         }
         if (!File.Exists(report)) throw new IOException("The activation receipt could not be found.");
+        // Use this attempt's result directly. A delayed PnP read must never hide a 3010.
+        DriverBackup.RequireOrdinaryPath(report);
+        XElement receipt = Read(report);
+        if (!MatchesReceipt(receipt)) throw new IOException("Unexpected driver activation receipt.");
         if (includeSoftware)
         {
-            DriverBackup.RequireOrdinaryPath(report);
-            XElement receipt = Read(report);
             receipt.SetElementValue("ReviewSoftwareAfterRestart", true);
             SaveReceipt(receipt, report);
         }
-        return report;
+        return (string)receipt.Element("ExitCode") == "3010";
     }
 
     internal static bool RequestedSoftware(XElement receipt)
@@ -113,6 +136,25 @@ internal sealed class ActivationPreview
     {
         return receipt != null && (int?)receipt.Element("ExitCode") == 3010 &&
             (string)receipt.Element("BootBeforeActivation") == currentBoot;
+    }
+
+    // A successful switch can precede Windows finishing its child devices. Offer
+    // a restart only on that boot, without turning a suggestion into a worker lock.
+    internal static bool SuggestComponentRestart(XElement receipt, DeviceSnapshot device, string boot)
+    {
+        return receipt != null && !String.IsNullOrWhiteSpace(boot) &&
+            (string)receipt.Element("BootBeforeActivation") == boot &&
+            (string)receipt.Element("ExitCode") == "0" &&
+            (string)receipt.Element("BindingConfirmed") == "true" &&
+            receipt.Element("Error") == null && device.InvalidComponents.Length != 0;
+    }
+
+    internal bool SuggestComponentRestart(DeviceSnapshot device)
+    {
+        if (!IsActive(device) || device.InvalidComponents.Length == 0) return false;
+        XElement receipt;
+        LatestActivation(out receipt);
+        return SuggestComponentRestart(receipt, device, BootTime());
     }
 
     internal bool RestartPending()
@@ -191,6 +233,12 @@ internal sealed class ActivationPreview
                 after = DeviceProbe.Read();
             }
             bool verified = IsActive(after);
+            if (verified)
+            {
+                receipt.Add(new XElement("GraphicsComponents",
+                    new XAttribute("repair", String.Join(",", after.RepairComponents)),
+                    new XAttribute("unconfirmed", after.ComponentDetails ?? "")));
+            }
             receipt.Add(new XElement("ActiveInfAfterCommand", after.PublishedInf),
                 new XElement("ActiveVersionAfterCommand", after.Driver),
                 new XElement("ProblemCodeAfterCommand", after.ProblemCode),
@@ -203,7 +251,11 @@ internal sealed class ActivationPreview
             receipt.Add(new XElement("Error", ex.Message));
             throw;
         }
-        finally { SaveReceipt(receipt, path); }
+        finally
+        {
+            receipt.SetAttributeValue("completedUtc", DateTimeOffset.UtcNow.ToString("O"));
+            SaveReceipt(receipt, path);
+        }
     }
 
     internal static bool DifferentBoot(string before, string now)
@@ -220,8 +272,11 @@ internal sealed class ActivationPreview
         string boot = BootTime();
         if (!DifferentBoot((string)receipt.Element("BootBeforeActivation"), boot)) return null;
         receipt.SetElementValue("VerifiedBoot", boot);
+        receipt.SetElementValue("LastVerificationUtc", DateTimeOffset.UtcNow.ToString("O"));
         receipt.SetElementValue("PostRestartBindingConfirmed", IsActive(device));
         receipt.SetElementValue("PostRestartComponentsConfirmed", device.ComponentsReady);
+        receipt.SetElementValue("PostRestartUnconfirmed", device.ComponentDetails ?? "");
+        receipt.SetElementValue("PostRestartRepair", String.Join(",", device.RepairComponents));
         receipt.SetElementValue("PostRestartAdrenalinConfirmed", device.AdrenalinVerified);
         SaveReceipt(receipt, path);
         return path;
@@ -250,27 +305,48 @@ internal sealed class ActivationPreview
         catch (XmlException ex) { Debug.WriteLine(ex); return null; }
     }
 
+    private bool MatchesReceipt(XElement receipt)
+    {
+        return receipt != null && receipt.Name == "FinesseActivation" &&
+            (string)receipt.Attribute("instance") == Instance &&
+            String.Equals((string)receipt.Attribute("expectedInf"), PublishedInf, StringComparison.OrdinalIgnoreCase) &&
+            (string)receipt.Attribute("catalogSha256") == CatalogHash &&
+            (string)receipt.Attribute("expectedVersion") == DeviceRules.Target &&
+            receipt.Element("Error") == null &&
+            ((string)receipt.Element("ExitCode") == "0" || (string)receipt.Element("ExitCode") == "3010");
+    }
+
     private string LatestActivation(out XElement activation)
     {
         activation = null;
         string folder = Path.Combine(DriverBackup.FinesseRoot(), "Reports");
         if (!Directory.Exists(folder)) return null;
         DriverBackup.RequireOrdinaryPath(folder);
-        foreach (string path in Directory.GetFiles(folder, "Finesse-Activation-*.xml").OrderByDescending(File.GetLastWriteTimeUtc))
+        return LatestMatching(Directory.GetFiles(folder, "Finesse-Activation-*.xml"), out activation);
+    }
+
+    // Verification rewrites the XML. File modification time is not activation order.
+    internal string LatestMatching(System.Collections.Generic.IEnumerable<string> paths, out XElement activation)
+    {
+        activation = null;
+        string selected = null;
+        DateTimeOffset latest = DateTimeOffset.MinValue;
+        foreach (string path in paths)
         {
             DriverBackup.RequireOrdinaryPath(path);
             XElement receipt = ReadHistory(path);
-            if (receipt == null) continue;
-            if (receipt.Name != "FinesseActivation" || (string)receipt.Attribute("instance") != Instance ||
-                (string)receipt.Attribute("expectedInf") != PublishedInf ||
-                (string)receipt.Attribute("catalogSha256") != CatalogHash ||
-                (string)receipt.Attribute("expectedVersion") != DeviceRules.Target ||
-                receipt.Element("Error") != null ||
-                ((int?)receipt.Element("ExitCode") != 0 && (int?)receipt.Element("ExitCode") != 3010)) continue;
+            if (!MatchesReceipt(receipt)) continue;
+            DateTimeOffset submitted;
+            if (!DateTimeOffset.TryParseExact((string)receipt.Attribute("submittedUtc"), "O",
+                    System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out submitted))
+                continue;
+            if (selected != null && (submitted < latest ||
+                (submitted == latest && String.CompareOrdinal(path, selected) <= 0))) continue;
+            latest = submitted;
+            selected = path;
             activation = receipt;
-            return path;
         }
-        return null;
+        return selected;
     }
 
     internal static string BootTime()

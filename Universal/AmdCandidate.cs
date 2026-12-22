@@ -14,15 +14,18 @@ internal static class AmdCandidate
     private const string Manufacturer = "[ATI.Mfg.NTamd64.10.0.1..19044]\r\n";
     private static readonly Encoding Latin1 = Encoding.GetEncoding(28591);
     private static readonly string[] Sections = { "", ".Services", ".HW", ".Software", ".Components", ".GeneralConfigData" };
-    internal static readonly string[] Profiles = DeviceProfile.Supported.Select(item => item.Name).ToArray();
+    internal static readonly string[] Profiles = DeviceProfile.Supported.Where(item => !DeviceProfile.IsNative(item.Name)).Select(item => item.Name).ToArray();
     private static readonly string[][] PreviousProfileHashes = {
-        new[] { "B07D5032DEDD90D1ACCDCC6791836061A0A66F0CF33BDBF98988863D05EEB7DD",
+        new[] { "A9568126CD667B2621FF65474C0F8C0457FE34D01D7428D20849C82C8B04CDAD",
+            "B07D5032DEDD90D1ACCDCC6791836061A0A66F0CF33BDBF98988863D05EEB7DD",
             "ECC0B26F916DE9B8FCE97C0798BFF9D34CFEE68AFA0EE640964035494B7364B2",
             "CE7E5116B86258FC6FD9E2A948975600D09ADCD098FC5D0E7D4D291D32EAAA04" },
-        new[] { "5F0E693B719625188B92DBFF1EC77240F49C0D006ACC083FA9E7D1D57CD50459",
+        new[] { "8A1B5C7C964E3ECBBEF969F88E8C92029700D2F4162E6CB4ACE7DB93775365AB",
+            "5F0E693B719625188B92DBFF1EC77240F49C0D006ACC083FA9E7D1D57CD50459",
             "5E4E9005664506BB70D5274BD41521A6894B76EDCC3C140625DDD3228B13B8C1",
             "F060F9E05A879CAA0861A8B943FE6A304BB4672252C33ECCD5652CDF2CE652C8" },
-        new[] { "9E93B397ABFC27FE13F03042D25B4C1B5A1C6FFAA1C3FE9B405B5D2D2E45AF6F",
+        new[] { "928A56A21A1ECCBEEDFDF0848675DFBA7584C6033D484BC287B5924A295B9720",
+            "9E93B397ABFC27FE13F03042D25B4C1B5A1C6FFAA1C3FE9B405B5D2D2E45AF6F",
             "082FC2BB6A78C390ABD502A56E0DC27DD6364764D6E5D47CF5A2C1F9135570CC",
             "455D38A65009D8B705810FC9E50D577E1C9AD3E1933A373661F4327316352DE7" }
     };
@@ -36,6 +39,7 @@ internal static class AmdCandidate
     private sealed class Recipe
     {
         internal string Suffix, HardwareId, Family, Section, GraphicsName, Before, After, DatHash, ManifestHash;
+        internal bool Native;
         internal string[] Policy;
         internal int Device, Revision;
     }
@@ -43,28 +47,36 @@ internal static class AmdCandidate
     private static Recipe Select(string profile)
     {
         int index = Array.IndexOf(Profiles, profile);
+        if (DeviceProfile.IsNative(profile))
+        {
+            var native = DeviceProfile.Supported.Single(p => p.Name == profile);
+            var stock = AmdExtraction.Inventory();
+            return new Recipe { Native = true, Suffix = native.Suffix, HardwareId = native.HardwareId,
+                Section = native.Section, GraphicsName = native.GraphicsName, After = stock[Inf], DatHash = stock[Dat],
+                ManifestHash = "6564C27A10DFA593D07B5DC4B117103F769070C28BD04BBDB5631387788BCDC6" };
+        }
         if (index < 0) throw new InvalidDataException("FINESSE_CANDIDATE_UNSUPPORTED_PROFILE");
-        var identity = DeviceProfile.Supported[index];
+        var identity = DeviceProfile.Supported.Single(p => p.Name == profile);
         return new Recipe {
             Suffix = identity.Suffix, Device = identity.Device, Revision = identity.Revision, Family = identity.Family,
             HardwareId = identity.HardwareId, Section = identity.Section, GraphicsName = identity.GraphicsName,
             Policy = AmdProfilePolicies.ForProfile(index),
             Before = new[] {
-                "57AA9A1F8B8997A51E5A205AEB44F47A828321D38E0B025AAA8BEA4ED1CE3597",
-                "1318CBBEC6307C84853C428F1B1EEDFEB393854628C3923E7A07484DDA28E0DA",
-                "494019324475E3183894DA3B2EABF66E0A3D371F980FF481637F36539350CC7B"
+                "BD2783F1F767040D14A8DE1811CAD464B1C3D71AF89361D29A9B0A4DEDCD60FD",
+                "0AFA26024F5092611653D5D1C28717B8C1F9DE338E52056686A8FC1463ACD35C",
+                "722FDA7EDA14BA60626EF5312F9E1E384C5929A6C09B54551F5109B03060082C"
             }[index],
             After = new[] {
-                "A9568126CD667B2621FF65474C0F8C0457FE34D01D7428D20849C82C8B04CDAD",
-                "8A1B5C7C964E3ECBBEF969F88E8C92029700D2F4162E6CB4ACE7DB93775365AB",
-                "928A56A21A1ECCBEEDFDF0848675DFBA7584C6033D484BC287B5924A295B9720"
+                "2F9AF15ED4671CA2121AA850BAA26CBEDEA7A5166CDE974B6E539C7A0A85DC0C",
+                "B850D11A3F5CDE014B92DF4A2B840D2EF2E1C9670F8B52C6D79D8F35150B5A78",
+                "BFBF225E5D3BC062429565573C9B6E8924A51C09E69E38D2323C1E39F01E9EBF"
             }[index],
             DatHash = identity.Family == "Strix" ? "C4B945DB7D065209A587B8F97EB1149AA27800EA2A6E16A9C5EBF3D464FFF136" :
                 "91C2CE7D3B6112BB2435C45E96183DD40379967135485AD4EDA4BE9B50B757EF",
             ManifestHash = new[] {
-                "2960A94B3093904DD69CF4D6804276CED95AE3904A49C6F9415A74EE8152F140",
-                "69D1BDFAE285078F79E02CD2A97657B5D27FC2FF21FCCA1B6A9FDB67DC15EBD9",
-                "5F61A065546E85EA43E276298FA7B11ADE4136E50E79518DB13F0C8484547680"
+                "7C1DABBF2208E0BF3042A5217206618075395577BE587975A62D71687AB64BCA",
+                "02B6EA8B509D88A3C07ED2C91EAE07E8E4D7C1F6F4DBEBEE3AA1DB983B8AF761",
+                "FF9F9B95368408D7AC344C741F5DED2D2A8F5342AAAB9DFBCF84EE753A33FF78"
             }[index]
         };
     }
@@ -101,6 +113,7 @@ internal static class AmdCandidate
                 throw new InvalidDataException("FINESSE_CANDIDATE_FILE_HASH_MISMATCH: " + entry.Key);
             report(++done, inventory.Count - 1);
         }
+        if (recipe.Native) File.Copy(Path.Combine(source, Catalog), Path.Combine(candidate, Catalog));
         File.WriteAllText(Path.Combine(folder, "UnsignedCandidate.sha256"), manifest, new UTF8Encoding(false));
         return candidate;
     }
@@ -130,6 +143,14 @@ internal static class AmdCandidate
         byte[] inf = ReadPinned(source, Inf, inventory[Inf]);
         byte[] dat = ReadPinned(source, Dat, inventory[Dat]);
         string original = Latin1.GetString(inf);
+        if (recipe.Native)
+        {
+            VerifyOriginalCatalog(source, inventory);
+            if (Count(original, "\"%AMD1900.740%\" = " + recipe.Section + ", " + recipe.HardwareId + "\r\n") != 1 ||
+                Count(original, "AMD1900.740 = \"" + recipe.GraphicsName + "\"\r\n") != 1)
+                throw new InvalidDataException("FINESSE_NATIVE_MAPPING_MISMATCH");
+            return new Dictionary<string, byte[]>();
+        }
         if (Count(original, Manufacturer) != 1)
             throw new InvalidDataException("FINESSE_AMD_INF_MANUFACTURER_SECTION_MISMATCH");
         int insert = original.IndexOf(Manufacturer, StringComparison.Ordinal) + Manufacturer.Length;

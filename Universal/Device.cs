@@ -6,15 +6,51 @@ using System.Management;
 using System.Runtime.InteropServices;
 
 internal enum BackupStatus { Eligible, BasicDisplay, Unhealthy, Unverified }
-internal enum InstallNeed { None, Driver, Software, Both }
+internal enum InstallNeed { None, Driver, Software, Both, Unverified }
+internal enum MsiState { Unverified, Missing, Different, Current }
+
+internal sealed class MsiReadException : InvalidOperationException
+{
+    internal const int ExitCode = 60004;
+    internal readonly string Detail;
+    internal MsiReadException(string detail) : base(Strings.Get("msiUnreadable") + " " + detail) { Detail = detail; }
+}
+
+internal sealed class MsiCheck
+{
+    internal readonly MsiState State;
+    internal readonly string Detail;
+    private MsiCheck(MsiState state, string detail) { State = state; Detail = detail; }
+
+    internal static MsiCheck Classify(int state, uint error, string actual, string expected)
+    {
+        // An unknown state alone can also mean the calling token lacks access.
+        if (state == -1 && error == 1605) return new MsiCheck(MsiState.Missing, null);
+        Version parsed;
+        if (state != 5 || error != 0 || !Version.TryParse(actual, out parsed))
+            return new MsiCheck(MsiState.Unverified, "MSI (" + state + ", " + error + ")");
+        return new MsiCheck(actual == expected ? MsiState.Current : MsiState.Different, null);
+    }
+
+    internal bool RequireReadable(string name)
+    {
+        if (State == MsiState.Unverified) throw new MsiReadException(name + " " + Detail);
+        return State == MsiState.Current;
+    }
+}
 
 internal sealed class DeviceProfile
 {
+    internal const string NativeZ2 = "Legion Go 2 (Z2)";
+    internal static bool IsNative(string profile) { return profile == NativeZ2; }
+
     internal static readonly DeviceProfile[] Supported = {
         new DeviceProfile("Legion Go 1", "780M", "Go1", "Phoenix", 0x15BF, 0x04, "3812", ""),
 #if !FINESSE_GO1_ONLY
         new DeviceProfile("Legion Go S (Z1 Extreme)", "780M", "GoS", "Phoenix", 0x15BF, 0x04, "380C", "S"),
-        new DeviceProfile("Legion Go 2 (Z2 Extreme)", "890M Graphics", "Go2", "Strix", 0x150E, 0xC5, "381C", "2")
+        new DeviceProfile("Legion Go 2 (Z2 Extreme)", "890M Graphics", "Go2", "Strix", 0x150E, 0xC5, "381C", "2"),
+        // 83N1, Legion Go 8AHP2. AMD already ships this exact mapping.
+        new DeviceProfile(NativeZ2, "780M Graphics", "Go2Z2", "Phoenix", 0x1900, 0xB9, "3803", "")
 #endif
     };
 
@@ -24,13 +60,13 @@ internal sealed class DeviceProfile
     private DeviceProfile(string name, string graphicsModel, string suffix, string family, int device, int revision, string subsystem, string sectionSuffix)
     {
         Name = name;
-        GraphicsName = "AMD Radeon(TM) " + graphicsModel;
+        GraphicsName = (IsNative(name) ? "AMD Radeon " : "AMD Radeon(TM) ") + graphicsModel;
         Suffix = suffix;
         Family = family;
         Device = device;
         Revision = revision;
         HardwareId = String.Format(@"PCI\VEN_1002&DEV_{0:X4}&SUBSYS_{1}17AA&REV_{2:X2}", device, subsystem, revision);
-        Section = "ati2mtag_" + family + "_LegionGo" + sectionSuffix;
+        Section = "ati2mtag_" + family + (IsNative(name) ? "" : "_LegionGo" + sectionSuffix);
     }
 }
 
@@ -38,9 +74,11 @@ internal static class DeviceRules
 {
     internal const string Target = "32.0.32031.5009";
     internal static bool DriverMatches(string version) { return version == Target; }
-    internal static InstallNeed Needed(DeviceSnapshot device)
+    internal static InstallNeed Needed(DeviceSnapshot device, bool includeSoftware = true)
     {
         bool healthy = DriverMatches(device.Driver) && device.ProblemCode == 0 && !device.NeedsProfileUpdate;
+        if (!includeSoftware) return healthy ? InstallNeed.None : InstallNeed.Driver;
+        if (device.MsiIssue != null) return InstallNeed.Unverified;
         return healthy ? (device.AdrenalinVerified ? InstallNeed.None : InstallNeed.Software)
                        : (device.AdrenalinVerified ? InstallNeed.Driver : InstallNeed.Both);
     }
@@ -93,9 +131,11 @@ internal sealed class DeviceSnapshot
         }
     }
     internal bool AdrenalinVerified;
+    internal string MsiIssue;
 #if FINESSE_INTERNAL
     internal bool PreviousAdrenalinVerified;
     internal string[] RepairComponents = new string[0];
+    internal string ComponentDetails;
     internal string[] InvalidComponents = new string[0];
     internal bool ComponentsReady { get { return RepairComponents.Length == 0 && InvalidComponents.Length == 0; } }
 #endif
@@ -145,14 +185,38 @@ internal static partial class DeviceProbe
 
     internal static bool IsMsiInstalled(string product, string version)
     {
-        return MsiQueryProductState(product) == 5 && MsiVersion(product) == version;
+        return InspectMsi(product, version).RequireReadable(product);
+    }
+
+    internal static MsiCheck InspectMsi(string product, string version)
+    {
+        int state = MsiQueryProductState(product);
+        var buffer = new System.Text.StringBuilder(256);
+        uint length = (uint)buffer.Capacity;
+        uint error = MsiGetProductInfo(product, "VersionString", buffer, ref length);
+        return MsiCheck.Classify(state, error, buffer.ToString(), version);
+    }
+
+    internal static void CheckSoftware(DeviceSnapshot device, MsiCheck settings, MsiCheck dvr)
+    {
+        device.MsiIssue = settings.State == MsiState.Unverified ? "AMD Settings " + settings.Detail :
+            dvr.State == MsiState.Unverified ? "AMD DVR " + dvr.Detail : null;
+        device.AdrenalinVerified = SoftwareMatches(device.AdrenalinFileVersion,
+            settings.State == MsiState.Current, dvr.State == MsiState.Current);
     }
 
     internal static string MsiVersion(string product)
     {
+        return MsiProperty(product, "VersionString");
+    }
+
+    internal static string MsiProperty(string product, string property)
+    {
         var value = new System.Text.StringBuilder(256);
         uint length = (uint)value.Capacity;
-        return MsiGetProductInfo(product, "VersionString", value, ref length) == 0 ? value.ToString() : null;
+        uint error = MsiGetProductInfo(product, property, value, ref length);
+        if (error != 0) throw new MsiReadException(product + " " + property + " (" + error + ")");
+        return value.ToString();
     }
 
     internal static DeviceSnapshot Read()
@@ -162,7 +226,7 @@ internal static partial class DeviceProbe
             @"AMD\CNext\CNext\RadeonSoftware.exe");
         if (File.Exists(frontend))
             result.AdrenalinFileVersion = System.Diagnostics.FileVersionInfo.GetVersionInfo(frontend).FileVersion ?? "";
-        result.AdrenalinVerified = SoftwareMatches(result.AdrenalinFileVersion, HasComponent(0), HasComponent(1));
+        CheckSoftware(result, InspectMsi(Products[0], Versions[0]), InspectMsi(Products[1], Versions[1]));
 
         using (var query = new ManagementObjectSearcher("SELECT ProductType, BuildNumber FROM Win32_OperatingSystem"))
         using (var rows = query.Get())
@@ -207,7 +271,8 @@ internal static partial class DeviceProbe
         result.Driver = version;
         result.PublishedInf = inf;
 #if FINESSE_INTERNAL
-        result.PreviousAdrenalinVerified = AdrenalinRollback.MatchesOlderDriver(version, result.AdrenalinFileVersion);
+        try { result.PreviousAdrenalinVerified = AdrenalinRollback.MatchesOlderDriver(version, result.AdrenalinFileVersion); }
+        catch (MsiReadException ex) { if (result.MsiIssue == null) result.MsiIssue = ex.Detail; }
 #endif
         if (result.Matches == 1 && CM_Get_DevNode_Status(out status, out problem, node, 0) == 0)
             result.ProblemCode = problem;

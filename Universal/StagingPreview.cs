@@ -62,15 +62,27 @@ internal static class StagingPreview
         }
         string catalog = Path.Combine(attempt, catalogName);
 #if FINESSE_LOCAL
-        // Never place a caller-supplied certificate into the machine stores.
-        if (bindCatalog == null || approvedHash != LocalRelease.HashFor(before.Profile))
-            throw new InvalidDataException("The device catalog template could not be confirmed.");
-        byte[] localBytes = CatalogSigning.SignContent(LocalRelease.Template(before.Profile), () => { });
-        signedHash = LocalRelease.Digest(localBytes);
-        using (var output = File.Open(catalog, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            output.Write(localBytes, 0, localBytes.Length);
-        CatalogPreflight.RequireModifiedMembers(catalog, before.Profile);
-        bindCatalog(signedHash);
+        bool native = DeviceProfile.IsNative(before.Profile);
+        byte[] localBytes = null;
+        if (native)
+        {
+            if (approvedHash != AmdExtraction.Inventory()[catalogName])
+                throw new InvalidDataException("FINESSE_NATIVE_CATALOG_MISMATCH");
+            File.Copy(signedCatalog, catalog);
+            CatalogPreflight.RequireOfficial(catalog, approvedHash);
+        }
+        else
+        {
+            // Never place a caller-supplied certificate into the machine stores.
+            if (bindCatalog == null || approvedHash != LocalRelease.HashFor(before.Profile))
+                throw new InvalidDataException("The device catalog template could not be confirmed.");
+            localBytes = CatalogSigning.SignContent(LocalRelease.Template(before.Profile), () => { });
+            signedHash = LocalRelease.Digest(localBytes);
+            using (var output = File.Open(catalog, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                output.Write(localBytes, 0, localBytes.Length);
+            CatalogPreflight.RequireModifiedMembers(catalog, before.Profile);
+            bindCatalog(signedHash);
+        }
 #else
         File.Copy(signedCatalog, catalog);
 #endif
@@ -78,7 +90,7 @@ internal static class StagingPreview
             throw new InvalidDataException("The Finesse catalog changed after consent.");
         File.Copy(catalog, Path.Combine(driver, catalogName));
         var check = CatalogPreflight.Check(original, driver, catalog, before.Profile, (done, total) => { });
-        if (!check.CatalogChecksPassed)
+        if (!check.CatalogChecksPassed || (DeviceProfile.IsNative(before.Profile) && !check.CandidatePolicyPassed))
             throw new InvalidDataException("Catalog membership verification failed. " + check.Report);
 
         string report = Path.Combine(attempt, "StageResult.xml");
@@ -91,8 +103,11 @@ internal static class StagingPreview
 #if FINESSE_RELEASE
         if (approvedHash == null || !check.CandidatePolicyPassed)
             throw new InvalidDataException("Windows driver policy rejected the package.");
-        ProductionCatalog.Require(catalog, before.Profile);
-        ProductionCatalog.Require(Path.Combine(driver, catalogName), before.Profile);
+        if (!DeviceProfile.IsNative(before.Profile))
+        {
+            ProductionCatalog.Require(catalog, before.Profile);
+            ProductionCatalog.Require(Path.Combine(driver, catalogName), before.Profile);
+        }
 #else
 #if !FINESSE_LOCAL
         var added = new List<StoreName>();
@@ -101,12 +116,12 @@ internal static class StagingPreview
         X509Certificate2 signer = null;
 #endif
 #if FINESSE_LOCAL
-        using (var trust = new LocalTrust())
+        using (var trust = native ? null : new LocalTrust())
 #endif
         try
         {
 #if !FINESSE_RELEASE
-            if (approvedHash != null)
+            if (approvedHash != null && !DeviceProfile.IsNative(before.Profile))
             {
                 var cms = new SignedCms();
 #if FINESSE_LOCAL
@@ -150,7 +165,7 @@ internal static class StagingPreview
             var errors = process.StandardError.ReadToEndAsync();
             process.WaitForExit();
 #if FINESSE_LOCAL
-            if (process.ExitCode == 0) trust.Confirm();
+            if (!native && process.ExitCode == 0) trust.Confirm();
 #elif !FINESSE_RELEASE
             accepted = process.ExitCode == 0;
 #endif

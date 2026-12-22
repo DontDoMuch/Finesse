@@ -26,14 +26,14 @@ internal static class OriginalCatalog
         if (!LocalRelease.MatchesStage(plan)) throw new InvalidDataException("FINESSE_CATALOG_STAGE_MISMATCH");
         string root = Path.GetDirectoryName(plan.StoreInf);
         string original = AmdExtraction.Inventory()["u0206916.cat"];
-        var audit = new XElement("CatalogRegistration", new XAttribute("contract", Contract),
+        var audit = new XElement("CatalogRegistration", new XAttribute("contract", DeviceProfile.IsNative(plan.Profile) ? "Finesse.NativeCatalog.v1" : Contract),
             new XAttribute("originalSha256", original), new XAttribute("activeSha256", plan.CatalogHash));
         receipt.Add(audit);
         Ensure(() => {
             var result = new InstalledCatalogAudit();
             var sample = new XElement("Lookup");
             audit.Add(sample);
-            result.Measure(root, original, plan.CatalogHash, sample, (done,total) => {});
+            result.Measure(root, original, plan.CatalogHash, sample, (done,total) => {}, DeviceProfile.IsNative(plan.Profile));
             sample.Add(new XAttribute("originalCount", result.OriginalMembers),
                 new XAttribute("activeCount", result.ActiveMembers));
             return result;

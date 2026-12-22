@@ -568,7 +568,14 @@ internal sealed class AdrenalinRollback
 
     private static Release Current(int component)
     {
-        int index = Replacement(component, AdrenalinPreview.RelatedProducts(component).ToArray(), DeviceProbe.MsiVersion);
+        var related = AdrenalinPreview.RelatedProducts(component).ToArray();
+        foreach (var release in Releases)
+        {
+            string product = release.Products[component];
+            AdrenalinPreview.RequireConsistentRegistration(
+                DeviceProbe.InspectMsi(product, release.Versions[component]), product, related);
+        }
+        int index = Replacement(component, related, DeviceProbe.MsiVersion);
         return index < 0 ? null : Releases[index];
     }
 
@@ -666,9 +673,11 @@ internal sealed class AdrenalinRollback
             if (RestartPending(backup)) return 3010;
             if (!DriverRestore.CheckBackup(backup, DeviceProbe.Read()))
                 throw new InvalidOperationException("The exact driver from the backup must be active before software restore.");
+            var reviewed = new[] { Current(0), Current(1) };
             for (int i = 0; i < 2; i++)
             {
                 var current = Current(i);
+                if (current != reviewed[i]) throw new MsiReadException(AdrenalinPreview.ComponentNames[i]);
                 if (current == target.release) continue;
                 string archived = Path.Combine(target.folder, MsiName(i));
                 using (File.OpenRead(archived))

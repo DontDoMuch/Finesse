@@ -26,7 +26,7 @@ $src=Get-ChildItem *.cs -Name|Sort-Object -CaseSensitive|Where-Object {$_ -notin
 & $csc @flags /main:Tests "/out:$app\Tests.exe" @src "$u\DriverBackup.cs" Tests.cs LocalTrustTests.cs Checks\CatalogRegistrationTests.cs DriverCatalog.cs DriverStoreCleanup.cs
 if($LASTEXITCODE){throw 'test compilation'}
 & "$app\Tests.exe" 2>&1|Tee-Object "$u\Tests.log"|Select-Object -Last 5
-if($LASTEXITCODE -or !(Select-String -Path "$u\Tests.log" -Pattern '^PASS Finesse\.DualCatalog\.v1$' -Quiet) -or (Get-Content "$u\Tests.log" -Tail 1) -ne 'Preview checks passed.'){throw 'Tests failed'}
+if($LASTEXITCODE -or !(Select-String -Path "$u\Tests.log" -Pattern '^PASS Finesse\.DualCatalog\.v1$' -Quiet) -or !(Select-String -Path "$u\Tests.log" -Pattern '^PASS Finesse\.MsiDetection\.v1$' -Quiet) -or (Get-Content "$u\Tests.log" -Tail 1) -ne 'Preview checks passed.'){throw 'Tests failed'}
 [void][IO.Directory]::CreateDirectory("$u\Unsigned")
 & $csc @flags /target:winexe /win32manifest:app.manifest "/out:$u\Unsigned\Finesse.exe" @src DriverBackup.cs
 if($LASTEXITCODE){throw 'candidate compilation'}

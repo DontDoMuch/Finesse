@@ -95,6 +95,11 @@ jobs:
           if ($env:CATALOG_AUDIT -notmatch ('\ADualCatalog\.v1/' + $env:SIGNED_SHA + '/14/14/[A-Fa-f0-9]{64}\z') -or $proof.CatalogRegression -cne 'Finesse.DualCatalog.v1') { throw 'Missing dual catalog regression proof or maintainer audit digest.' }
           if ($proof.WindowsMembership -cne 'Finesse.WindowsMembership.v1' -or
               $proof.RollbackProfiles -cne 'Finesse.RollbackProfiles.v1') { throw 'Missing Windows membership or rollback profile checks.' }
+          foreach ($contract in 'MsiDetection','LegacyUpgrade','ActivationOrder','AdapterPreferences','NativeZ2') {
+            if ($proof.$contract -cne "Finesse.$contract.v1") {
+              throw "Missing $contract regression proof."
+            }
+          }
           if ($proof.Schema -ne 'Finesse.IndependentUnsignedBuild.v1' -or
               $proof.Event -ne $run.event -or $proof.ReleaseEligibleSource -ne $true -or
               $proof.Signed -ne $false -or $proof.SeparateSourceTrees -ne $true -or
@@ -129,6 +134,11 @@ jobs:
             catalogRegression = $proof.CatalogRegression
             windowsMembership = $proof.WindowsMembership
             rollbackProfiles = $proof.RollbackProfiles
+            msiDetection = $proof.MsiDetection
+            legacyUpgrade = $proof.LegacyUpgrade
+            activationOrder = $proof.ActivationOrder
+            adapterPreferences = $proof.AdapterPreferences
+            nativeZ2 = $proof.NativeZ2
             physicalEvidenceMaintainerReference = $env:PHYSICAL_EVIDENCE
             physicalAcceptanceIndependentlyVerified = $false
             localSigningClaim = 'Maintainer supplied signed candidate; CI verified signature and receipt, not the local signing operation.'

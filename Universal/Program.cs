@@ -151,7 +151,7 @@ internal sealed class PreviewForm : Form
     private readonly Button preparePackage;
     private readonly Button approveDependencies;
     private readonly Button restore, checkBackup;
-    private readonly Button auditInstalledCatalogs;
+    private readonly Button auditInstalledCatalogs, applyPreferences;
     private readonly FlowLayoutPanel actions;
     private readonly Label checklistHeading;
     private readonly Label[] steps, restoreSteps;
@@ -304,9 +304,11 @@ internal sealed class PreviewForm : Form
         restore = ActionButton(Strings.Get("restoreDriver"), false);
         checkBackup = ActionButton(Strings.Get("checkBackup"), true);
         auditInstalledCatalogs = ActionButton(Strings.Get("catalogAuditAction"), true);
+        applyPreferences = ActionButton(Strings.Get("applyPreferences"), true);
+        applyPreferences.Click += async (sender, args) => await ApplyPreferencesAsync();
         var buttons = new[] { install, verify, openDiscord, withAdrenalin, driverOnly, cancelChoice,
             continueWithoutBackup, backToSummary, approveBackup, declineBackup, retryBackup, preparePackage,
-            approveDependencies, restore, checkBackup, auditInstalledCatalogs };
+            approveDependencies, restore, checkBackup, auditInstalledCatalogs, applyPreferences };
 #if FINESSE_INTERNAL
         backupCurrent = ActionButton(Strings.Get("backupCurrentSetup"), false);
         backupCurrent.Enabled = false;
@@ -415,17 +417,20 @@ internal sealed class PreviewForm : Form
     internal sealed class InstallReview
     {
         internal DeviceSnapshot Device;
-        internal bool RestartDriver, RestartSoftware;
+        internal bool RestartDriver, RestartSoftware, SuggestRestart;
         internal string ProfileRecovery;
     }
 
     private Func<bool, Task<InstallReview>> readInstallReview = includeSoftware => Task.Run(() =>
     {
-        var current = DeviceProbe.Read();
+        var current = DeviceProbe.ReadForReview();
         var plan = ActivationPreview.Find(current);
-        bool pending = plan != null && plan.RestartPending();
+        bool pending = plan != null ? plan.RestartPending() : DeviceProbe.ComponentRestartPending();
+        if (!pending && DeviceProfile.IsNative(current.Profile) && DeviceRules.DriverMatches(current.Driver) && plan == null)
+            throw new InvalidOperationException(Strings.Get("catalogPreflightFailed") + " (AMD u0206916.inf / u0206916.cat)");
         return new InstallReview {
             Device = current, RestartDriver = pending,
+            SuggestRestart = !pending && plan != null && plan.SuggestComponentRestart(current),
             ProfileRecovery = includeSoftware && current.AdrenalinVerified ? AdrenalinRollback.PendingProfiles() : null,
             RestartSoftware = includeSoftware && !pending && AdrenalinPreview.RestartPending()
         };
@@ -445,7 +450,7 @@ internal sealed class PreviewForm : Form
             if (!current.WindowsSupported || current.Matches != 1 || current.InstanceId != device.InstanceId)
                 throw new InvalidOperationException("The selected device changed. Return to the summary and verify it again.");
             snapshot = device = current;
-            InstallNeed need = DeviceRules.Needed(current);
+            InstallNeed need = DeviceRules.Needed(current, includeSoftware);
             stageDriver = need == InstallNeed.Driver || need == InstallNeed.Both;
             prepareSoftware = includeSoftware && (need == InstallNeed.Software || need == InstallNeed.Both);
             if (review.RestartDriver)
@@ -458,9 +463,17 @@ internal sealed class PreviewForm : Form
                 ShowSoftwareRestart();
                 return;
             }
+            if (need == InstallNeed.Unverified)
+            {
+                installSession.Dispose();
+                choiceHeading.Text = Strings.Get("msiUnknown");
+                choiceDescription.Text = Strings.Get("msiUnreadable") + Environment.NewLine + current.MsiIssue;
+                SetActions(backToSummary);
+                return;
+            }
             if (!stageDriver && current.InvalidComponents.Length > 0)
             {
-                ShowInvalidComponents(current);
+                ShowInvalidComponents(current, review.SuggestRestart);
                 return;
             }
             if (!stageDriver && current.RepairComponents.Length > 0)
@@ -619,6 +632,8 @@ internal sealed class PreviewForm : Form
             (conflict.KnownSettings
                 ? Strings.Get("reviewReplacement")
                 : Strings.Get("conflictHelp"));
+        if (!conflict.KnownSettings)
+            choiceDescription.Text += Environment.NewLine + "MSI " + conflict.Product;
         SetUpgradeReviewActions();
     }
 
@@ -757,6 +772,13 @@ internal sealed class PreviewForm : Form
                     : new[] { device.PublishedInf, device.InstanceId, recovery });
             });
             if (IsDisposed) return;
+            if (code == MsiReadException.ExitCode)
+            {
+                choiceHeading.Text = Strings.Get("msiUnknown");
+                choiceDescription.Text = Strings.Get("msiUnreadable");
+                SetActions(backToSummary);
+                return;
+            }
             if (code == 0)
             {
                 string pending = await Task.Run(() => AdrenalinRollback.PendingProfiles());
@@ -771,6 +793,7 @@ internal sealed class PreviewForm : Form
                 if (IsDisposed) return;
             }
             steps[11].Text = (code == 0 ? "✓  " : code == 3010 ? "●  " : "!  ") + Strings.Get("steps").Split('|')[6];
+            if (code == AdrenalinPreview.DriverRestart) { ShowActivationRestart(); return; }
             if (code == AdrenalinPreview.ComponentConflict)
             {
                 var conflict = await Task.Run(() => AdrenalinPreview.FindConflict());
@@ -817,15 +840,24 @@ internal sealed class PreviewForm : Form
         }
     }
 
-    private void ShowInvalidComponents(DeviceSnapshot device)
+    private void ShowInvalidComponents(DeviceSnapshot device, bool suggestRestart)
     {
         installSession.Dispose();
         if (!choosing) SetChoice(true);
         ShowChecklist("activationProgress", 2, 10);
         steps[10].Text = "!  " + Strings.Get("steps").Split('|')[5];
         choiceHeading.Text = Strings.Get("componentsFailed");
-        choiceDescription.Text = String.Format(Strings.Get("componentsRetry"), String.Join(", ", device.InvalidComponents));
-        SetActions(backToSummary);
+        string details = device.ComponentDetails ?? String.Join(", ", device.InvalidComponents);
+        if (suggestRestart)
+        {
+            choiceDescription.Text = details + Environment.NewLine + Strings.Get("restartDriverHelp");
+            OfferRestart();
+        }
+        else
+        {
+            choiceDescription.Text = String.Format(Strings.Get("componentsRetry"), details);
+            SetActions(backToSummary);
+        }
     }
 
     private void ShowComponents(DeviceSnapshot device, ActivationPreview plan, bool includeSoftware)
@@ -854,9 +886,9 @@ internal sealed class PreviewForm : Form
                         plan.CatalogHash, String.Join(",", device.RepairComponents));
                 });
                 if (IsDisposed) return;
+                if (code == 3010) { ShowActivationRestart(); return; }
                 await RefreshAsync();
                 if (IsDisposed) return;
-                if (code == 3010) { ShowActivationRestart(); return; }
                 if (code != 0 || snapshot == null || !plan.IsActive(snapshot) || !snapshot.ComponentsReady)
                     throw new System.IO.IOException("Choose Verify installation to retry. See Downloads\\Finesse\\Reports for details.");
                 steps[10].Text = "✓  " + Strings.Get("steps").Split('|')[5];
@@ -933,29 +965,28 @@ internal sealed class PreviewForm : Form
         activity.Text = Strings.Get("stageReview");
         try
         {
-            if (await Task.Run(() => AdrenalinPreview.RestartPending()))
+            var plan = await Task.Run(() => ActivationPreview.Find(device, verifyPrevious: true));
+            if (IsDisposed) return;
+            bool driverRestart = await Task.Run(() => plan != null ? plan.RestartPending() : DeviceProbe.ComponentRestartPending());
+            if (IsDisposed) return;
+            if (driverRestart)
             {
-                if (IsDisposed) return;
+                if (!choosing) SetChoice(true);
+                ShowActivationRestart();
+                return;
+            }
+            bool softwareRestart = await Task.Run(() => AdrenalinPreview.RestartPending());
+            if (IsDisposed) return;
+            if (softwareRestart)
+            {
                 if (!choosing) SetChoice(true);
                 ShowSoftwareRestart();
                 return;
             }
-            if (IsDisposed) return;
-            var plan = await Task.Run(() => ActivationPreview.Find(device, verifyPrevious: true));
-            if (IsDisposed) return;
             if (plan == null)
             {
                 installSession.Dispose();
                 activity.Text = Strings.Get("noStageRecord");
-                return;
-            }
-            bool restartPending = await Task.Run(() => plan.RestartPending());
-            if (IsDisposed) return;
-            if (restartPending)
-            {
-                if (!choosing) SetChoice(true);
-                ShowChecklist("activationProgress", 2, 10, 12);
-                ShowActivationRestart();
                 return;
             }
             if (plan.IsActive(device))
@@ -971,7 +1002,8 @@ internal sealed class PreviewForm : Form
                 steps[12].Text = (verified == null ? "○  " : "✓  ") + Strings.Get("steps").Split('|')[7];
                 if (device.InvalidComponents.Length > 0)
                 {
-                    ShowInvalidComponents(device);
+                    bool suggest = await Task.Run(() => plan.SuggestComponentRestart(device));
+                    if (!IsDisposed) ShowInvalidComponents(device, suggest);
                 }
                 else if (device.RepairComponents.Length > 0)
                 {
@@ -1005,7 +1037,7 @@ internal sealed class PreviewForm : Form
                 Strings.Get("activateDetails"),
                 plan.BeforeVersion, plan.BeforeInf, DeviceRules.Target, plan.PublishedInf);
 #if FINESSE_LOCAL
-            choiceDescription.Text += "\n" + Strings.Get("registrationNotice");
+            if (!DeviceProfile.IsNative(plan.Profile)) choiceDescription.Text += "\n" + Strings.Get("registrationNotice");
 #endif
             if (device.NeedsProfileUpdate) choiceDescription.Text += "\n\n" + Strings.Get("applyUpdate");
             if (includeSoftware) choiceDescription.Text += "\n\n" + Strings.Get("offerSoftware");
@@ -1024,20 +1056,28 @@ internal sealed class PreviewForm : Form
                 bool reviewSoftware = false;
                 try
                 {
-                    await Task.Run(() => plan.Activate(installSession, includeSoftware));
+                    bool restart = await Task.Run(() => plan.Activate(installSession, includeSoftware));
                     if (IsDisposed) return;
-                    var active = await Task.Run(() => DeviceProbe.Read());
+                    if (restart)
+                    {
+                        ShowActivationRestart();
+                        return;
+                    }
+                    // Decide once from the settled snapshot displayed in the summary.
+                    await RefreshAsync();
                     if (IsDisposed) return;
+                    var active = snapshot;
+                    if (active == null || active.InstanceId != plan.Instance)
+                        throw new System.IO.IOException(Strings.Get("receiptError"));
                     bool needsRestart = await Task.Run(() => plan.RestartPending());
                     if (IsDisposed) return;
                     bool bound = plan.IsActive(active);
                     steps[10].Text = (bound && !needsRestart ? "✓  " : "●  ") + Strings.Get("steps").Split('|')[5];
                     reviewSoftware = bound && !needsRestart &&
                         (!active.ComponentsReady || (includeSoftware && !active.AdrenalinVerified));
-                    await RefreshAsync();
-                    if (IsDisposed) return;
-                    if (!bound || needsRestart) ShowActivationRestart();
-                    else
+                    if (needsRestart) ShowActivationRestart();
+                    else if (!bound) throw new System.IO.IOException(Strings.Get("receiptError"));
+                    else if (active.ComponentsReady)
                     {
                         choiceHeading.Text = Strings.Get("activateVerified");
                         choiceDescription.Text = Strings.Get("activeOK") + " " + String.Format(Strings.Get("code"), 0);
@@ -1235,7 +1275,11 @@ internal sealed class PreviewForm : Form
         activity.Text = Strings.Get("read");
         try
         {
+#if FINESSE_INTERNAL
+            var result = await Task.Run(new Func<DeviceSnapshot>(DeviceProbe.ReadForReview));
+#else
             var result = await Task.Run(new Func<DeviceSnapshot>(DeviceProbe.Read));
+#endif
             if (IsDisposed) return;
             snapshot = result;
             device.Text = result.Profile ?? Strings.Get("unknown");
@@ -1247,10 +1291,10 @@ internal sealed class PreviewForm : Form
                     DeviceRules.DriverMatches(result.Driver) ? "match" : "other");
             health.Text = result.ProblemCode.HasValue
                 ? String.Format(Strings.Get("code"), result.ProblemCode.Value) : Strings.Get("unknown");
-            adrenalin.Text = Strings.Get(result.AdrenalinVerified ? "verified" :
+            adrenalin.Text = Strings.Get(result.MsiIssue != null ? "msiUnknown" : result.AdrenalinVerified ? "verified" :
                 result.AdrenalinFileVersion != null ? "frontend" : "absent");
 #if FINESSE_INTERNAL
-            if (result.PreviousAdrenalinVerified) adrenalin.Text = Strings.Get("adrenalinMatchesActive");
+            if (result.MsiIssue == null && result.PreviousAdrenalinVerified) adrenalin.Text = Strings.Get("adrenalinMatchesActive");
             if (!result.ComponentsReady)
                 health.Text += " · " + Strings.Get("componentsFailed") + " · " + Strings.Get("verify");
 #endif
@@ -1811,7 +1855,7 @@ internal sealed class PreviewForm : Form
             Strings.Get("packagePurpose") + Environment.NewLine +
             Strings.Get("dependenciesPurpose") + Environment.NewLine +
 #if FINESSE_LOCAL
-            (stageDriver ? Strings.Get("localConsent") : Strings.Get("verifyDriverPackage"));
+            (stageDriver ? Strings.Get(snapshot != null && DeviceProfile.IsNative(snapshot.Profile) ? "productionConsent" : "localConsent") : Strings.Get("verifyDriverPackage"));
 #elif FINESSE_RELEASE
             Strings.Get("productionConsent");
 #else
@@ -2044,7 +2088,8 @@ internal sealed class PreviewForm : Form
         try
         {
             choiceHeading.Text = Strings.Get("verifyDriverPackage");
-            signed = await extractProductionCatalog(candidate, profile);
+            signed = DeviceProfile.IsNative(profile) ? System.IO.Path.Combine(candidate, "u0206916.cat")
+                : await extractProductionCatalog(candidate, profile);
         }
         catch (Exception ex)
         {
@@ -2228,7 +2273,7 @@ internal sealed class PreviewForm : Form
 #if FINESSE_RELEASE
             if (stageDriver && signingChecksPassed)
 #else
-            if (stageDriver && result.CatalogChecksPassed)
+            if (stageDriver && result.CatalogChecksPassed && (!DeviceProfile.IsNative(profile) || signingChecksPassed))
 #endif
             {
                 await StageApprovedDriverAsync(original, candidate, signed);
@@ -2294,9 +2339,35 @@ internal sealed class PreviewForm : Form
 #endif
     }
 
+    private async Task ApplyPreferencesAsync()
+    {
+        var current = snapshot;
+        if (current == null || exportingBackup) return;
+        string details = String.Join(Environment.NewLine, AdapterPreferences.Defaults().Select(p => p.Key + " = " + p.Value));
+        if (MessageBox.Show(this, current.Profile + Environment.NewLine + Strings.Get("preferenceConsent") +
+            Environment.NewLine + Environment.NewLine + details, Program.Title, MessageBoxButtons.YesNo,
+            MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+        exportingBackup = true;
+        SetActions();
+        try
+        {
+            int status = await Task.Run(() => {
+                using (var session = new InstallSession())
+                    return session.Run(InstallSession.Step.Preferences, current.InstanceId, current.PublishedInf);
+            });
+            if (IsDisposed) return;
+            choiceHeading.Text = Strings.Get("applyPreferences");
+            choiceDescription.Text = status == 0 ? Strings.Get("preferencesSaved") + Environment.NewLine + details :
+                "FINESSE_PREFERENCES_FAILED (0x" + status.ToString("X8") + ")";
+        }
+        catch (Exception ex) { if (!IsDisposed) choiceDescription.Text = ex.Message; }
+        finally { exportingBackup = false; if (!IsDisposed) SetActions(backToSummary); }
+    }
+
     private async Task AuditInstalledCatalogsAsync()
     {
         var current = snapshot;
+        bool offerPreferences = false;
         exportingBackup = true;
         choiceHeading.Text = Strings.Get("catalogAuditAction");
         choiceDescription.Text = Strings.Get("catalogAuditRunning");
@@ -2335,9 +2406,12 @@ internal sealed class PreviewForm : Form
                 if (IsDisposed) return;
             }
 #endif
+            offerPreferences = result.Complete && current != null && current.ProblemCode == 0;
             choiceHeading.Text = Strings.Get(result.Complete ? "catalogAuditDone" : "catalogPreflightFailed");
-            choiceDescription.Text = String.Format(Strings.Get("catalogAuditResult"), result.PublishedInf,
-                result.OriginalMembers, result.ActiveMembers, result.ActiveCatalogPolicy) + Environment.NewLine +
+            choiceDescription.Text = (result.NativeAmd
+                ? String.Format("AMD {0} | u0206916.cat | {1}/14 | 0x{2:X8}", result.PublishedInf, result.OriginalMembers, result.ActiveCatalogPolicy)
+                : String.Format(Strings.Get("catalogAuditResult"), result.PublishedInf,
+                result.OriginalMembers, result.ActiveMembers, result.ActiveCatalogPolicy)) + Environment.NewLine +
                 Strings.Get(result.BridgeCatalogInSeparatePackage ? "catalogBridgeSeparate" :
                     result.BridgeCatalogMatches ? "catalogBridgeMatches" : "catalogBridgeDiffers") +
                 Environment.NewLine + Environment.NewLine + result.Report;
@@ -2354,7 +2428,8 @@ internal sealed class PreviewForm : Form
             if (!IsDisposed)
             {
                 packageProgress.Visible = packageTransfer.Visible = false;
-                SetActions(backToSummary);
+                if (offerPreferences) SetActions(applyPreferences, backToSummary);
+                else SetActions(backToSummary);
                 backToSummary.Focus();
             }
         }

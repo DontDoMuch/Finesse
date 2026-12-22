@@ -61,7 +61,7 @@ internal sealed class CatalogPreflight
         DriverBackup.RequireOrdinaryPath(signed);
         string originalDigest = DriverBackup.Hash(originalCatalog);
         string signedDigest = DriverBackup.Hash(signed);
-        if (originalDigest != inventory["u0206916.cat"] || originalDigest == signedDigest)
+        if (originalDigest != inventory["u0206916.cat"] || (originalDigest == signedDigest) != DeviceProfile.IsNative(profile))
             throw new InvalidDataException("FINESSE_CATALOG_PREFLIGHT_IDENTITY_MISMATCH");
         string publisher = RequireOfficial(originalCatalog, inventory["u0206916.cat"]);
         const int originalPolicy = 0;
@@ -158,6 +158,7 @@ internal sealed class CatalogPreflight
 #if FINESSE_RELEASE || FINESSE_LOCAL
     internal static void RequireModifiedMembers(string path, string profile)
     {
+        if (DeviceProfile.IsNative(profile)) throw new InvalidDataException("FINESSE_NATIVE_TEMPLATE_FORBIDDEN");
         IntPtr handle = OpenCatalog(path);
         try
         {
