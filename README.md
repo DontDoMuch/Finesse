@@ -6,12 +6,12 @@ An independent, unofficial AMD graphics driver installer for Lenovo Legion Go ha
 
 ## Supported hardware
 
-| Handheld | Processor |
-| --- | --- |
-| Legion Go 1 | Ryzen Z1 Extreme |
-| Legion Go S | Ryzen Z1 Extreme |
-| Legion Go 2 | Ryzen Z2 Extreme |
-
+| Handheld | Processor | Graphics shown by Finesse |
+| --- | --- | --- |
+| Legion Go 1 | Ryzen Z1 Extreme | Radeon 780M |
+| Legion Go S | Ryzen Z1 Extreme | Radeon 780M |
+| Legion Go 2 | Ryzen Z2 | Radeon 780M |
+| Legion Go 2 | Ryzen Z2 Extreme | Radeon 890M |
 
 ## Installation
 
