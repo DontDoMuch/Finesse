@@ -17,7 +17,7 @@ An independent, unofficial AMD graphics driver installer for Lenovo Legion Go ha
 
 1. **Install the prerequisite:** [Microsoft Visual C++ Redistributable (x64)](https://aka.ms/vc14/vc_redist.x64.exe). Install this before running Finesse.
 2. **Download Finesse.exe** from the official [Releases](https://github.com/DontDoMuch/Finesse/releases) page. Source archives are not installers.
-3. **Run Finesse** and follow the on-screen instructions. Allow the installation to finish.
+3. [Verify the download](VERIFYING.md) before you **run Finesse** and follow the on-screen instructions. Allow the installation to finish.
 4. **Restart when prompted** and complete Finesse's post-restart verification.
 
 Allow approximately 10 minutes for installation, plus the restart and verification. Actual duration varies.
@@ -51,7 +51,9 @@ You can independently review Finesse using the following resources.
 
 **Keep antivirus protection and Secure Boot enabled.** Finesse does not require Windows Test Signing.
 
-If your security software flags Finesse, stop the installation and [open an issue](https://github.com/DontDoMuch/Finesse/issues/new). Please include the following details.
+**Suspect a vulnerability or a compromised download?** [Report it privately](https://github.com/DontDoMuch/Finesse/security/advisories/new). See our [security policy](SECURITY.md) for response times, supported versions and certificate recovery.
+
+For an antivirus alert alone, stop the installation and [open an issue](https://github.com/DontDoMuch/Finesse/issues/new). Please include the following details.
 
 - Antivirus vendor
 - Detection name
@@ -68,7 +70,7 @@ Need help with installation or compatibility? Join the [**BYOF Discord**](https:
 
 Finesse is source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE), not an OSI-approved open-source license. Source is provided for inspection and auditing. The supported installation method is the official precompiled executable, not source builds or CI artifacts.
 
-[Source](Source) · [Release verification](VERIFYING.md) · [Contributing](CONTRIBUTING.md) · [License](LICENSE)
+[Source](Source) · [Security policy](SECURITY.md) · [Release verification](VERIFYING.md) · [Contributing](CONTRIBUTING.md) · [License](LICENSE)
 
 Third-party AMD and Lenovo software remains subject to its respective rights and terms.
 
