@@ -101,6 +101,8 @@ jobs:
             if ($LASTEXITCODE -ne 0 -or (Get-Item -LiteralPath $assetPath).Length -ne $assets[0].size) { throw "Draft asset download failed: $name" }
             Write-Host "FINESSE_DRAFT_ASSET_DOWNLOADED $name"
           }
+          & .\Release\Test-PublicReceipt.ps1
+          & .\Release\Assert-PublicReceipt.ps1 -Path (Join-Path $dest 'Finesse-Verification.json')
           $receipt = Get-Content -LiteralPath (Join-Path $dest 'Finesse-Verification.json') -Raw | ConvertFrom-Json
           if ($receipt.SourceCommit -ine $env:SOURCE_COMMIT -or $receipt.UnsignedExecutableSha256 -ine $unsigned -or
               $receipt.SignedExecutableSha256 -ine $env:SIGNED_SHA -or $receipt.CertificateSha256 -ine $env:CERT_SHA) { throw 'Signing receipt mismatch.' }
