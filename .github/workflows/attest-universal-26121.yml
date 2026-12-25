@@ -95,7 +95,7 @@ jobs:
           if ($env:CATALOG_AUDIT -notmatch ('\ADualCatalog\.v1/' + $env:SIGNED_SHA + '/14/14/[A-Fa-f0-9]{64}\z') -or $proof.CatalogRegression -cne 'Finesse.DualCatalog.v1') { throw 'Missing dual catalog regression proof or maintainer audit digest.' }
           if ($proof.WindowsMembership -cne 'Finesse.WindowsMembership.v1' -or
               $proof.RollbackProfiles -cne 'Finesse.RollbackProfiles.v1') { throw 'Missing Windows membership or rollback profile checks.' }
-          foreach ($contract in 'MsiDetection','LegacyUpgrade','ActivationOrder','AdapterPreferences','NativeZ2') {
+          foreach ($contract in 'MsiDetection','AdrenalinRepair','InstallManager','LegacyUpgrade','ActivationOrder','AdapterPreferences','NativeZ2') {
             if ($proof.$contract -cne "Finesse.$contract.v1") {
               throw "Missing $contract regression proof."
             }
@@ -135,6 +135,8 @@ jobs:
             windowsMembership = $proof.WindowsMembership
             rollbackProfiles = $proof.RollbackProfiles
             msiDetection = $proof.MsiDetection
+            adrenalinRepair = $proof.AdrenalinRepair
+            installManager = $proof.InstallManager
             legacyUpgrade = $proof.LegacyUpgrade
             activationOrder = $proof.ActivationOrder
             adapterPreferences = $proof.AdapterPreferences

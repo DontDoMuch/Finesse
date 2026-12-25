@@ -24,7 +24,7 @@ internal static class Tests
             try
             {
                 AdrenalinRollback.PrepareUpgradeMedia(Console.WriteLine, destination);
-                Console.WriteLine("Verified both AMD 26.11.2 recovery installers from the original outer package.");
+                Console.WriteLine("Verified all three AMD 26.11.2 recovery installers from the original outer package.");
                 return 0;
             }
             finally
@@ -212,12 +212,25 @@ internal static class Tests
             Console.WriteLine(target);
             return 0;
         }
+        if (args.Length == 2 && args[0] == "--check-software-backups")
+        {
+            var backups = BackupReceipt.List(System.IO.Path.Combine(DriverBackup.FinesseRoot(), "Backups"), args[1]);
+            foreach (string driver in new[] { DeviceProbe.PreviousDriver, DeviceRules.Target })
+            {
+                var backup = backups.Single(b => b.DriverVersion == driver);
+                if (AdrenalinRollback.Open(backup) == null) return 13;
+                Console.WriteLine("Verified software backup for " + driver);
+            }
+            return 0;
+        }
         if (args.Length == 1 && args[0] == "--audit-msi")
         {
             CheckMsiDetection();
             var probe = new DeviceSnapshot { Driver = DeviceRules.Target, ProblemCode = 0, NeedsProfileUpdate = true };
             var checks = DeviceProbe.Products.Select((p,i) => DeviceProbe.InspectMsi(p,DeviceProbe.Versions[i])).ToArray();
             DeviceProbe.CheckSoftware(probe, checks[0], checks[1]);
+            try { Console.WriteLine("Install Manager action: " + InstallManager.Inspect(InstallManager.Version)); }
+            catch (MsiReadException e) { probe.MsiIssue = e.Message; Console.WriteLine(e.Message); }
             for (int i = 0; i < checks.Length; i++)
                 Console.WriteLine("{0} {1} {2}", AdrenalinPreview.ComponentNames[i], checks[i].State, checks[i].Detail);
             Console.WriteLine("MSI access check: {0}", probe.MsiIssue == null ? "readable" : DeviceRules.Needed(probe).ToString());
@@ -1075,6 +1088,95 @@ internal static class Tests
         Equal(false, AdrenalinPreview.CanUpgradeLegacyDvr(1, 1, sample, "26.20.26288.1801", installed, read));
         Equal(false, AdrenalinPreview.CanUpgradeLegacyDvr(1, 1, DeviceProbe.Products[1], old, installed, read));
         Console.WriteLine("PASS Finesse.LegacyUpgrade.v1");
+        var repairDevice = new DeviceSnapshot { WindowsSupported = true, Matches = 1, ProblemCode = 0,
+            Service = "amdwddmg", InstanceId = "gpu", PublishedInf = "oem51.inf", Driver = DeviceProbe.PreviousDriver };
+        Equal("26.11.2", AdrenalinRollback.RepairVersion(repairDevice));
+        repairDevice.Driver = DeviceRules.Target;
+        Equal("26.12.1", AdrenalinRollback.RepairVersion(repairDevice));
+        repairDevice.InvalidComponents = new[] { "AMDWIN" };
+        Equal(null, AdrenalinRollback.RepairVersion(repairDevice));
+        repairDevice.Driver = "32.0.0.1";
+        repairDevice.InvalidComponents = new string[0];
+        Equal(null, AdrenalinRollback.RepairVersion(repairDevice));
+        var absent = MsiCheck.Classify(-1, 1605, "", "1.0");
+        var present = MsiCheck.Classify(5, 0, "1.0", "1.0");
+        Equal('M', AdrenalinRollback.RepairAction(0, absent, "target", new string[0], () => false, x => false));
+        Equal('L', AdrenalinRollback.RepairAction(1, absent, "target", new[] { "old" }, () => false, x => true));
+        Equal('C', AdrenalinRollback.RepairAction(0, present, "target", new[] { "target" }, () => true, x => false));
+        Equal('R', AdrenalinRollback.RepairAction(0, present, "target", new[] { "target" }, () => false, x => false));
+        foreach (var ids in new[] { new[] { "other" }, new[] { "other", "unknown" }, new[] { "target" } })
+        {
+            bool blocked = false;
+            try { AdrenalinRollback.RepairAction(1, absent, "target", ids, () => true, x => false); }
+            catch (InvalidOperationException) { blocked = true; }
+            Equal(true, blocked);
+        }
+        string state = "MLC", calls = "";
+        Equal(0, AdrenalinRollback.RepairSteps(state, () => state, (i,a) => {
+            calls += i.ToString() + a; state = i == 0 ? "CLC" : "CCC"; return 0; }));
+        Equal("0M1L", calls);
+        Equal(0, AdrenalinRollback.RepairSteps("CCC", () => "CCC", (i,a) => { throw new Exception(); }));
+        Equal(3010, AdrenalinRollback.RepairSteps("MLC", () => "MLC", (i,a) => i == 0 ? 3010 : 1));
+        Equal(1603, AdrenalinRollback.RepairSteps("MLC", () => "MLC", (i,a) => 1603));
+        Equal(AdrenalinPreview.ComponentConflict, AdrenalinRollback.RepairSteps("MLC", () => "MMC", (i,a) => 0));
+        Equal(13, AdrenalinRollback.RepairSteps("CLC", () => "CLC", (i,a) => 0));
+        Equal(true, InstallSession.Allowed(0, InstallSession.Step.Repair, 4));
+        Equal(false, InstallSession.Allowed(InstallSession.Step.Stage, InstallSession.Step.Repair, 4));
+        Equal(false, InstallSession.Allowed(InstallSession.Step.Repair, InstallSession.Step.Software, 2));
+        bool denied = false;
+        try { AdrenalinRollback.RepairAction(1, MsiCheck.Classify(-1,5,"","1.0"), "target",
+            new string[0], () => true, x => false); }
+        catch (MsiReadException) { denied = true; }
+        Equal(true, denied);
+        state = "CLC";
+        Equal(0, AdrenalinRollback.RepairSteps(state, () => state, (i,a) => {
+            Equal(1, i); Equal('L', a); state = "CCC"; return 0; }));
+        Console.WriteLine("PASS Finesse.AdrenalinRepair.v1");
+    }
+
+    private static void CheckInstallManager()
+    {
+        const string v = InstallManager.Version, old = InstallManager.PreviousVersion;
+        Equal(3, AdrenalinPreview.Files.Length);
+        Equal(3, DeviceProbe.Products.Length);
+        Equal(3, DeviceProbe.Versions.Length);
+        Equal(InstallManager.Digest, AdrenalinPreview.Hashes[2]);
+        Equal(InstallManager.Digest, AmdExtraction.Inventory()["B026907/amdinstallmanager.msi"]);
+        Equal('C', InstallManager.Decide(v, v, v, InstallManager.ExeHash, InstallManager.LibHash));
+        Equal('C', InstallManager.Decide(old, old, old, InstallManager.PreviousExeHash, InstallManager.PreviousLibHash));
+        Equal('M', InstallManager.Decide(v, null, null, null, null));
+        Equal('R', InstallManager.Decide(v, v, v, InstallManager.PreviousExeHash, InstallManager.LibHash));
+        Equal('R', InstallManager.Decide(v, v, v, InstallManager.ExeHash, null));
+        Equal('U', InstallManager.Decide(v, old, old, InstallManager.PreviousExeHash, InstallManager.PreviousLibHash));
+        bool unknown = false;
+        try { InstallManager.Decide(v, v, "99.0", null, null); }
+        catch (MsiReadException) { unknown = true; }
+        Equal(true, unknown);
+        foreach (string unexpected in new[] { v, "99.0", null })
+        {
+            bool stopped = false;
+            try { InstallManager.Decide(old, unexpected, v, InstallManager.ExeHash, InstallManager.LibHash); }
+            catch (MsiReadException) { stopped = true; }
+            Equal(true, stopped);
+        }
+        Equal(0, AdrenalinRollback.Replacement(2, new[] { InstallManager.Product }, id => v));
+        Equal(1, AdrenalinRollback.Replacement(2, new[] { InstallManager.PreviousProduct }, id => old));
+        foreach (char action in "UMR")
+        {
+            string plan = "CC" + action;
+            Equal(0, AdrenalinRollback.RepairSteps(plan, () => plan, (i,a) => {
+                Equal(2,i); Equal(action,a); plan = "CCC"; return 0; }));
+        }
+        foreach (int code in new[] { 3010, 1603, 1618 })
+            Equal(code, AdrenalinPreview.InstallComponents(i => i != 2, i => {
+                Equal(2,i); return code; }, new System.Xml.Linq.XElement("Manager")));
+        Equal(13, AdrenalinPreview.InstallComponents(i => i != 2, i => 0, new System.Xml.Linq.XElement("Manager")));
+        string order = "";
+        bool[] done = new bool[3];
+        Equal(0, AdrenalinPreview.InstallComponents(i => done[i], i => {
+            order += i; done[i] = true; return 0; }, new System.Xml.Linq.XElement("Manager")));
+        Equal("012", order);
+        Console.WriteLine("PASS Finesse.InstallManager.v1");
     }
 
     private static void CheckMsiDetection()
@@ -1140,6 +1242,7 @@ internal static class Tests
         device.AdrenalinFileVersion = null;
         DeviceProbe.CheckSoftware(device, current[0], current[1]);
         Equal(false, device.AdrenalinVerified);
+        CheckInstallManager();
         Console.WriteLine("PASS Finesse.MsiDetection.v1");
     }
 
@@ -1163,10 +1266,10 @@ internal static class Tests
         Equal("AMD DVR", AdrenalinPreview.CheckComponent(1, DeviceProbe.Products[1], "26.20.26321.1").Component);
         Equal(null, AdrenalinPreview.CheckComponent(1, "{25CDAD6A-C18B-4BA7-9380-1FCD366B8497}", "26.20.26320.1325"));
 
-        var installed = new bool[2];
+        var installed = new[] { false, false, true };
         var calls = new System.Collections.Generic.List<int>();
         var softwareReceipt = new System.Xml.Linq.XElement("AdrenalinInstallation");
-        var mixed = new[] { false, true };
+        var mixed = new[] { false, true, true };
         Equal(0, AdrenalinPreview.InstallComponents(i => mixed[i], i =>
         {
             Equal(0, i);
@@ -1274,7 +1377,11 @@ internal static class Tests
 #endif
             var setChoice = typeof(PreviewForm).GetMethod("SetChoice", field);
             setChoice.Invoke(form, new object[] { true });
+#if FINESSE_INTERNAL
+            CheckButtons(actions, "with", "only", "fixAdrenalin", "cancel");
+#else
             CheckButtons(actions, "with", "only", "cancel");
+#endif
             typeof(PreviewForm).GetField("snapshot", field).SetValue(form, new DeviceSnapshot { ProblemCode = 43 });
             typeof(PreviewForm).GetMethod("ReviewBackup", field).Invoke(form, null);
             CheckButtons(actions, "backupContinue", "cancel");

@@ -166,11 +166,12 @@ internal static partial class DeviceProbe
         return System.Text.Encoding.Unicode.GetString(buffer, 0, (int)size).TrimEnd('\0');
     }
 
-    internal static readonly string[] Products = { "{57D9ECEE-33B5-4950-A238-C973BEC2CBA6}", "{1ACC760B-3092-420D-AC80-A4D2DE5181EC}" };
-    internal static readonly string[] Versions = { "2026.1209.1154.2112", "26.20.26343.1150" };
+    internal static readonly string[] Products = { "{57D9ECEE-33B5-4950-A238-C973BEC2CBA6}", "{1ACC760B-3092-420D-AC80-A4D2DE5181EC}", InstallManager.Product };
+    internal static readonly string[] Versions = { "2026.1209.1154.2112", "26.20.26343.1150", InstallManager.Version };
     internal static bool HasComponent(int index)
     {
-        return IsMsiInstalled(Products[index], Versions[index]);
+        return index == InstallManager.Index ? InstallManager.Inspect(InstallManager.Version) == 'C' :
+            IsMsiInstalled(Products[index], Versions[index]);
     }
 
     internal static bool SoftwareMatches(string version, bool settings, bool dvr)
@@ -233,6 +234,13 @@ internal static partial class DeviceProbe
             foreach (ManagementObject row in rows)
                 using (row)
                     result.WindowsSupported = DeviceRules.WindowsSupported(Convert.ToUInt32(row["ProductType"]), Convert.ToUInt32(row["BuildNumber"]));
+
+        try { result.AdrenalinVerified &= HasComponent(InstallManager.Index); }
+        catch (MsiReadException ex)
+        {
+            result.AdrenalinVerified = false;
+            if (result.MsiIssue == null) result.MsiIssue = ex.Detail;
+        }
 
         var candidates = new List<string>();
         string selected = null;

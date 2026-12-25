@@ -141,7 +141,7 @@ internal sealed class PreviewForm : Form
     private readonly ComboBox backupList;
     private readonly Button install, verify, openDiscord;
 #if FINESSE_INTERNAL
-    private readonly Button backupCurrent;
+    private readonly Button backupCurrent, fixAdrenalin;
     private readonly InstallSession installSession = new InstallSession();
 #endif
     private readonly Button withAdrenalin, driverOnly, cancelChoice;
@@ -319,7 +319,9 @@ internal sealed class PreviewForm : Form
             ShowChecklist("backupCurrentSetup", 2, 3);
             ReviewBackup();
         };
-        buttons = buttons.Concat(new[] { backupCurrent }).ToArray();
+        fixAdrenalin = ActionButton(Strings.Get("fixAdrenalin"), false);
+        fixAdrenalin.Click += async (sender, args) => await FixAdrenalinAsync();
+        buttons = buttons.Concat(new[] { backupCurrent, fixAdrenalin }).ToArray();
 #endif
         root.Controls.Add(actions, 0, 2);
         foreach (Button button in buttons)
@@ -553,7 +555,7 @@ internal sealed class PreviewForm : Form
                 SetActions(auditInstalledCatalogs, backToSummary);
                 return;
             }
-            if (DeviceProbe.HasComponent(0) && DeviceProbe.HasComponent(1))
+            if (DeviceProbe.HasComponent(0) && DeviceProbe.HasComponent(1) && DeviceProbe.HasComponent(InstallManager.Index))
             {
                 choiceHeading.Text = Strings.Get("repairNeeded");
                 choiceDescription.Text = Strings.Get("repairReason");
@@ -1343,7 +1345,11 @@ internal sealed class PreviewForm : Form
             backupList.Visible = false;
             backupList.Enabled = true;
             actions.Controls.Clear();
+#if FINESSE_INTERNAL
+            if (show) actions.Controls.AddRange(new Control[] { withAdrenalin, driverOnly, fixAdrenalin, cancelChoice });
+#else
             if (show) actions.Controls.AddRange(new Control[] { withAdrenalin, driverOnly, cancelChoice });
+#endif
 #if FINESSE_INTERNAL
             else actions.Controls.AddRange(new Control[] { install, verify, restore, backupCurrent, openDiscord });
 #else
@@ -1861,13 +1867,13 @@ internal sealed class PreviewForm : Form
 #else
             Strings.Get("catalogConsentDetails") + Environment.NewLine +
 #if FINESSE_INTERNAL
-            (prepareSoftware ? "Finesse will extract and verify AMD Settings and AMD DVR from the AMD package. Existing matching components will be kept. Installation requires your approval.\n\n" : "") +
+            (prepareSoftware ? "Finesse will extract and verify AMD Settings, DVR and AMD Install Manager from the AMD package. Existing matching components will be kept. Installation requires your approval.\n\n" : "") +
             (stageDriver
                 ? "Finesse can add its local signing certificate to the computer-wide Trusted Root and Trusted Publishers stores so Windows can stage the graphics driver. Finesse removes the entries it adds if staging fails. A successfully staged package keeps its certificate. Windows may ask for administrator approval. The current driver stays active until you approve activation."
                 : Strings.Get("catalogSigningConsent"));
         if (prepareSoftware && !stageDriver)
             choiceDescription.Text = Strings.Get("packagePurpose") + "\n\n" + Strings.Get("dependenciesPurpose") +
-                "\n\nFinesse will extract and verify AMD Settings and AMD DVR. Your driver will stay in place. You can review the software installation before it starts.";
+                "\n\nFinesse will extract and verify AMD Settings, DVR and AMD Install Manager. Your driver will stay in place. You can review the software installation before it starts.";
 #else
             Strings.Get("catalogSigningConsent");
 #endif
@@ -2338,6 +2344,55 @@ internal sealed class PreviewForm : Form
         }
 #endif
     }
+
+#if FINESSE_INTERNAL
+    private async Task FixAdrenalinAsync()
+    {
+        if (exportingBackup) return;
+        exportingBackup = true;
+        SetActions();
+        choiceHeading.Text = Strings.Get("fixAdrenalin");
+        choiceDescription.Text = Strings.Get("checkCurrent");
+        try
+        {
+            var current = await Task.Run(() => DeviceProbe.ReadForReview());
+            if (IsDisposed) return;
+            string release = AdrenalinRollback.RepairVersion(current);
+            if (release == null) { choiceDescription.Text = Strings.Get("repairUnsupported"); return; }
+            choiceHeading.Text += " " + release;
+            string plan = await Task.Run(() => AdrenalinRollback.PlanRepair(current));
+            if (IsDisposed) return;
+            if (plan == "CCC") { choiceDescription.Text = Strings.Get("softwareAlready"); return; }
+            string details = String.Join(Environment.NewLine, Enumerable.Range(0, InstallManager.Count).Select(i =>
+                AdrenalinPreview.ComponentNames[i] + " — " + Strings.Get("repair" + plan[i])));
+            choiceDescription.Text = details;
+            if (MessageBox.Show(this, details + Environment.NewLine + Environment.NewLine +
+                String.Format(Strings.Get("repairConsent"), release), choiceHeading.Text,
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+            choiceDescription.Text = Strings.Get("verifyInstallers");
+            await Task.Run(() => AdrenalinRollback.PrepareRepair(current, plan));
+            if (IsDisposed) return;
+            choiceDescription.Text = Strings.Get("installWorking");
+            int code = await Task.Run(() => {
+                using (var session = new InstallSession())
+                    return session.Run(InstallSession.Step.Repair, current.Driver, current.PublishedInf, current.InstanceId, plan);
+            });
+            if (IsDisposed) return;
+            choiceDescription.Text = code == 0 ? Strings.Get("softwareDone") + " " + release :
+                code == 3010 ? Strings.Get("repairRestart") :
+                code == MsiReadException.ExitCode ? Strings.Get("msiUnreadable") :
+                code == 1618 ? Strings.Get("msiBusy") :
+                Strings.Get("softwareStopped") + " (" + code + ")";
+            await RefreshAsync();
+        }
+        catch (Exception ex) { if (!IsDisposed) choiceDescription.Text = ex.Message; }
+        finally
+        {
+            exportingBackup = false;
+            if (!IsDisposed) SetActions(backToSummary);
+        }
+    }
+#endif
 
     private async Task ApplyPreferencesAsync()
     {

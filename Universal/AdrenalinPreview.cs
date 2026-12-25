@@ -16,9 +16,9 @@ internal static class AdrenalinPreview
     internal const string PreviousSettings = "{E3BB2460-DEAA-497C-AE8F-C32498867CB7}";
     internal const string PreviousDvr = "{25CDAD6A-C18B-4BA7-9380-1FCD366B8497}";
     private static readonly string[] UpgradeCodes = {
-        "{A837E2B7-5BA6-4286-BC21-A002FCDD9A85}", "{C3B77F8F-F1FB-4CB6-8098-5AC21D8C5F36}"
+        "{A837E2B7-5BA6-4286-BC21-A002FCDD9A85}", "{C3B77F8F-F1FB-4CB6-8098-5AC21D8C5F36}", InstallManager.Family
     };
-    internal static readonly string[] ComponentNames = { "AMD Settings", "AMD DVR" };
+    internal static readonly string[] ComponentNames = { "AMD Settings", "AMD DVR", InstallManager.Name };
 
     internal sealed class Conflict
     {
@@ -58,6 +58,11 @@ internal static class AdrenalinPreview
     {
         for (int component = 0; component < UpgradeCodes.Length; component++)
         {
+            if (component == InstallManager.Index)
+            {
+                InstallManager.Inspect(InstallManager.Version);
+                continue;
+            }
             var target = DeviceProbe.InspectMsi(DeviceProbe.Products[component], DeviceProbe.Versions[component]);
             if (target.RequireReadable(ComponentNames[component])) continue;
             var products = new List<string>(RelatedProducts(component));
@@ -124,11 +129,11 @@ internal static class AdrenalinPreview
     private static readonly int[] Sizes = { 155631616, 47276032 };
 
     internal static readonly string[] Files = {
-        @"CN\cnext\cnext64\ccc-next64.msi", @"CN\amddvr\amddvr64\amddvr64.msi"
+        @"CN\cnext\cnext64\ccc-next64.msi", @"CN\amddvr\amddvr64\amddvr64.msi", InstallManager.FileName
     };
     internal static readonly string[] Hashes = {
         "545AF0D8C02F9D41ACAE4937B01E2E7B995F876D60ED41DAFACBC31C926FB7C3",
-        "2D0E986445E1B1546D9A304124954D7E86160A51770FC72A7FDEF8F787D426F6"
+        "2D0E986445E1B1546D9A304124954D7E86160A51770FC72A7FDEF8F787D426F6", InstallManager.Digest
     };
 
     internal static string Payload()
@@ -146,7 +151,10 @@ internal static class AdrenalinPreview
         {
             if (DriverBackup.Hash(source) != AmdExtraction.Inventory()[Container])
                 throw new InvalidDataException("The AMD Software package does not match 26.12.1.");
-            for (int i = 0; i < Files.Length; i++)
+            status(InstallManager.Name);
+            InstallManager.Prepare(Path.Combine(display, InstallManager.RelativePath(DeviceRules.Target)),
+                Path.Combine(destination, InstallManager.FileName), InstallManager.Digest);
+            for (int i = 0; i < Offsets.Length; i++)
             {
                 status(i == 0 ? "Preparing and verifying AMD Settings" : "Preparing and verifying AMD DVR");
                 PrepareEmbeddedMsi(stream, Path.Combine(destination, Files[i]), Offsets[i], Sizes[i], Hashes[i]);
@@ -195,7 +203,7 @@ internal static class AdrenalinPreview
         return true;
     }
 
-    private static string RestartFile()
+    internal static string RestartFile()
     {
         return FinesseRuntime.WorkspacePath(Path.Combine(DriverBackup.FinesseRoot(), "Reports", "AdrenalinRestart.txt"));
     }
@@ -263,7 +271,7 @@ internal static class AdrenalinPreview
 
     internal static int InstallComponents(Func<int, bool> installed, Func<int, int> install, XElement receipt)
     {
-        // Check both registrations before the first change, then recheck at each step.
+        // Check all registrations before the first change, then recheck at each step.
         for (int i = 0; i < Files.Length; i++) installed(i);
         for (int i = 0; i < Files.Length; i++)
         {
@@ -298,7 +306,9 @@ internal static class AdrenalinPreview
             string log = Path.Combine(folder, Path.GetFileName(path) + ".log");
             if (i == 0 && upgradeRecovery != null)
                 return AdrenalinRollback.UpgradeSettings(upgradeRecovery, path, folder, receipt, conflict != null);
-            int result = RunMsi("/i \"" + path + "\"", i, log);
+            string reinstall = i == InstallManager.Index && InstallManager.Inspect(InstallManager.Version) == 'R'
+                ? " REINSTALL=ALL REINSTALLMODE=amus" : "";
+            int result = RunMsi("/i \"" + path + "\"" + reinstall, i, log);
             receipt.Add(new XElement("Installer", new XAttribute("file", Files[i]), new XAttribute("exitCode", result)));
             return result;
         }
@@ -307,7 +317,7 @@ internal static class AdrenalinPreview
     internal static int RunMsi(string operation, int component, string log)
     {
         string args = operation + " /qn /norestart REBOOT=ReallySuppress MSIFASTINSTALL=3" +
-            (component == 1 ? " LAUNCHED_FROM_CIM=1" : "") + " /L*v \"" + log + "\"";
+            (component == 1 || component == InstallManager.Index ? " LAUNCHED_FROM_CIM=1" : "") + " /L*v \"" + log + "\"";
         using (var process = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "msiexec.exe"), args) {
             UseShellExecute = false, CreateNoWindow = true
         }))

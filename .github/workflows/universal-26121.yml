@@ -34,7 +34,7 @@ jobs:
             $testLog = @(Get-Item "$tree/Rebuild-*/Tests.log")
             if ($testLog.Count -ne 1 -or !(Select-String -LiteralPath $testLog[0].FullName -Pattern '^PASS Finesse\.DualCatalog\.v1$' -Quiet)) {throw 'Missing catalog regression checks'}
             if (!(Select-String -LiteralPath $testLog[0].FullName -Pattern '^PASS Finesse\.RollbackProfiles\.v1$' -Quiet)) {throw 'Missing profile regression checks'}
-            foreach ($contract in 'MsiDetection','LegacyUpgrade','ActivationOrder','AdapterPreferences','NativeZ2') {
+            foreach ($contract in 'MsiDetection','AdrenalinRepair','InstallManager','LegacyUpgrade','ActivationOrder','AdapterPreferences','NativeZ2') {
               $marker = "PASS Finesse.$contract.v1"
               if ((Get-Content -LiteralPath $testLog[0].FullName) -cnotcontains $marker) {
                 throw "Missing $contract regression checks in $tree"
@@ -69,6 +69,8 @@ jobs:
             WindowsMembership='Finesse.WindowsMembership.v1'
             RollbackProfiles='Finesse.RollbackProfiles.v1'
             MsiDetection='Finesse.MsiDetection.v1'
+            AdrenalinRepair='Finesse.AdrenalinRepair.v1'
+            InstallManager='Finesse.InstallManager.v1'
             LegacyUpgrade='Finesse.LegacyUpgrade.v1'
             ActivationOrder='Finesse.ActivationOrder.v1'
             AdapterPreferences='Finesse.AdapterPreferences.v1'

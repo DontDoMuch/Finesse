@@ -7,7 +7,7 @@ using System.Threading;
 using System.Xml;
 using System.Xml.Linq;
 
-internal sealed class AdrenalinRollback
+internal sealed partial class AdrenalinRollback
 {
     private sealed class Release
     {
@@ -22,10 +22,10 @@ internal sealed class AdrenalinRollback
         },
         new Release {
             Driver = "32.0.32029.2010", Name = "26.11.2", Source = "Recovery-26.11.2",
-            Products = new[] { AdrenalinPreview.PreviousSettings, AdrenalinPreview.PreviousDvr },
-            Versions = new[] { "2026.1116.1328.2112", "26.20.26320.1325" },
+            Products = new[] { AdrenalinPreview.PreviousSettings, AdrenalinPreview.PreviousDvr, InstallManager.PreviousProduct },
+            Versions = new[] { "2026.1116.1328.2112", "26.20.26320.1325", InstallManager.PreviousVersion },
             Hashes = new[] { "56349B7C4BEB862A11A75255A90FE0E177DC9430D00549A0334547B6057A879E",
-                "16D7E770DF78C7B3DC0B24EAFE1BD113BD6F00F15A335A7A53784FEE58CE4413" }
+                "16D7E770DF78C7B3DC0B24EAFE1BD113BD6F00F15A335A7A53784FEE58CE4413", InstallManager.PreviousDigest }
         }
     };
 
@@ -35,7 +35,7 @@ internal sealed class AdrenalinRollback
     private readonly string folder;
     private readonly XElement profiles;
     internal string ReceiptHash { get; private set; }
-    internal string Description { get { return "AMD Settings " + release.Versions[0] + " and AMD DVR " + release.Versions[1]; } }
+    internal string Description { get { return "AMD Settings " + release.Versions[0] + ", AMD DVR " + release.Versions[1] + ", AMD Install Manager " + release.Versions[2]; } }
     internal int ProfileCount { get { return profiles.Elements("Profile").Count(); } }
 
     private AdrenalinRollback(Release release, string folder, XElement profiles, string digest)
@@ -62,6 +62,17 @@ internal sealed class AdrenalinRollback
         string root = DriverBackup.FinesseRoot();
         string prepared = FinesseRuntime.WorkspacePath(Path.Combine(root, "Preparation", release.Source, relative));
         if (File.Exists(prepared) && DriverBackup.Hash(prepared) == release.Hashes[component]) return prepared;
+        if (component == InstallManager.Index)
+        {
+            string preparation = FinesseRuntime.WorkspacePath(Path.Combine(root, "Preparation"));
+            if (Directory.Exists(preparation))
+                foreach (string dir in Directory.EnumerateDirectories(preparation, "Original-" + release.Name + "-*"))
+                {
+                    string cached = FinesseRuntime.WorkspacePath(Path.Combine(dir,
+                        @"Extracted\Packages\Drivers\Display\WT6A_INF", InstallManager.RelativePath(release.Driver)));
+                    if (File.Exists(cached) && DriverBackup.Hash(cached) == release.Hashes[component]) return cached;
+                }
+        }
         string archives = FinesseRuntime.WorkspacePath(Path.Combine(root, "Backups", "Software"));
         if (Directory.Exists(archives))
             foreach (string folder in Directory.EnumerateDirectories(archives))
@@ -92,6 +103,7 @@ internal sealed class AdrenalinRollback
         string media = FinesseRuntime.WorkspacePath(destination ?? Path.Combine(root, "Preparation", Releases[1].Source));
         string session = FinesseRuntime.WorkspacePath(Path.Combine(media, Guid.NewGuid().ToString("N")));
         const string entry = @"Packages\Drivers\Display\WT6A_INF\B026806\ccc2_install.exe";
+        string manager = FinesseRuntime.WorkspacePath(Path.Combine(session, InstallManager.FileName));
         string container = FinesseRuntime.WorkspacePath(Path.Combine(session, "ccc2_install.exe"));
         try
         {
@@ -107,7 +119,7 @@ internal sealed class AdrenalinRollback
                     Directory.CreateDirectory(session);
                     status("Extracting the AMD 26.11.2 recovery installers");
                     using (var extractor = Process.Start(new ProcessStartInfo(tool,
-                        "e -y \"-o" + session + "\" \"" + package.Path + "\" \"" + entry + "\"") {
+                        "e -y \"-o" + session + "\" \"" + package.Path + "\" \"" + entry + "\" \"" + Path.Combine(Path.GetDirectoryName(entry), InstallManager.FileName) + "\"") {
                         WorkingDirectory = session, UseShellExecute = false, CreateNoWindow = true
                     }))
                     {
@@ -116,11 +128,12 @@ internal sealed class AdrenalinRollback
                         if (extractor.ExitCode > 1) throw new IOException("The portable extractor returned " + extractor.ExitCode + ".");
                     }
                 }
+                InstallManager.Prepare(manager, Path.Combine(media, InstallManager.FileName), InstallManager.PreviousDigest);
                 using (var stream = File.OpenRead(container))
                 {
                     if (DriverBackup.Hash(container) != "538F6E0DB034C596230527B41054BE051252F276E395838ADB72E088F7021818")
                         throw new InvalidDataException("The AMD 26.11.2 software container did not match.");
-                    status("Verifying the saved AMD Settings and DVR installers");
+                    status("Verifying the saved AMD Settings, DVR and Install Manager installers");
                     AdrenalinPreview.PrepareEmbeddedMsi(stream, Path.Combine(media, MsiName(0)),
                         71596656, 155627520, Releases[1].Hashes[0]);
                     AdrenalinPreview.PrepareEmbeddedMsi(stream, Path.Combine(media, MsiName(1)),
@@ -131,6 +144,7 @@ internal sealed class AdrenalinRollback
         }
         finally
         {
+            if (File.Exists(manager)) File.Delete(manager);
             if (File.Exists(container)) File.Delete(container);
             if (Directory.Exists(session)) Directory.Delete(session);
         }
@@ -271,7 +285,8 @@ internal sealed class AdrenalinRollback
 
     private static bool Installed(Release release, int component)
     {
-        return DeviceProbe.IsMsiInstalled(release.Products[component], release.Versions[component]);
+        if (!DeviceProbe.IsMsiInstalled(release.Products[component], release.Versions[component])) return false;
+        return component != InstallManager.Index || InstallManager.Inspect(release.Versions[component]) == 'C';
     }
 
     internal static bool MatchesOlderDriver(string driver, string frontend)
@@ -279,7 +294,7 @@ internal sealed class AdrenalinRollback
         var prior = Releases[1];
         return driver == prior.Driver && frontend != null &&
             frontend.Replace(',', '.').Replace(" ", "") == "10.01.02.2112" &&
-            Installed(prior, 0) && Installed(prior, 1);
+            Installed(prior, 0) && Installed(prior, 1) && Installed(prior, InstallManager.Index);
     }
 
     internal static AdrenalinRollback Capture(BackupReceipt backup, string historicalProfiles = null)
@@ -303,9 +318,9 @@ internal sealed class AdrenalinRollback
         Directory.CreateDirectory(pending);
         try
         {
-            for (int i = 0; i < 2; i++)
+            for (int i = 0; i < InstallManager.Count; i++)
             {
-                string source = Source(release, i);
+                string source = i == InstallManager.Index ? ManagerFromBackup(backup) : Source(release, i);
                 VerifyMsi(source, release, i);
                 string copy = Path.Combine(pending, MsiName(i));
                 File.Copy(source, copy);
@@ -328,6 +343,19 @@ internal sealed class AdrenalinRollback
         return Open(backup);
     }
 
+    // Pre-RC7 application backups have two MSIs. Their display backup already
+    // contains the third. Use only its release-specific, verified MSI.
+    private static string ManagerFromBackup(BackupReceipt backup)
+    {
+        return FinesseRuntime.WorkspacePath(Path.Combine(backup.Folder, InstallManager.RelativePath(backup.DriverVersion)));
+    }
+
+    private static string ArchivedMsi(string folder, BackupReceipt backup, int index)
+    {
+        string path = FinesseRuntime.WorkspacePath(Path.Combine(folder, MsiName(index)));
+        return index == InstallManager.Index && !File.Exists(path) ? ManagerFromBackup(backup) : path;
+    }
+
     internal static AdrenalinRollback Open(BackupReceipt backup)
     {
         string folder = FinesseRuntime.WorkspacePath(SoftwareFolder(backup));
@@ -347,7 +375,7 @@ internal sealed class AdrenalinRollback
             (string)manifest.Attribute("driverReceipt") != backup.ReceiptHash ||
             (string)manifest.Attribute("driver") != backup.DriverVersion)
             throw new InvalidDataException("The AMD Software backup does not belong to the selected driver backup.");
-        for (int i = 0; i < 2; i++) VerifyMsi(Path.Combine(folder, MsiName(i)), release, i);
+        for (int i = 0; i < InstallManager.Count; i++) VerifyMsi(ArchivedMsi(folder, backup, i), release, i);
         ValidateProfiles(folder, manifest);
         return new AdrenalinRollback(release, folder, manifest, digest);
     }
@@ -369,7 +397,7 @@ internal sealed class AdrenalinRollback
     {
         bool restart;
         string recovery = PendingUpgrade(out restart);
-        return recovery != null && !restart && DeviceProbe.HasComponent(0) && DeviceProbe.HasComponent(1)
+        return recovery != null && !restart && DeviceProbe.HasComponent(0) && DeviceProbe.HasComponent(1) && DeviceProbe.HasComponent(InstallManager.Index)
             ? recovery : null;
     }
 
@@ -568,6 +596,8 @@ internal sealed class AdrenalinRollback
 
     private static Release Current(int component)
     {
+        // Validate the shared Manager family before any rollback MSI changes.
+        if (component == InstallManager.Index) InstallManager.Inspect(InstallManager.Version);
         var related = AdrenalinPreview.RelatedProducts(component).ToArray();
         foreach (var release in Releases)
         {
@@ -603,7 +633,7 @@ internal sealed class AdrenalinRollback
 
     internal Recovery PrepareRecovery()
     {
-        var current = new[] { Current(0), Current(1) };
+        var current = new[] { Current(0), Current(1), Current(InstallManager.Index) };
         string log = FinesseRuntime.WorkspacePath(Path.Combine(DriverBackup.FinesseRoot(), "Reports",
             "SoftwareRollback-" + Guid.NewGuid().ToString("N")));
         Directory.CreateDirectory(log);
@@ -673,16 +703,29 @@ internal sealed class AdrenalinRollback
             if (RestartPending(backup)) return 3010;
             if (!DriverRestore.CheckBackup(backup, DeviceProbe.Read()))
                 throw new InvalidOperationException("The exact driver from the backup must be active before software restore.");
-            var reviewed = new[] { Current(0), Current(1) };
-            for (int i = 0; i < 2; i++)
+            var reviewed = new[] { Current(0), Current(1), Current(InstallManager.Index) };
+            for (int i = 0; i < InstallManager.Count; i++)
             {
                 var current = Current(i);
                 if (current != reviewed[i]) throw new MsiReadException(AdrenalinPreview.ComponentNames[i]);
-                if (current == target.release) continue;
-                string archived = Path.Combine(target.folder, MsiName(i));
+                if (current == target.release && Installed(current, i)) continue;
+                string archived = ArchivedMsi(target.folder, backup, i);
                 using (File.OpenRead(archived))
                 {
                     VerifyMsi(archived, target.release, i);
+                    if (i == InstallManager.Index)
+                    {
+                        // The Manager MSI removes its predecessor in the upgrade transaction.
+                        // A separate /x would trigger its standalone uninstall cleanup.
+                        if (current != null && current != target.release)
+                            VerifyMsi(RecoveryMsi(log, current, i), current, i);
+                        string reinstall = current == target.release ? " REINSTALL=ALL REINSTALLMODE=amus" : "";
+                        int managerCode = RunStep("/i \"" + archived + "\"" + reinstall, i, "install", log, result);
+                        if (managerCode == 3010) RecordRestart(backup);
+                        if (managerCode != 0) return managerCode;
+                        if (!Installed(target.release, i)) return 13;
+                        continue;
+                    }
                     if (current != null)
                     {
                         VerifyMsi(RecoveryMsi(log, current, i), current, i);
@@ -823,7 +866,7 @@ internal sealed class AdrenalinRollback
     internal bool RestoreProfilesAndOpen(string approvedHash, AdrenalinRollback current, Action<string> report, Func<bool> confirmRetry)
     {
         string manifest = FinesseRuntime.WorkspacePath(Path.Combine(folder, Manifest));
-        if (DriverBackup.Hash(manifest) != approvedHash || !Installed(release, 0) || !Installed(release, 1))
+        if (DriverBackup.Hash(manifest) != approvedHash || !Installed(release, 0) || !Installed(release, 1) || !Installed(release, InstallManager.Index))
             throw new InvalidDataException("The restored AMD Software registrations could not be confirmed.");
         if (current == null) return ApplyProfiles(report, confirmRetry);
         if (current.release != release || !OfferCurrentProfiles(profiles, current.profiles))
