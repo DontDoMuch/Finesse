@@ -1,54 +1,82 @@
-# Verifying Finesse builds and releases
+# Verifying Finesse
 
-Transparency requires actual evidence, not a badge alone. Public source, automated tests, hashes, signatures and provenance are complementary; none proves absence of malicious behavior or physical driver compatibility.
+Check the download **before running it as administrator**. The commands below read the file without launching Finesse or changing certificate trust.
 
-## Current status — 26.11.1 candidate (not published)
+## Check your download
 
-The maintainer reports final Go 1 installation acceptance, AFMF 2.1 and Radeon Image Sharpening functionality, and live FSR 4.1.2 provider selection and CPU-side dispatch entry in Expedition 33. This does not prove shader execution, precision, performance, or universal game compatibility. Go S and Go 2 final candidate acceptance remains pending. The signed executable passed a preparation-window launch smoke test, not a separate full installation.
-
-| Evidence | Value |
-| --- | --- |
-| Compiled source commit | `5be2b9f255d24fab6e20f2b7ad5c684ae8667544` |
-| Unsigned executable SHA-256 | `1EE460D68350AE66A0A1CE277542EB6FC61117FE62CD461BE15ED08DCE4BF4E3` |
-| Signed candidate SHA-256 (maintainer and CI verification) | `1C563B5C50DFBDC3BEF1A09FA338ADB03E1D5BC5CAEBA42A10DDDAC55C85FEB9` |
-| Public certificate SHA-256 | `DFD146DA843AAA3CD5F0EDAED2D0BC10CF8AE1A28756733EC0315DE00F7F7BA6` |
-| Publisher | CN=BYOF Finesse |
-| Windows public trust | Not established; self-signed |
-| Timestamp | None |
-| GitHub signed-candidate attestation | [Verified — run 46759657528](https://github.com/DontDoMuch/Finesse/actions/runs/46759657528) |
-
-[Windows build evidence](https://github.com/DontDoMuch/Finesse/actions/runs/46729163873) records matching unsigned builds from separate source trees on one runner. [Offline checks](https://github.com/DontDoMuch/Finesse/actions/runs/46729163943) passed 452 tests. [Recovery regression](https://github.com/DontDoMuch/Finesse/actions/runs/46751949172) passed using a disposable signing identity. Permanent identity creation, signing and verification were performed locally by the maintainer; The manually authorized [signed-candidate approval workflow](https://github.com/DontDoMuch/Finesse/actions/runs/46759657528) independently downloaded all four draft assets, checked original CI build evidence, pinned executable and certificate hashes and Authenticode verification, generated the custom approval attestation, and verified it. This attestation does not independently establish the local signing operation or physical acceptance. The original local signing receipt records attestation status at signing time; the later workflow is the separate attestation evidence.
-
-## Official release policy
-
-- Keep the source and existing license public. Publish source for transparency and audit. Compilation is maintainer CI infrastructure, not a supported user installation path.
-- Test and compile the exact approved source in CI; release documentation may advance separately. Compare independent unsigned builds before signing; report the actual hashes and build environment.
-- Record physical acceptance evidence separately, including the exact tested artifact and device.
-- Sign the approved executable with a persistent, project-controlled BYOF Authenticode code-signing key, separate from all installer-generated driver catalog signing keys. Keep the private key outside the repository, release artifacts and executable. Restrict access to a manually approved signing operation; never expose it to pull-request workflows.
-- Publish the final signed executable's SHA-256, public certificate and SHA-256 certificate fingerprint, source commit, test/build references and final-signature verification result. Record the unsigned build hash separately.
-- Attest the exact signed artifact through the authorized GitHub release workflow. Do not claim an attestation exists until it can be verified.
-- Require maintainer approval before public release. Never silently replace a published binary.
-
-Expected release assets: Finesse.exe, SHA256SUMS.txt, BYOF-Finesse.cer and Finesse-Verification.json. Names and verification status must reflect actual artifacts. No paid public CA certificate is required by this policy.
-
-## Self-signed identity is not Windows public trust
-
-A BYOF self-signature can establish continuity with a previously authenticated project certificate and detect changes to Authenticode-covered content. A certificate subject alone does not authenticate BYOF. Compare the SHA-256 fingerprint of the actual embedded signer certificate with the independently obtained project fingerprint. The separate whole-file SHA-256 covers the exact distributed file, including signature bytes. Windows may still report an untrusted chain, unknown publisher or security warning. Do not install the release signing certificate into Trusted Root or Trusted Publishers merely to remove warnings. Finesse must not automatically trust its release-signing certificate. The driver catalog trust operations are a separate installation mechanism.
-
-For a released artifact with actual published checksums and provenance:
+1. Open [official releases](https://github.com/DontDoMuch/Finesse/releases) and select the exact version you downloaded. Use the attached `Finesse.exe`. Source archives and automated build outputs are for review only.
+2. Find the signed executable SHA-256 in the release notes. For 26.12.1, the [reference values below](#release-26121) also include the publisher certificate fingerprint.
+3. Open PowerShell in the folder containing the file and run the following check.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath '.\Finesse.exe'
-Get-AuthenticodeSignature -LiteralPath '.\Finesse.exe' | Format-List Status,StatusMessage,SignerCertificate
-gh attestation verify '.\Finesse.exe' -R DontDoMuch/Finesse --predicate-type https://github.com/DontDoMuch/Finesse/attestations/signed-candidate-approval/v1 --signer-workflow DontDoMuch/Finesse/.github/workflows/attest-signed-candidate.yml
+$file = '.\Finesse.exe'
+$hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+$sig = Get-AuthenticodeSignature -LiteralPath $file
+if (-not $sig.SignerCertificate) { throw 'No signer certificate found. Stop here.' }
+$sha = [System.Security.Cryptography.SHA256]::Create()
+try {
+    $fingerprint = [BitConverter]::ToString($sha.ComputeHash($sig.SignerCertificate.RawData)).Replace('-', '')
+} finally {
+    $sha.Dispose()
+}
+[pscustomobject]@{
+    FileSHA256 = $hash
+    SignerCertificateSHA256 = $fingerprint
+    WindowsStatus = $sig.Status
+    WindowsMessage = $sig.StatusMessage
+} | Format-List
 ```
 
-The Authenticode status may report an untrusted chain for a self-signed certificate; inspection alone is not a complete signature-verification procedure. Use the attestation command only when an attestation actually exists. For the candidate above, use the repository's Release/Test-FinesseRelease.ps1 with the independently obtained signed executable and certificate SHA-256 values. Verify the script itself against the repository before running it.
+### Read the result
 
-## Security warnings
+| Field | What to check |
+| --- | --- |
+| `FileSHA256` | Compare all 64 hexadecimal characters with the signed executable hash for your version. Uppercase and lowercase are equivalent. |
+| `SignerCertificateSHA256` | Compare with the published SHA-256 fingerprint of the publisher certificate. A matching display name alone is insufficient. |
+| `WindowsStatus` and `WindowsMessage` | Read the message as well as the status. A self-signed certificate can produce an untrusted-root warning. Other errors require investigation. |
 
-Download only from the official repository. Do not assume detections are false positives or disable antivirus merely to proceed. See the README for Smart App Control limitations. Review the detection, release hash, provenance and source. The locally generated driver catalog does not constitute AMD or Microsoft endorsement. Finesse is independent and not affiliated with Lenovo or AMD.
+**Stop if a hash differs, the signer is missing, the signature is damaged or you cannot explain a warning.** Check that you selected the correct version. If a mismatch persists with a fresh official download, [report it privately](https://github.com/DontDoMuch/Finesse/security/advisories/new). Keep security protections enabled.
 
-## Exact source provenance
+A matching file hash establishes that the bytes match the reference. The signer fingerprint identifies the embedded certificate. Neither check alone validates the signature or guarantees safe behavior. An attacker who controls a download page could also replace its checksum. Compare against a previously verified fingerprint or separately authenticated record when available.
 
-Pull request CI validates GitHub's synthetic merge commit, not necessarily the branch head. Those builds are not hardware-test or release candidates. Release approval requires a successful push or manually dispatched Windows host build from this repository, with independent build evidence identifying the exact compiled commit and event. Matching unsigned hashes from separate source trees on one runner do not establish reproducibility across separate runners.
+## Release 26.12.1
+
+These values apply only to [Finesse 26.12.1](https://github.com/DontDoMuch/Finesse/releases/tag/26.12.1). For other versions, use their own release evidence.
+
+| Official download | SHA-256 |
+| --- | --- |
+| `BYOF-Finesse.cer` | `DFD146DA843AAA3CD5F0EDAED2D0BC10CF8AE1A28756733EC0315DE00F7F7BA6` |
+| `Finesse-Verification.json` | `A3F557CF25C61DD3297DF70844AAE24A28EBB47D9F60575C2E94D742E01D981F` |
+| `Finesse.exe` | `31E86BB1B78AE4C2D661A2B8930EF7C753C9CBD0E1F6CF347030DF7DB6C81590` |
+| `SHA256SUMS.txt` | `BA32DA3CF4713A2A339B1DB57AC1122AB4B0E7AF561B56AAA182E34B996FABA3` |
+
+The **Finesse.exe** row identifies the signed download. The **BYOF-Finesse.cer** row is also the expected signer certificate fingerprint. The **SHA256SUMS.txt** row identifies the checksum file itself. Open that file to see the executable hash.
+
+The publisher is `CN=BYOF Finesse`. The release uses a self-signed certificate without a trusted timestamp. On a machine that did not trust the publisher, Windows returned `0x800B0109` (untrusted root). PowerShell may show `UnknownError` with that specific message. Do not treat every unknown error as an untrusted root.
+
+Do not import the publisher certificate to silence a warning. The [local driver certificate](SECURITY.md#local-driver-certificate) serves a separate purpose.
+
+### Source and build evidence
+
+| Evidence | What to compare |
+| --- | --- |
+| [Exact source for the executable](https://github.com/DontDoMuch/Finesse/tree/8fe44c28c9313dccc5de936102dfb01612177422) | `8fe44c28c9313dccc5de936102dfb01612177422` |
+| [Windows build run](https://github.com/DontDoMuch/Finesse/actions/runs/51804148414) | Both unsigned builds produced `21AB259D70022BBEEE8CAD58D189F2ACFB7079CBA68B220C3E0F5D627CBE0058`. |
+| [Signed executable attestation](https://github.com/DontDoMuch/Finesse/attestations/86802852) | Check that the repository is `DontDoMuch/Finesse` and the subject digest matches the signed executable above. |
+
+**Use the exact source link for this version.** GitHub’s automatic source archives for the 26.12.1 tag contain an earlier revision. The main branch can also change after publication.
+
+Signing changes the file hash. Compare the unsigned digest only with build outputs. Separate builds on the same runner provide evidence of consistency within that environment. They do not establish reproducibility on other machines.
+
+`Finesse-Verification.json` records the signing step. Compare `SourceCommit`, `SignedExecutableSha256`, `UnsignedExecutableSha256` and `CertificateSha256` with the values above. The publication flag records the state at signing time. The release page and subsequent attestation document publication and approval. The attestation does not independently verify the local signing process or physical device testing.
+
+## Release verification policy
+
+- Publish the exact compiled source revision and license. Distinguish pull request checks from builds of the approved source commit.
+- Require a successful Windows build from a push or manual run in this repository. Compare separate unsigned builds before signing and record the build environment and hashes.
+- Record physical acceptance separately with the device model and exact artifact tested.
+- Restrict publisher signing to a manually approved operation. Keep the persistent signing key out of the repository, releases, installer and pull request workflows. Never use it for local driver catalogs.
+- Verify the final signature and publish the signed file hash, public certificate, certificate fingerprint, verification record and build references. Finesse must never automatically trust its publisher certificate.
+- Require maintainer approval before publication. Attest the exact signed file through the authorized release workflow and verify the result before claiming attestation. Never silently replace a published binary.
+
+See the [security policy](SECURITY.md) for antivirus alerts, private reporting and certificate recovery.
