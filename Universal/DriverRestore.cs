@@ -145,6 +145,7 @@ internal static class DriverRestore
             string storeInf = VerifyPublishedBackup(backup, sourceInf, published);
             if (storeInf == null) throw new InvalidDataException("The staged driver no longer matches the backup.");
             RestoreProgress.Write(path + ".progress", String.Format(Strings.Get("switchDriver"), published));
+            bool keepModes = HandheldModes.Track(current, HandheldModes.Operation.Remember, evidence);
             bool restart = SelectStagedDriver(backup.InstanceId, backup.DriverVersion, storeInf, () =>
                 IsExpectedDevice(DeviceProbe.Read(), currentInf, currentVersion, instance));
             RestoreProgress.Write(path + ".progress", Strings.Get("checkCurrent"));
@@ -155,6 +156,7 @@ internal static class DriverRestore
                 after = DeviceProbe.Read();
             }
             bool verified = Matches(after, backup, published);
+            if (verified && keepModes) HandheldModes.Track(after, HandheldModes.Operation.Resume, evidence);
             evidence.Add(new XElement("ActiveInf", after.PublishedInf), new XElement("BindingConfirmed", verified),
                 new XElement("RestartRequested", restart), new XElement("ProblemCode", after.ProblemCode));
             return restart ? 3010 : verified ? DeviceProbe.BindRestoreComponents(after, evidence) : 13;

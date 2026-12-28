@@ -151,7 +151,7 @@ internal sealed class PreviewForm : Form
     private readonly Button preparePackage;
     private readonly Button approveDependencies;
     private readonly Button restore, checkBackup;
-    private readonly Button auditInstalledCatalogs, applyPreferences;
+    private readonly Button auditInstalledCatalogs, applyPreferences, displayModes, recordingDefaults;
     private readonly FlowLayoutPanel actions;
     private readonly Label checklistHeading;
     private readonly Label[] steps, restoreSteps;
@@ -304,11 +304,15 @@ internal sealed class PreviewForm : Form
         restore = ActionButton(Strings.Get("restoreDriver"), false);
         checkBackup = ActionButton(Strings.Get("checkBackup"), true);
         auditInstalledCatalogs = ActionButton(Strings.Get("catalogAuditAction"), true);
+        displayModes = ActionButton("Display resolutions", false);
+        displayModes.Click += async (sender, args) => await DisplayProfileAsync();
+        recordingDefaults = ActionButton("Recording defaults", false);
+        recordingDefaults.Click += async (sender, args) => await RecordingDefaultsAsync();
         applyPreferences = ActionButton(Strings.Get("applyPreferences"), true);
         applyPreferences.Click += async (sender, args) => await ApplyPreferencesAsync();
         var buttons = new[] { install, verify, openDiscord, withAdrenalin, driverOnly, cancelChoice,
             continueWithoutBackup, backToSummary, approveBackup, declineBackup, retryBackup, preparePackage,
-            approveDependencies, restore, checkBackup, auditInstalledCatalogs, applyPreferences };
+            approveDependencies, restore, checkBackup, auditInstalledCatalogs, applyPreferences, displayModes, recordingDefaults };
 #if FINESSE_INTERNAL
         backupCurrent = ActionButton(Strings.Get("backupCurrentSetup"), false);
         backupCurrent.Enabled = false;
@@ -411,6 +415,10 @@ internal sealed class PreviewForm : Form
         {
             FitActions(actions, buttons);
             if (refreshOnShow) await RefreshAsync();
+#if FINESSE_INTERNAL && FINESSE_LOCAL
+            if (refreshOnShow && !IsDisposed && snapshot != null && HandheldModes.Pending(snapshot))
+                await ResumeDisplayAsync(snapshot);
+#endif
         };
     }
 
@@ -2394,6 +2402,81 @@ internal sealed class PreviewForm : Form
     }
 #endif
 
+    private async Task ResumeDisplayAsync(DeviceSnapshot current)
+    {
+        if (exportingBackup || MessageBox.Show(this,
+            "The driver reset your saved 16:10 display profile. Reapply it on this adapter? Restart Windows afterward.",
+            "Display resolutions",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+        exportingBackup = true;
+        SetActions();
+        try
+        {
+            int code = await Task.Run(() => {
+                using (var session = new InstallSession())
+                    return session.Run(InstallSession.Step.ResumeModes,current.InstanceId,current.PublishedInf);
+            });
+            if (!IsDisposed) activity.Text = code == 0 ? "Display profile restored. Restart Windows to refresh display modes." :
+                "Could not restore the saved display profile. Check Display resolutions.";
+        }
+        catch (Exception ex) { if (!IsDisposed) activity.Text = ex.Message; }
+        finally { exportingBackup = false; if (!IsDisposed) SetChoice(false); }
+    }
+
+    private async Task DisplayProfileAsync()
+    {
+        var current=snapshot;
+        if(current==null || exportingBackup) return;
+        var profile=DeviceRules.Profile(current.InstanceId);
+        if(profile==null) return;
+        string modes=HandheldModes.Label(profile);
+        var answer=MessageBox.Show(this,current.Profile+"\r\n"+modes+
+            "\r\n\r\nYes saves the 16:10 profile for driver upgrades and rollbacks. No restores the previous list and clears the preference. Cancel leaves settings unchanged."+
+            "\r\n\r\nUse only the built-in display at native resolution. This changes adapter modes for all users and may affect external displays. Windows may retain extra modes. Restart Windows afterward.",
+            "Display resolutions",MessageBoxButtons.YesNoCancel,MessageBoxIcon.Question,MessageBoxDefaultButton.Button3);
+        if(answer!=DialogResult.Yes && answer!=DialogResult.No) return;
+        bool restoreList=answer==DialogResult.No;
+        exportingBackup=true;
+        SetActions();
+        try
+        {
+            int code=await Task.Run(()=>{
+                using(var session=new InstallSession())
+                    return session.Run(restoreList?InstallSession.Step.ResetModes:InstallSession.Step.Modes,current.InstanceId,current.PublishedInf);
+            });
+            if(IsDisposed) return;
+            choiceHeading.Text="Display resolutions";
+            choiceDescription.Text=code==0 ?
+                (restoreList?"Previous mode list restored or already in place.":"16:10 profile saved.\r\n"+modes)+
+                "\r\nRestart Windows to refresh display modes." :
+                "Could not verify the display profile. Check the driver, custom modes and native panel resolution. Code 0x"+code.ToString("X8");
+        }
+        catch(Exception ex){ if(!IsDisposed) choiceDescription.Text=ex.Message; }
+        finally{ exportingBackup=false; if(!IsDisposed) SetActions(backToSummary); }
+    }
+
+    private async Task RecordingDefaultsAsync()
+    {
+        var current = snapshot;
+        if (current == null || exportingBackup) return;
+        const string title = "Recording defaults";
+        if (MessageBox.Show(this, "Enable Record & Stream on this Go 1 for all users?\r\n\r\n" +
+            "For your account, Finesse fills in missing settings for AV1, in-game resolution and landscape capture. " +
+            "Existing choices are preserved. Use AVC in Adrenalin for exact 1600 x 1000 output.\r\n\r\n" +
+            "Close games and stop recording first. This does not start recording or enable Instant Replay. Restart Windows afterward.",
+            title, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+        exportingBackup = true;
+        SetActions();
+        try
+        {
+            await Task.Run(() => GoRecording.Configure(current));
+            if (IsDisposed) return;
+            choiceHeading.Text = title;
+            choiceDescription.Text = "Recording settings saved. Restart Windows, then check Record & Stream in Adrenalin.";
+        }
+        catch (Exception ex) { if (!IsDisposed) choiceDescription.Text = ex.Message; }
+        finally { exportingBackup = false; if (!IsDisposed) SetActions(backToSummary); }
+    }
+
     private async Task ApplyPreferencesAsync()
     {
         var current = snapshot;
@@ -2483,7 +2566,9 @@ internal sealed class PreviewForm : Form
             if (!IsDisposed)
             {
                 packageProgress.Visible = packageTransfer.Visible = false;
-                if (offerPreferences) SetActions(applyPreferences, backToSummary);
+                if (offerPreferences && current.AdrenalinVerified && current.Profile == "Legion Go 1")
+                    SetActions(applyPreferences, displayModes, recordingDefaults, backToSummary);
+                else if (offerPreferences) SetActions(applyPreferences, displayModes, backToSummary);
                 else SetActions(backToSummary);
                 backToSummary.Focus();
             }

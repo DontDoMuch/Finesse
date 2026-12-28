@@ -219,6 +219,7 @@ internal sealed class ActivationPreview
             OriginalCatalog.VerifyOrRegister(this, receipt);
             SaveReceipt(receipt, path);
 #endif
+            bool keepModes = HandheldModes.Track(current, HandheldModes.Operation.Remember, receipt);
             bool restart = DriverRestore.SelectStagedDriver(Instance, DeviceRules.Target, StoreInf, () =>
             {
                 var active = DeviceProbe.Read();
@@ -235,6 +236,7 @@ internal sealed class ActivationPreview
             bool verified = IsActive(after);
             if (verified)
             {
+                if (keepModes) HandheldModes.Track(after, HandheldModes.Operation.Resume, receipt);
                 receipt.Add(new XElement("GraphicsComponents",
                     new XAttribute("repair", String.Join(",", after.RepairComponents)),
                     new XAttribute("unconfirmed", after.ComponentDetails ?? "")));
