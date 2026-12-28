@@ -55,7 +55,7 @@ internal static class AdapterPreferences
         }
     }
 
-    private static string DriverKey(string instance)
+    internal static string DriverKey(string instance)
     {
         using (var device = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Enum\" + instance))
         {

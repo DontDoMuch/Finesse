@@ -570,6 +570,67 @@ internal static class Tests
         Equal(1, prefs["DrvFrameGenEnabled"]);
         Equal("1", prefs[@"UMD\DXVA\ColorVibrance_ENABLE_DEF"]);
         Equal(false, prefs.ContainsKey(@"UMD\DrvFrameGenEnabled"));
+        Equal(true,InstallSession.Allowed(0,InstallSession.Step.Modes,2));
+        Equal(false,InstallSession.Allowed(InstallSession.Step.Stage,InstallSession.Step.Modes,2));
+        Equal(false,InstallSession.Allowed(0,InstallSession.Step.ResetModes,3));
+        foreach(var model in DeviceProfile.Supported)
+        {
+            string portrait="08-00-12-80-00-00-00-00-10-00-16-00-00-00-00-00";
+            string landscape="12-80-08-00-00-00-00-00-16-00-10-00-00-00-00-00";
+            if(model.Suffix=="Go1"){portrait+="-12-00-19-20-00-00-00-00";landscape+="-19-20-12-00-00-00-00-00";}
+            Equal(portrait,BitConverter.ToString(HandheldModes.Encode(model,true)));
+            Equal(landscape,BitConverter.ToString(HandheldModes.Encode(model,false)));
+            Equal(model.Suffix=="Go1"?2560:1920,HandheldModes.Widths(model).Last());
+            var values=new System.Collections.Generic.Dictionary<string,byte[]>();
+            Func<string,byte[]> getMode=k=>values.ContainsKey(k)?values[k]:null;
+            Action<string,byte[]> setMode=(k,v)=>{if(v==null)values.Remove(k);else values[k]=v;};
+            if(!DeviceProfile.IsNative(model.Name))
+                values[HandheldModes.Table]=AmdProfilePolicies.ForProfile(Array.IndexOf(AmdCandidate.Profiles,model.Name))
+                   .Single(x=>x.Contains(",DALNonStandardModesBCD5,")).Split(',').Skip(4).Select(x=>Convert.ToByte(x,16)).ToArray();
+            var originalMode=getMode(HandheldModes.Table);
+            HandheldModes.Change(model,true,false,getMode,setMode);
+            Equal(portrait,BitConverter.ToString(getMode(HandheldModes.Table)));
+            HandheldModes.Change(model,true,false,getMode,(k,v)=>{throw new Exception("Repeated mode write");});
+            HandheldModes.Change(model,false,true,getMode,setMode);
+            Equal(true,Object.Equals(originalMode,null)?getMode(HandheldModes.Table)==null:originalMode.SequenceEqual(getMode(HandheldModes.Table)));
+            Equal(true,getMode(HandheldModes.Backup)==null);
+            bool failedMode=false;
+            try{HandheldModes.Change(model,false,false,getMode,(k,v)=>{if(k==HandheldModes.Table)throw new System.IO.IOException();setMode(k,v);});}
+            catch(System.IO.IOException){failedMode=true;}
+            Equal(true,failedMode);
+            Equal(true,getMode(HandheldModes.Backup)==null);
+            values[HandheldModes.Table]=new byte[]{99};
+            bool customRejected=false;
+            try{HandheldModes.Change(model,true,false,getMode,setMode);}catch(System.IO.IOException){customRejected=true;}
+            Equal(true,customRejected);
+            Equal(1,values.Count);
+            Console.WriteLine("PASS display modes "+model.Name);
+        }
+        Equal(true, InstallSession.Allowed(0, InstallSession.Step.Recording, 2));
+        Equal(false, InstallSession.Allowed(0, InstallSession.Step.Recording, 3));
+        Equal(false, InstallSession.Allowed(InstallSession.Step.Stage, InstallSession.Step.Recording, 2));
+        foreach (var model in DeviceProfile.Supported)
+            Equal(model.Suffix == "Go1", GoRecording.Target(model.HardwareId + @"\x", "Legion Go 8APU1", "AMD Ryzen Z1 Extreme"));
+        var goId = DeviceProfile.Supported.First(m => m.Suffix == "Go1").HardwareId + @"\x";
+        Equal(false, GoRecording.Target(goId, "Legion Go 8APU1", "AMD Ryzen Z1"));
+        Equal(false, GoRecording.Target(goId, "Other", "AMD Ryzen Z1 Extreme"));
+        var dvr = new System.Collections.Generic.Dictionary<string,object>();
+        Func<string,object> readDvr = k => dvr.ContainsKey(k) ? dvr[k] : null;
+        Action<string,object> writeDvr = (k,v) => { if (v == null) dvr.Remove(k); else dvr[k] = v; };
+        bool dvrRejected = false;
+        try { GoRecording.ApplyDefaults(readDvr, writeDvr, () => 87); }
+        catch (System.IO.IOException) { dvrRejected = true; }
+        Equal(true, dvrRejected);
+        Equal(0, dvr.Count);
+        GoRecording.ApplyDefaults(readDvr, writeDvr, () => 0);
+        Equal(3, dvr.Count);
+        Equal("AV1", readDvr("FileEncoderType"));
+        Equal("InGame", readDvr("FileLowApuResolution"));
+        Equal(0, readDvr("UsePrivatePrimaryForDWM"));
+        dvr["FileEncoderType"] = "AVC";
+        dvr["FileLowApuResolution"] = "720";
+        GoRecording.ApplyDefaults(readDvr, (k,v) => { throw new Exception("Existing preference changed"); }, () => 0);
+        Console.WriteLine("PASS Finesse.GoRecording.v1");
         Equal(true, InstallSession.Allowed(0, InstallSession.Step.Preferences, 2));
         Equal(false, InstallSession.Allowed(InstallSession.Step.Stage, InstallSession.Step.Preferences, 2));
         var simulated = new System.Collections.Generic.Dictionary<string,object> { {"ShowRSOverlay","false"} };
