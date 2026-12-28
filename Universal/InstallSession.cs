@@ -12,7 +12,7 @@ using Microsoft.Win32.SafeHandles;
 // One transient, process-bound channel. No shell commands, services or stored credentials.
 internal sealed class InstallSession : IDisposable
 {
-    internal enum Step : byte { Backup = 1, Stage, Activate, Components, Software, Preferences, Repair, Modes, ResetModes, Recording }
+    internal enum Step : byte { Backup = 1, Stage, Activate, Components, Software, Preferences, Repair, Modes, ResetModes, Recording, ResumeModes }
     private const int Limit = 32768;
     private const int IdleMilliseconds = 15 * 60 * 1000;
     private NamedPipeServerStream pipe;
@@ -30,7 +30,7 @@ internal sealed class InstallSession : IDisposable
         switch (next)
         {
             case Step.Repair: return previous == 0 && count == 4;
-            case Step.Modes: case Step.ResetModes: case Step.Recording:
+            case Step.Modes: case Step.ResetModes: case Step.ResumeModes: case Step.Recording:
             case Step.Preferences: return previous == 0 && count == 2;
             case Step.Backup: return count == 2;
             case Step.Stage: return count == 4;
@@ -136,7 +136,7 @@ internal sealed class InstallSession : IDisposable
                     throw new IOException(Strings.Get("sessionLost"), ex);
                 }
                 int code = BitConverter.ToInt32(reply, 0);
-                if (code != 0 || step == Step.Software || step == Step.Repair || step == Step.Modes || step == Step.ResetModes || step == Step.Recording) Dispose();
+                if (code != 0 || step == Step.Software || step == Step.Repair || step == Step.Modes || step == Step.ResetModes || step == Step.Recording || step == Step.ResumeModes) Dispose();
                 return code;
             }
             catch { Dispose(); throw; }
@@ -160,6 +160,7 @@ internal sealed class InstallSession : IDisposable
         {
             case Step.Repair: return AdrenalinRollback.RunRepair(a[0], a[1], a[2], a[3]);
             case Step.Modes: case Step.ResetModes: return HandheldModes.Run(a[0], a[1], step == Step.ResetModes);
+            case Step.ResumeModes: return HandheldModes.Resume(a[0],a[1]);
             case Step.Recording: return GoRecording.Enable(a[0], a[1]);
             case Step.Preferences: return AdapterPreferences.Apply(a[0], a[1]);
             case Step.Backup: return DriverBackup.RunWorker(a[0], a[1]);
@@ -225,7 +226,7 @@ internal sealed class InstallSession : IDisposable
                     catch (MsiReadException ex) { Debug.WriteLine(ex); code = MsiReadException.ExitCode; }
                     catch (Exception ex) { Debug.WriteLine(ex); code = 1; }
                     client.Write(BitConverter.GetBytes(code), 0, 4);
-                    if (code != 0 || step == Step.Software || step == Step.Preferences || step == Step.Repair || step == Step.Modes || step == Step.ResetModes || step == Step.Recording) return code;
+                    if (code != 0 || step == Step.Software || step == Step.Preferences || step == Step.Repair || step == Step.Modes || step == Step.ResetModes || step == Step.Recording || step == Step.ResumeModes) return code;
                 }
             }
             return 0;

@@ -588,22 +588,74 @@ internal static class Tests
                 values[HandheldModes.Table]=AmdProfilePolicies.ForProfile(Array.IndexOf(AmdCandidate.Profiles,model.Name))
                    .Single(x=>x.Contains(",DALNonStandardModesBCD5,")).Split(',').Skip(4).Select(x=>Convert.ToByte(x,16)).ToArray();
             var originalMode=getMode(HandheldModes.Table);
-            HandheldModes.Change(model,true,false,getMode,setMode);
+            HandheldModes.Update(model,HandheldModes.Operation.Apply,true,getMode,setMode);
             Equal(portrait,BitConverter.ToString(getMode(HandheldModes.Table)));
-            HandheldModes.Change(model,true,false,getMode,(k,v)=>{throw new Exception("Repeated mode write");});
-            HandheldModes.Change(model,false,true,getMode,setMode);
+            HandheldModes.Update(model,HandheldModes.Operation.Apply,true,getMode,(k,v)=>{throw new Exception("Repeated mode write");});
+            HandheldModes.Update(model,HandheldModes.Operation.Reset,false,getMode,setMode);
             Equal(true,Object.Equals(originalMode,null)?getMode(HandheldModes.Table)==null:originalMode.SequenceEqual(getMode(HandheldModes.Table)));
             Equal(true,getMode(HandheldModes.Backup)==null);
             bool failedMode=false;
-            try{HandheldModes.Change(model,false,false,getMode,(k,v)=>{if(k==HandheldModes.Table)throw new System.IO.IOException();setMode(k,v);});}
+            try{HandheldModes.Update(model,HandheldModes.Operation.Apply,false,getMode,(k,v)=>{if(k==HandheldModes.Table)throw new System.IO.IOException();setMode(k,v);});}
             catch(System.IO.IOException){failedMode=true;}
             Equal(true,failedMode);
             Equal(true,getMode(HandheldModes.Backup)==null);
             values[HandheldModes.Table]=new byte[]{99};
             bool customRejected=false;
-            try{HandheldModes.Change(model,true,false,getMode,setMode);}catch(System.IO.IOException){customRejected=true;}
+            try{HandheldModes.Update(model,HandheldModes.Operation.Apply,true,getMode,setMode);}catch(System.IO.IOException){customRejected=true;}
             Equal(true,customRejected);
             Equal(1,values.Count);
+            foreach (bool vertical in new[] { true, false })
+            {
+                values.Clear();
+                setMode(HandheldModes.Table,originalMode);
+                Func<HandheldModes.Operation,string> runMode = op => HandheldModes.Update(model,op,vertical,getMode,setMode);
+                Equal("NotSelected",runMode(HandheldModes.Operation.Resume));
+                Equal("Applied",runMode(HandheldModes.Operation.Apply));
+                var savedMode=getMode(HandheldModes.Backup);
+                var choice=getMode(HandheldModes.Selection);
+                setMode(HandheldModes.Selection,null);
+                Equal("Remembered",runMode(HandheldModes.Operation.Remember));
+                Equal(true,choice.SequenceEqual(getMode(HandheldModes.Selection)));
+                // Upgrade overwrites the table. Rollback can also recreate the adapter key.
+                foreach (bool recreated in new[] {false,true})
+                {
+                    Equal("Remembered",runMode(HandheldModes.Operation.Remember));
+                    setMode(HandheldModes.Table,originalMode);
+                    if(recreated) setMode(HandheldModes.Backup,null);
+                    Equal("Pending",runMode(HandheldModes.Operation.Inspect));
+                    Equal("Applied",HandheldModes.Update(model,HandheldModes.Operation.Resume,!vertical,getMode,setMode));
+                    Equal(true,HandheldModes.Encode(model,vertical).SequenceEqual(getMode(HandheldModes.Table)));
+                    Equal(true,savedMode.SequenceEqual(getMode(HandheldModes.Backup)));
+                    Equal("Current",runMode(HandheldModes.Operation.Resume));
+                }
+                setMode(HandheldModes.Table,new byte[]{99});
+                Equal("Custom",runMode(HandheldModes.Operation.Resume));
+                Equal("Custom",runMode(HandheldModes.Operation.Remember));
+                Equal("63",BitConverter.ToString(getMode(HandheldModes.Table)));
+                setMode(HandheldModes.Table,originalMode);
+                setMode(HandheldModes.Selection,new byte[]{2,0});
+                bool invalid=false;
+                try { runMode(HandheldModes.Operation.Resume); } catch(System.IO.InvalidDataException) { invalid=true; }
+                Equal(true,invalid);
+                setMode(HandheldModes.Selection,choice);
+                Equal("Restored",runMode(HandheldModes.Operation.Reset));
+                Equal(true,getMode(HandheldModes.Selection)==null && getMode(HandheldModes.Backup)==null);
+                Equal("NotSelected",runMode(HandheldModes.Operation.Resume));
+                setMode(HandheldModes.Backup,savedMode);
+                Equal("NotSelected",runMode(HandheldModes.Operation.Remember));
+                setMode(HandheldModes.Backup,null);
+                bool denied=false;
+                try { HandheldModes.Update(model,HandheldModes.Operation.Apply,vertical,getMode,(k,v)=>{
+                    if(k==HandheldModes.Selection) throw new UnauthorizedAccessException();
+                    setMode(k,v);
+                }); } catch(UnauthorizedAccessException) { denied=true; }
+                Equal(true,denied);
+                Equal(true,getMode(HandheldModes.Backup)==null && getMode(HandheldModes.Selection)==null);
+                Equal(true,originalMode==null?getMode(HandheldModes.Table)==null:originalMode.SequenceEqual(getMode(HandheldModes.Table)));
+            }
+            Equal(true,InstallSession.Allowed(0,InstallSession.Step.ResumeModes,2));
+            Equal(false,InstallSession.Allowed(InstallSession.Step.Stage,InstallSession.Step.ResumeModes,2));
+            Console.WriteLine("PASS display persistence "+model.Name);
             Console.WriteLine("PASS display modes "+model.Name);
         }
         Equal(true, InstallSession.Allowed(0, InstallSession.Step.Recording, 2));

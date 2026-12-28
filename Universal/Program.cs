@@ -415,6 +415,10 @@ internal sealed class PreviewForm : Form
         {
             FitActions(actions, buttons);
             if (refreshOnShow) await RefreshAsync();
+#if FINESSE_INTERNAL && FINESSE_LOCAL
+            if (refreshOnShow && !IsDisposed && snapshot != null && HandheldModes.Pending(snapshot))
+                await ResumeDisplayAsync(snapshot);
+#endif
         };
     }
 
@@ -2398,6 +2402,26 @@ internal sealed class PreviewForm : Form
     }
 #endif
 
+    private async Task ResumeDisplayAsync(DeviceSnapshot current)
+    {
+        if (exportingBackup || MessageBox.Show(this,
+            "The driver reset your saved 16:10 display profile. Reapply it on this adapter? Restart Windows afterward.",
+            "Display resolutions",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+        exportingBackup = true;
+        SetActions();
+        try
+        {
+            int code = await Task.Run(() => {
+                using (var session = new InstallSession())
+                    return session.Run(InstallSession.Step.ResumeModes,current.InstanceId,current.PublishedInf);
+            });
+            if (!IsDisposed) activity.Text = code == 0 ? "Display profile restored. Restart Windows to refresh display modes." :
+                "Could not restore the saved display profile. Check Display resolutions.";
+        }
+        catch (Exception ex) { if (!IsDisposed) activity.Text = ex.Message; }
+        finally { exportingBackup = false; if (!IsDisposed) SetChoice(false); }
+    }
+
     private async Task DisplayProfileAsync()
     {
         var current=snapshot;
@@ -2406,7 +2430,7 @@ internal sealed class PreviewForm : Form
         if(profile==null) return;
         string modes=HandheldModes.Label(profile);
         var answer=MessageBox.Show(this,current.Profile+"\r\n"+modes+
-            "\r\n\r\nYes applies the 16:10 profile. No restores the previous list. Cancel leaves settings unchanged."+
+            "\r\n\r\nYes saves the 16:10 profile for driver upgrades and rollbacks. No restores the previous list and clears the preference. Cancel leaves settings unchanged."+
             "\r\n\r\nUse only the built-in display at native resolution. This changes adapter modes for all users and may affect external displays. Windows may retain extra modes. Restart Windows afterward.",
             "Display resolutions",MessageBoxButtons.YesNoCancel,MessageBoxIcon.Question,MessageBoxDefaultButton.Button3);
         if(answer!=DialogResult.Yes && answer!=DialogResult.No) return;
