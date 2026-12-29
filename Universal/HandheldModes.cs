@@ -21,9 +21,36 @@ internal static class HandheldModes
         }
     }
 
+
+    [DllImport("user32.dll", ExactSpelling=true)]
+    static extern bool EnumDisplaySettingsW(IntPtr name,int index,[In,Out] byte[] mode);
+
     internal static string Label(DeviceProfile p)
     {
-        return String.Join(", ", Widths(p).Select(w => w + " × " + (w * 5 / 8)));
+        var widths=Widths(p);
+        string fallback=String.Join(", ", widths.Select(w=>w+" x "+(w*5/8)));
+        try { Panel(p); } catch(IOException) { return fallback; }
+        var rows=new System.Collections.Generic.List<int[]>();
+        int rotation=-1;
+        for(int i=-1;i<4096;i++){
+            var mode=new byte[220]; mode[68]=220;
+            if(!EnumDisplaySettingsW(IntPtr.Zero,i,mode)) break;
+            if(i<0) { rotation=BitConverter.ToInt32(mode,84); continue; }
+            if(BitConverter.ToInt32(mode,84)!=rotation || BitConverter.ToInt32(mode,168)!=32 ||
+               (BitConverter.ToInt32(mode,180)&2)!=0) continue;
+            rows.Add(new[]{BitConverter.ToInt32(mode,172),BitConverter.ToInt32(mode,176),BitConverter.ToInt32(mode,184)});
+        }
+        return rows.Count==0 ? fallback : RateLabel(p,rows);
+    }
+
+    internal static string RateLabel(DeviceProfile p,System.Collections.Generic.IEnumerable<int[]> rows)
+    {
+        return "Current display rates (Hz)" + Environment.NewLine +
+            String.Join(Environment.NewLine,Widths(p).Select(w=>{
+                int h=w*5/8;
+                var hz=rows.Where(r=>r[0]==w && r[1]==h && r[2]>1).Select(r=>r[2]).Distinct().OrderBy(v=>v).ToArray();
+                return w+" x "+h+"   "+(hz.Length==0?"Unavailable":String.Join(" / ",hz));
+            }));
     }
 
     internal static byte[] Encode(DeviceProfile p, bool rotated)
@@ -239,6 +266,15 @@ internal static class HandheldModes
         if(p==null || !d.WindowsSupported || d.Matches!=1 || d.ProblemCode!=0 || d.InstanceId!=instance ||
             d.PublishedInf!=inf || !DeviceRules.DriverMatches(d.Driver) || d.Profile!=p.Name ||
             !InstalledCatalogAudit.Check(d,(n,total)=>{}).Complete) return 87;
+        return ApplyVerified(instance,inf,restore);
+    }
+
+    internal static int ApplyVerified(string instance,string inf,bool restore)
+    {
+        var d = DeviceProbe.Read();
+        var p = DeviceRules.Profile(instance);
+        if (!d.SupportedHandheld || d.InstanceId != instance || d.PublishedInf != inf ||
+            d.ProblemCode != 0 || !DeviceRules.DriverMatches(d.Driver)) return 87;
         Access(d,restore ? Operation.Reset : Operation.Apply,!restore && Panel(p));
         return 0;
     }

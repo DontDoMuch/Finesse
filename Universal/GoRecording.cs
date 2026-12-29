@@ -57,6 +57,12 @@ internal static class GoRecording
         }
     }
 
+    internal static bool OffersRate(DeviceSnapshot device)
+    {
+        return device != null && device.SupportedHandheld && device.ProblemCode == 0 &&
+            DeviceRules.DriverMatches(device.Driver) && device.MsiIssue == null;
+    }
+
     internal static string RateKey(string profile)
     {
         switch (profile)
@@ -145,11 +151,25 @@ internal static class GoRecording
         }
     }
 
-    internal static void Configure(DeviceSnapshot device, int fps, bool landscape)
+    internal static void Configure(DeviceSnapshot device)
     {
-        if (!Eligible(device)) throw new InvalidOperationException("Check the display driver and Adrenalin installation.");
+        ConfigureUser(device, false);
+    }
+
+    // Run only in the interactive process. Never use the elevated worker's HKCU.
+    internal static void ConfigureUser(DeviceSnapshot device, bool afterRepair, int fps = 0, bool landscape = false)
+    {
+        if (!Eligible(device)) throw new InvalidOperationException("Check the current display driver and Adrenalin installation.");
+        if ((fps != 0 || landscape) && (!afterRepair || !OffersRate(device) || (fps != 0 && fps != 30 && fps != 60 && ((fps != 120 && fps != 144) || !landscape))))
+            throw new InvalidOperationException("Unsupported recording rate or device.");
+        if (afterRepair)
+        {
+            var current = DeviceProbe.Read();
+            if (!Eligible(current) || current.InstanceId != device.InstanceId || current.PublishedInf != device.PublishedInf)
+                throw new IOException("The display adapter changed during repair.");
+        }
         using (var defaults = Registry.LocalMachine.OpenSubKey(Profile))
-        using (var key = Registry.CurrentUser.OpenSubKey(Profile, true))
+        using (var key = afterRepair ? Registry.CurrentUser.CreateSubKey(Profile) : Registry.CurrentUser.OpenSubKey(Profile, true))
         {
             if (key == null) throw new IOException("Open Adrenalin once, close it and retry.");
             foreach (string name in new[] { "DesktopRecordingEnabled", "InstantReplayEnabled", "InGameReplayEnabled",
@@ -176,6 +196,12 @@ internal static class GoRecording
             ApplyRate(fps, () => (read("UserProfileApuFile") ??
                 (defaults == null ? null : Read(defaults,"UserProfileApuFile"))) as string,
                 read, write, landscape, () => ApplyDefaults(read, write, () => {
+                    if (afterRepair)
+                    {
+                        using (var adapter = Registry.LocalMachine.OpenSubKey(AdapterPreferences.DriverKey(device.InstanceId)))
+                            return adapter != null && Object.Equals(Read(adapter,Capability),1) &&
+                                String.Equals(Read(adapter,"InfPath") as string,device.PublishedInf,StringComparison.OrdinalIgnoreCase) ? 0 : 87;
+                    }
                     using (var session = new InstallSession())
                         return session.Run(InstallSession.Step.Recording, device.InstanceId, device.PublishedInf);
                 }));
@@ -187,6 +213,13 @@ internal static class GoRecording
         var d = DeviceProbe.Read();
         if (!Eligible(d) || d.InstanceId != instance || d.PublishedInf != inf ||
             !InstalledCatalogAudit.Check(d, (n,total) => {}).Complete) return 87;
+        return EnableVerified(instance,inf);
+    }
+
+    internal static int EnableVerified(string instance,string inf)
+    {
+        var d = DeviceProbe.Read();
+        if (!Eligible(d) || d.InstanceId != instance || d.PublishedInf != inf) return 87;
         var path = AdapterPreferences.DriverKey(instance);
         using (var adapter = Registry.LocalMachine.OpenSubKey(path, true))
         {
