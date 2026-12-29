@@ -30,7 +30,7 @@ internal static class GoRecording
         {
             foreach (var item in new Dictionary<string,object> {
                 { "FileEncoderType", "AV1" }, { "FileLowApuResolution", "InGame" },
-                { "UsePrivatePrimaryForDWM", 0 }
+                { "FileCustomResolution", "InGame" }, { "UsePrivatePrimaryForDWM", 0 }
             })
             {
                 if (read(item.Key) != null) continue;
@@ -57,6 +57,8 @@ internal static class GoRecording
         }
     }
 
+#if FINESSE_RATE_TESTS
+    // Regression coverage for existing experimental presets. No shipping FPS selector.
     internal static bool OffersRate(DeviceSnapshot device)
     {
         return device != null && device.SupportedHandheld && device.ProblemCode == 0 &&
@@ -151,69 +153,30 @@ internal static class GoRecording
         }
     }
 
-    internal static void Configure(DeviceSnapshot device)
-    {
-        ConfigureUser(device, false);
-    }
+#endif
 
-    // Run only in the interactive process. Never use the elevated worker's HKCU.
-    internal static void ConfigureUser(DeviceSnapshot device, bool afterRepair, int fps = 0, bool landscape = false)
+    // The interactive process fills only missing defaults after the worker verifies the adapter.
+    internal static void ConfigureUser(DeviceSnapshot expected)
     {
-        if (!Eligible(device)) throw new InvalidOperationException("Check the current display driver and Adrenalin installation.");
-        if ((fps != 0 || landscape) && (!afterRepair || !OffersRate(device) || (fps != 0 && fps != 30 && fps != 60 && ((fps != 120 && fps != 144) || !landscape))))
-            throw new InvalidOperationException("Unsupported recording rate or device.");
-        if (afterRepair)
+        var current = DeviceProbe.Read();
+        if (!Eligible(current) || current.InstanceId != expected.InstanceId || current.PublishedInf != expected.PublishedInf)
+            throw new IOException("The display adapter changed during setup.");
+        using (var key = Registry.CurrentUser.CreateSubKey(Profile))
         {
-            var current = DeviceProbe.Read();
-            if (!Eligible(current) || current.InstanceId != device.InstanceId || current.PublishedInf != device.PublishedInf)
-                throw new IOException("The display adapter changed during repair.");
-        }
-        using (var defaults = Registry.LocalMachine.OpenSubKey(Profile))
-        using (var key = afterRepair ? Registry.CurrentUser.CreateSubKey(Profile) : Registry.CurrentUser.OpenSubKey(Profile, true))
-        {
-            if (key == null) throw new IOException("Open Adrenalin once, close it and retry.");
-            foreach (string name in new[] { "DesktopRecordingEnabled", "InstantReplayEnabled", "InGameReplayEnabled",
-                "InstantGifEnabled", "CameraEnabled", "AudioInputCaptureEnabled" })
-            {
-                var value = Read(key, name) ?? (defaults == null ? null : Read(defaults, name));
-                if (value != null && !Object.Equals(value, 0))
-                    throw new IOException("Turn off capture and replay before applying recording defaults. Check " + name + ".");
-            }
-            Action<string,object> write = (name, value) => {
+            if (key == null) throw new IOException("AMD recording preferences are unavailable.");
+            ApplyDefaults(name => Read(key, name), (name, value) => {
                 if (value == null) key.DeleteValue(name, false);
                 else key.SetValue(name, value, value is int ? RegistryValueKind.DWord : RegistryValueKind.String);
-            };
-            if (fps != 0 && defaults != null && Read(defaults,"OverrideEncodeFps") != null)
-                throw new IOException("A machine-wide recording override is already configured.");
-            Func<string,object> read = name => {
-                object value = Read(key,name);
-                bool text = name.EndsWith("Resolution",StringComparison.Ordinal) ||
-                    name == "FileEncoderType" || name == "UserProfileApuFile";
-                if (value != null && key.GetValueKind(name) != (text ? RegistryValueKind.String : RegistryValueKind.DWord))
-                    throw new IOException("Unexpected registry type for " + name);
-                return value;
-            };
-            ApplyRate(fps, () => (read("UserProfileApuFile") ??
-                (defaults == null ? null : Read(defaults,"UserProfileApuFile"))) as string,
-                read, write, landscape, () => ApplyDefaults(read, write, () => {
-                    if (afterRepair)
-                    {
-                        using (var adapter = Registry.LocalMachine.OpenSubKey(AdapterPreferences.DriverKey(device.InstanceId)))
-                            return adapter != null && Object.Equals(Read(adapter,Capability),1) &&
-                                String.Equals(Read(adapter,"InfPath") as string,device.PublishedInf,StringComparison.OrdinalIgnoreCase) ? 0 : 87;
-                    }
-                    using (var session = new InstallSession())
-                        return session.Run(InstallSession.Step.Recording, device.InstanceId, device.PublishedInf);
-                }));
+            }, () => CapabilityPresent(current) ? 0 : 87);
         }
     }
 
-    internal static int Enable(string instance, string inf)
+    internal static bool CapabilityPresent(DeviceSnapshot device)
     {
-        var d = DeviceProbe.Read();
-        if (!Eligible(d) || d.InstanceId != instance || d.PublishedInf != inf ||
-            !InstalledCatalogAudit.Check(d, (n,total) => {}).Complete) return 87;
-        return EnableVerified(instance,inf);
+        if (!Eligible(device)) return false;
+        using (var adapter = Registry.LocalMachine.OpenSubKey(AdapterPreferences.DriverKey(device.InstanceId)))
+            return adapter != null && Object.Equals(Read(adapter,Capability),1) &&
+                String.Equals(Read(adapter,"InfPath") as string,device.PublishedInf,StringComparison.OrdinalIgnoreCase);
     }
 
     internal static int EnableVerified(string instance,string inf)

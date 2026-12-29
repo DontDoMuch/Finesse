@@ -151,7 +151,7 @@ internal sealed class PreviewForm : Form
     private readonly Button preparePackage;
     private readonly Button approveDependencies;
     private readonly Button restore, checkBackup;
-    private readonly Button auditInstalledCatalogs, applyPreferences, displayModes, recordingDefaults;
+    private readonly Button auditInstalledCatalogs, applyPreferences, displayModes;
     private readonly FlowLayoutPanel actions;
     private readonly Label checklistHeading;
     private readonly Label[] steps, restoreSteps;
@@ -306,13 +306,11 @@ internal sealed class PreviewForm : Form
         auditInstalledCatalogs = ActionButton(Strings.Get("catalogAuditAction"), true);
         displayModes = ActionButton("Display resolutions", false);
         displayModes.Click += async (sender, args) => await DisplayProfileAsync();
-        recordingDefaults = ActionButton("Recording defaults", false);
-        recordingDefaults.Click += async (sender, args) => await RecordingDefaultsAsync();
         applyPreferences = ActionButton(Strings.Get("applyPreferences"), true);
         applyPreferences.Click += async (sender, args) => await ApplyPreferencesAsync();
         var buttons = new[] { install, verify, openDiscord, withAdrenalin, driverOnly, cancelChoice,
             continueWithoutBackup, backToSummary, approveBackup, declineBackup, retryBackup, preparePackage,
-            approveDependencies, restore, checkBackup, auditInstalledCatalogs, applyPreferences, displayModes, recordingDefaults };
+            approveDependencies, restore, checkBackup, auditInstalledCatalogs, applyPreferences, displayModes };
 #if FINESSE_INTERNAL
         backupCurrent = ActionButton(Strings.Get("backupCurrentSetup"), false);
         backupCurrent.Enabled = false;
@@ -446,7 +444,7 @@ internal sealed class PreviewForm : Form
         };
     });
 
-    private Func<bool> extrasReady=GoMetrics.Current;
+    private Func<DeviceSnapshot,bool> extrasReady=d => GoMetrics.Current() && GoRecording.CapabilityPresent(d);
     private static bool NeedsSoftwareReview(DeviceSnapshot d)
     {
         return !d.AdrenalinVerified || d.SupportedHandheld;
@@ -467,9 +465,11 @@ internal sealed class PreviewForm : Form
             if(IsDisposed)return;
             if(code==3010){ ShowSoftwareRestart(); return; }
             if(code==AdrenalinPreview.DriverRestart){ ShowActivationRestart(); return; }
-            if(code!=0)throw new InvalidOperationException("Component check or installation failed. Code "+code);
+            if(!SetupResult(code))throw new InvalidOperationException("Component check or installation failed. Code "+code);
             choiceHeading.Text="Components verified";
-            choiceDescription.Text="Ryzen Master SDK and AMD Streaming Audio verified. Restart Windows to refresh CPU metrics. Display and recording preferences were preserved.";
+            string status = await SetupStatusAsync(device, code);
+            if (IsDisposed) return;
+            choiceDescription.Text="Ryzen Master SDK and AMD Streaming Audio verified. " + status;
             SetActions(auditInstalledCatalogs,backToSummary);
         }
         catch(Exception ex)
@@ -598,11 +598,11 @@ internal sealed class PreviewForm : Form
                 choiceDescription.Text = Strings.Get("appsPresent");
                 if(device.SupportedHandheld)
                 {
-                    bool ready=await Task.Run(extrasReady);
+                    bool ready=await Task.Run(() => extrasReady(device));
                     if(IsDisposed)return;
                     if(!ready)
                     {
-                        choiceDescription.Text+=" Close AMD Software and stop noise suppression. Update checks Ryzen Master SDK and AMD Streaming Audio and installs missing or supported older components. Your display driver and preferences stay in place.";
+                        choiceDescription.Text+=" Close AMD Software and stop noise suppression. Update checks Ryzen Master SDK and AMD Streaming Audio and installs missing or supported older components. It also applies the supported 16:10 profile and enables Record & Stream. Existing recording choices stay in place.";
                         var update=ActionButton("Update existing installation",true);
                         update.Click+=async (sender,args)=>await UpdateExistingAsync(device);
                         SetActions(update,auditInstalledCatalogs,backToSummary);
@@ -633,7 +633,7 @@ internal sealed class PreviewForm : Form
                 ? Strings.Get("replaceDetails")
                 : resumeSettings ? Strings.Get("continueDetails")
                 : Strings.Get("installDetails");
-            if(device.SupportedHandheld) choiceDescription.Text+=" Includes Ryzen Master SDK and AMD Streaming Audio.";
+            if(device.SupportedHandheld) choiceDescription.Text+=" Includes Ryzen Master SDK, AMD Streaming Audio, the supported 16:10 profile and Record & Stream. Existing recording choices stay in place. No capture starts.";
             var confirm = ActionButton(replaceSettings ? Strings.Get("replaceAction") : Strings.Get("installSoftware"), true);
             confirm.Click += async (sender, args) => await InstallAdrenalinAsync(device, replaceSettings || resumeSettings);
             SetActions(confirm, backToSummary);
@@ -841,7 +841,8 @@ internal sealed class PreviewForm : Form
                 SetActions(backToSummary);
                 return;
             }
-            if (code == 0)
+            string setupStatus = "";
+            if (SetupResult(code))
             {
                 string pending = await Task.Run(() => AdrenalinRollback.PendingProfiles());
                 if (IsDisposed) return;
@@ -852,6 +853,9 @@ internal sealed class PreviewForm : Form
                     return;
                 }
                 if (recovery != null) await FinishProfilesAsync(recovery);
+                if (IsDisposed) return;
+                setupStatus = await SetupStatusAsync(device, code);
+                code = 0;
                 if (IsDisposed) return;
             }
             steps[11].Text = (code == 0 ? "✓  " : code == 3010 ? "●  " : "!  ") + Strings.Get("steps").Split('|')[6];
@@ -879,7 +883,7 @@ internal sealed class PreviewForm : Form
             }
             if (code == 3010) { ShowSoftwareRestart(); return; }
             choiceHeading.Text = code == 0 ? Strings.Get("softwareDone") : Strings.Get("softwareFailed");
-            choiceDescription.Text = code == 0 ? Strings.Get("matchSoftware") :
+            choiceDescription.Text = code == 0 ? Strings.Get("matchSoftware") + " " + setupStatus :
                 code == 1618 ? Strings.Get("msiBusy") :
                 code == 1603 ? Strings.Get("msiFatal") + @" · Downloads\Finesse\Reports" :
                 "Windows Installer " + code + @" · Downloads\Finesse\Reports";
@@ -2434,23 +2438,61 @@ internal sealed class PreviewForm : Form
             string details = String.Join(Environment.NewLine, Enumerable.Range(0, InstallManager.Count).Select(i =>
                 AdrenalinPreview.ComponentNames[i] + " — " + Strings.Get("repair" + plan[i])));
             if (settings)
-                details += Environment.NewLine + Environment.NewLine +
-                    "Apply the 16:10 display profile and enable Record & Stream for all users.\r\n" +
-                    HandheldModes.Label(DeviceRules.Profile(current.InstanceId)) +
-                    "\r\nKeep existing recording choices unless changed below. Fill missing defaults with AV1, in-game resolution and landscape capture. No recording starts." +
-                    "\r\nUse only the built-in panel at native resolution. Close games and stop capture and replay first.";
+                details += "\r\n\r\nApplies supported 16:10 display modes and enables Record & Stream. Existing recording choices stay in place. No capture starts.";
             choiceDescription.Text = details;
-            int fps = 0;
-            bool landscape = false;
-            string question = details + Environment.NewLine + Environment.NewLine +
-                (plan == "CCC" ? "AMD packages are current. Apply these settings?" :
-                    String.Format(Strings.Get("repairConsent"), release));
-            if (settings && GoRecording.OffersRate(current))
+            var apply = ActionButton(Strings.Get("fixAdrenalin"), true);
+            apply.Click += async (sender, args) => await ApplyRepairAsync(current, plan, release, settings);
+            SetActions(apply, backToSummary);
+            FitActions(actions, new[] {apply, backToSummary});
+        }
+        catch (Exception ex)
+        {
+            if (!IsDisposed) { choiceDescription.Text = ex.Message; SetActions(backToSummary); }
+        }
+        finally
+        {
+            exportingBackup = false;
+            if (!IsDisposed && actions.Controls.Count == 0) SetActions(backToSummary);
+        }
+    }
+
+    internal static bool SetupResult(int code)
+    {
+        return code == 0 || code == AdrenalinRollback.DisplaySkipped ||
+            code == AdrenalinRollback.RecordingSkipped || code == AdrenalinRollback.BothSkipped ||
+            code == AdrenalinRollback.AuditStopped;
+    }
+
+    private static Task<string> SetupStatusAsync(DeviceSnapshot device, int code)
+    {
+        return Task.Run(() => {
+            if (code == AdrenalinRollback.AuditStopped)
+                return "Driver verification failed. Display and recording settings were skipped.";
+            bool modes = code == 0 || code == AdrenalinRollback.RecordingSkipped;
+            bool capture = code == 0 || code == AdrenalinRollback.DisplaySkipped;
+            string recording = "Recording support could not be verified.";
+            if (capture)
             {
-                if (!ConfirmRecordingRate(question, out fps, out landscape)) return;
+                try
+                {
+                    GoRecording.ConfigureUser(device);
+                    recording = "Record & Stream enabled. Existing recording choices preserved.";
+                }
+                catch (Exception ex) { recording = "Recording preferences not verified. " + ex.Message; }
             }
-            else if (MessageBox.Show(this, question, choiceHeading.Text, MessageBoxButtons.YesNo,
-                MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+            return (modes ? "16:10 display profile verified." :
+                "Display profile skipped. Check the built-in panel and custom modes.") +
+                "\r\n" + recording + (capture || modes ? "\r\nRestart Windows to refresh settings." : "");
+        });
+    }
+
+    private async Task ApplyRepairAsync(DeviceSnapshot current, string plan, string release, bool settings)
+    {
+        if (exportingBackup) return;
+        exportingBackup = true;
+        SetActions();
+        try
+        {
             choiceDescription.Text = Strings.Get("verifyInstallers");
             if (plan != "CCC") await Task.Run(() => AdrenalinRollback.PrepareRepair(current, plan));
             if (IsDisposed) return;
@@ -2460,35 +2502,11 @@ internal sealed class PreviewForm : Form
                     return session.Run(InstallSession.Step.Repair, current.Driver, current.PublishedInf, current.InstanceId, plan);
             });
             if (IsDisposed) return;
-            if (settings && (code == 0 || code == AdrenalinRollback.DisplaySkipped ||
-                code == AdrenalinRollback.RecordingSkipped || code == AdrenalinRollback.BothSkipped ||
-                code == AdrenalinRollback.AuditStopped))
+            if (settings && SetupResult(code))
             {
-                bool modes = code == 0 || code == AdrenalinRollback.RecordingSkipped;
-                bool capture = code == 0 || code == AdrenalinRollback.DisplaySkipped;
-                string recording = "Recording support could not be verified.";
-                if (capture)
-                {
-                    try
-                    {
-                        await Task.Run(() => {
-                            var verified = DeviceProbe.Read();
-                            if (verified.InstanceId != current.InstanceId || verified.PublishedInf != current.PublishedInf)
-                                throw new InvalidOperationException("The display adapter changed during repair.");
-                            GoRecording.ConfigureUser(verified,true,fps,landscape);
-                        });
-                        recording = "Record & Stream enabled. Recording preferences verified." +
-                            (landscape ? " In-game landscape settings saved." : "") +
-                            (fps == 0 ? "" : " Saved " + fps + " FPS target. Restart Windows before testing.");
-                    }
-                    catch (Exception ex) { recording = "Recording support enabled. Preferences not verified. " + ex.Message; }
-                }
+                string status = await SetupStatusAsync(current, code);
                 if (IsDisposed) return;
-                choiceDescription.Text = code == AdrenalinRollback.AuditStopped ?
-                    "AMD packages verified. Driver verification failed, so display and recording settings were skipped." :
-                    "AMD packages verified.\r\n" + (modes ? "16:10 display profile verified." :
-                    "Display profile not verified. Check the native panel resolution and custom modes.") +
-                    "\r\n" + recording + (capture || modes ? "\r\nRestart Windows to refresh settings." : "");
+                choiceDescription.Text = "AMD packages verified.\r\n" + status;
             }
             else choiceDescription.Text = code == 0 ? Strings.Get("softwareDone") + " " + release :
                 code == 3010 ? Strings.Get("repairRestart") :
@@ -2556,72 +2574,6 @@ internal sealed class PreviewForm : Form
         }
         catch(Exception ex){ if(!IsDisposed) choiceDescription.Text=ex.Message; }
         finally{ exportingBackup=false; if(!IsDisposed) SetActions(backToSummary); }
-    }
-
-    private bool ConfirmRecordingRate(string question, out int fps, out bool landscape)
-    {
-        fps = 0;
-        landscape = false;
-        using (var form = new Form { Text = "Recording defaults", StartPosition = FormStartPosition.CenterParent,
-            MinimizeBox = false, MaximizeBox = false, ShowInTaskbar = false, Font = SystemFonts.MessageBoxFont,
-            BackColor = BackColor, ForeColor = ForeColor })
-        {
-            int h = form.Font.Height;
-            var area = Screen.FromControl(this).WorkingArea;
-            form.ClientSize = new Size(Math.Min(43*h, area.Width - 4*h), Math.Min(29*h, area.Height - 5*h));
-            var body = new TextBox { ReadOnly = true, Multiline = true, Text = question, Dock = DockStyle.Fill,
-                ScrollBars = ScrollBars.Vertical, BackColor = BackColor, ForeColor = ForeColor, BorderStyle = BorderStyle.None };
-            var label = new Label { Text = "Recording target", Dock = DockStyle.Top, Height = 2*h };
-            var rates = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top };
-            rates.Items.AddRange(new object[] { "Keep current", "30 FPS", "60 FPS", "120 FPS (experimental, account-wide)", "144 FPS (experimental, account-wide)" });
-            rates.SelectedIndex = 0;
-            var wide = new CheckBox { Text = "Use in-game resolution and landscape capture", Dock = DockStyle.Top, Height = 3*h };
-            var hint = new Label { Text = "Turn off Record Desktop and replay first. AMD's FPS menu may stay blank. Select 30 or 60 to remove the Finesse FPS override.",
-                Dock = DockStyle.Top, Height = 5*h };
-            rates.SelectedIndexChanged += delegate {
-                wide.Enabled = rates.SelectedIndex < 3;
-                wide.Checked = !wide.Enabled;
-                hint.Text = wide.Enabled ? "Turn off Record Desktop and replay first. Select 30 or 60 to remove the Finesse FPS override." :
-                    "All profiles use this target. Switches to Custom AV1, 15 Mbps, 60 FPS base and in-game resolution. Gameplay FPS can drop sharply. AMD may show a blank rate.";
-            };
-            var bottom = new Panel { Dock = DockStyle.Bottom, Height = 15*h };
-            var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 3*h, FlowDirection = FlowDirection.RightToLeft };
-            var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Size = new Size(8*h, 2*h), BackColor = BackColor };
-            var apply = new Button { Text = "Apply", DialogResult = DialogResult.OK, Size = cancel.Size, BackColor = Color.FromArgb(86,60,140), ForeColor = Color.White };
-            buttons.Controls.AddRange(new Control[] {cancel, apply});
-            bottom.Controls.AddRange(new Control[] {hint, wide, rates, label, buttons});
-            form.Padding = new Padding(h);
-            form.Controls.AddRange(new Control[] {body, bottom});
-            form.CancelButton = cancel;
-            form.AcceptButton = cancel;
-            if(form.ShowDialog(this) != DialogResult.OK) return false;
-            landscape = wide.Checked;
-            fps = new[] {0,30,60,120,144}[rates.SelectedIndex];
-            return true;
-        }
-    }
-
-    private async Task RecordingDefaultsAsync()
-    {
-        var current = snapshot;
-        if (current == null || exportingBackup) return;
-        const string title = "Recording defaults";
-        if (MessageBox.Show(this, "Enable Record & Stream on this handheld for all users?\r\n\r\n" +
-            "For your account, Finesse fills in missing settings for AV1, in-game resolution and landscape capture. " +
-            "Existing choices are preserved. Use AVC in Adrenalin for exact 1600 x 1000 output.\r\n\r\n" +
-            "Close games and stop recording first. This does not start recording or enable Instant Replay. Restart Windows afterward.",
-            title, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
-        exportingBackup = true;
-        SetActions();
-        try
-        {
-            await Task.Run(() => GoRecording.Configure(current));
-            if (IsDisposed) return;
-            choiceHeading.Text = title;
-            choiceDescription.Text = "Recording settings saved. Restart Windows, then check Record & Stream in Adrenalin.";
-        }
-        catch (Exception ex) { if (!IsDisposed) choiceDescription.Text = ex.Message; }
-        finally { exportingBackup = false; if (!IsDisposed) SetActions(backToSummary); }
     }
 
     private async Task ApplyPreferencesAsync()
@@ -2713,9 +2665,7 @@ internal sealed class PreviewForm : Form
             if (!IsDisposed)
             {
                 packageProgress.Visible = packageTransfer.Visible = false;
-                if (offerPreferences && GoRecording.Eligible(current))
-                    SetActions(applyPreferences, displayModes, recordingDefaults, backToSummary);
-                else if (offerPreferences) SetActions(applyPreferences, displayModes, backToSummary);
+                if (offerPreferences) SetActions(applyPreferences, displayModes, backToSummary);
                 else SetActions(backToSummary);
                 backToSummary.Focus();
             }

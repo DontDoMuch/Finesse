@@ -32,21 +32,17 @@ On an already current device choose Install AMD Driver, Install driver only, the
 
 ## Display and recording options
 
-For 26.12.1, choose **Install AMD Driver** then **Fix Adrenalin**. Close games and Adrenalin, stop capture and replay, and use only the built-in screen at native resolution. One confirmation covers package repair, display resolutions and recording defaults. Finesse checks the driver catalogs automatically, even when all three Adrenalin packages are current. Review the result and restart Windows. If Windows Installer requires a restart before repair finishes, restart and run Fix Adrenalin again.
+On supported handhelds, installing or updating Adrenalin 26.12.1 includes the 16:10 display profile and Record & Stream support. **Fix Adrenalin** shows the package plan on the main installer page and runs the same setup after repair. There is no separate recording dialog. Close games and AMD Software before installing. Use the built-in panel at native resolution for display setup.
 
-The separate controls under **Check current Driver Store catalogs** remain available for individual changes or restoring the previous display list.
+- **Update existing installation** checks Ryzen Master SDK, AMD Streaming Audio and recording support. Close AMD Software and stop noise suppression before updating.
+- **Display resolutions** remains available under **Check current Driver Store catalogs** to restore the previous display list. The Go 1 profile includes 1280×800, 1600×1000, 1920×1200 and 2560×1600. The Go S and Go 2 profiles include the first three resolutions. Unrecognized custom lists are preserved.
+- **Record & Stream** is enabled for the verified adapter. Finesse fills missing AV1, in-game resolution and landscape preferences for the interactive account. Existing choices, including previous FPS overrides, are preserved. Setup does not start recording or enable desktop capture, replay, microphone or camera.
 
-- **Update existing installation** checks Ryzen Master SDK and AMD Streaming Audio on all supported models when the current driver and Adrenalin are verified. Matching components are kept. Close AMD Software and stop noise suppression before updating. Restart Windows afterward to refresh CPU metrics.
-- **Display resolutions** applies a profile for the internal panel or restores the saved list. The Legion Go 1 profile includes 1280×800, 1600×1000, 1920×1200 and 2560×1600. The supported Go S and Go 2 profiles include the first three resolutions. Finesse leaves unrecognized custom lists alone.
-- **Recording defaults** requires a verified Adrenalin installation on a supported handheld. Close games and disable capture and replay first. Finesse enables recording support and fills missing preferences for AV1, in-game resolution and landscape capture. Existing choices are preserved unless you select a new preset or landscape capture. The action does not start recording or enable Instant Replay, desktop capture, the microphone or the camera.
+Review the result and restart Windows. If an installer requires a restart before completion, resume installation after reboot. If display or recording setup was skipped, check the reported reason before retrying **Fix Adrenalin**.
 
-At 1600×1000, AV1 may pad the video to 1600×1008. Select AVC (H.264) in Adrenalin if exact dimensions are required.
+### Recording FPS in AMD Software
 
-After you select **Display resolutions**, Finesse remembers the profile for this adapter across driver upgrades and rollbacks. It checks that Windows activated the expected driver before restoring the profile. If Windows finishes the switch after a restart, reopen Finesse to confirm the saved profile. Restart Windows after the display list changes. Restoring the previous list clears the saved selection. An existing Finesse profile is recognized by its active list and valid backup. If an earlier driver switch already reset the list, select the profile once again.
-
-**Keep current** leaves the recording rate alone and fills missing AV1, low-profile resolution and landscape defaults. The optional landscape checkbox sets the active resolution to InGame. **30 or 60 FPS** sets the active profile and clears only a matching Finesse override. It leaves the other preset changes in place. Note your previous preferences before switching.
-
-**120 and 144 FPS** are experimental recording and Instant Replay targets. Both select Custom AV1 at 15 Mbps with in-game resolution and landscape capture. The base rate stays at 60 FPS and OverrideEncodeFps sets the target across this account’s profiles. Directly setting the base to 144 produced no files during testing. Adrenalin can show a blank rate. Restart Windows and check an exported clip. These options do not change the display refresh rate or increase game FPS.
+Check **Record & Stream → Settings → Recording FPS**. The installed 26.12.1 interface can show an empty list on integrated graphics. Finesse does not add entries to that list. The encoder override used in earlier 120 and 144 FPS tests does not populate the menu. Automatic setup leaves the rate unchanged. At 1600×1000, AV1 may pad video to 1600×1008.
 
 Only the Go 1 has physical test coverage. In one Gears 5 benchmark per target at 2560×1600 capture, gameplay averaged 50 FPS at 120 and 46.6 FPS at 144 versus 96.05 FPS across two baseline runs. The 144 target yielded about 140 encoded FPS. Results vary by workload and resolution.
 

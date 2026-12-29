@@ -746,9 +746,11 @@ internal static class Tests
             Console.WriteLine("PASS display persistence "+model.Name);
             Console.WriteLine("PASS display modes "+model.Name);
         }
-        Equal(true, InstallSession.Allowed(0, InstallSession.Step.Recording, 2));
-        Equal(false, InstallSession.Allowed(0, InstallSession.Step.Recording, 3));
-        Equal(false, InstallSession.Allowed(InstallSession.Step.Stage, InstallSession.Step.Recording, 2));
+        Equal(false, InstallSession.Allowed(0, (InstallSession.Step)10, 2));
+        Equal(true, typeof(PreviewForm).GetMethod("ConfirmRecordingRate", BindingFlags.NonPublic | BindingFlags.Instance) == null);
+        Equal(true, typeof(PreviewForm).GetMethod("RecordingDefaultsAsync", BindingFlags.NonPublic | BindingFlags.Instance) == null);
+        foreach (int status in new[] {0,-101,-102,-103,-104}) Equal(true,PreviewForm.SetupResult(status));
+        foreach (int status in new[] {13,1618,3010,GoMetrics.Failed}) Equal(false,PreviewForm.SetupResult(status));
         var dvr = new System.Collections.Generic.Dictionary<string,object>();
         Func<string,object> readDvr = k => dvr.ContainsKey(k) ? dvr[k] : null;
         Action<string,object> writeDvr = (k,v) => { if (v == null) dvr.Remove(k); else dvr[k] = v; };
@@ -758,13 +760,24 @@ internal static class Tests
         Equal(true, dvrRejected);
         Equal(0, dvr.Count);
         GoRecording.ApplyDefaults(readDvr, writeDvr, () => 0);
-        Equal(3, dvr.Count);
+        Equal(4, dvr.Count);
+        Equal("InGame",readDvr("FileCustomResolution"));
         Equal("AV1", readDvr("FileEncoderType"));
         Equal("InGame", readDvr("FileLowApuResolution"));
         Equal(0, readDvr("UsePrivatePrimaryForDWM"));
+        dvr["OverrideEncodeFps"] = 144;
+        dvr["FileCustomFrameRate"] = 60;
+        dvr["FileCustomResolution"] = "1440";
+        dvr["DesktopRecordingEnabled"] = 1;
         dvr["FileEncoderType"] = "AVC";
         dvr["FileLowApuResolution"] = "720";
         GoRecording.ApplyDefaults(readDvr, (k,v) => { throw new Exception("Existing preference changed"); }, () => 0);
+        Equal(144,readDvr("OverrideEncodeFps"));
+        Equal("1440",readDvr("FileCustomResolution"));
+        Equal(1,readDvr("DesktopRecordingEnabled"));
+        dvr.Remove("OverrideEncodeFps");
+        dvr.Remove("FileCustomFrameRate");
+        Console.WriteLine("PASS automatic recording defaults without selector");
         GoRecording.ApplyRate(0, null, null, null);
         foreach (var name in new[] { "Low", "Medium", "High", "Custom" })
         {
@@ -1946,7 +1959,7 @@ internal static class Tests
                 matching.Profile=supported.Name;
                 foreach(bool present in new[]{false,true})
                 {
-                    typeof(PreviewForm).GetField("extrasReady",field).SetValue(form,new Func<bool>(()=>present));
+                    typeof(PreviewForm).GetField("extrasReady",field).SetValue(form,new Func<DeviceSnapshot,bool>(d0=>present));
                     review=(System.Threading.Tasks.Task)typeof(PreviewForm).GetMethod("ReviewAdrenalinAsync",field)
                         .Invoke(form,new object[]{matching,true});
                     PumpUntil(()=>review.IsCompleted);
@@ -1956,7 +1969,7 @@ internal static class Tests
             }
             matching.InstanceId="fixture";
             matching.Profile=null;
-            typeof(PreviewForm).GetField("extrasReady",field).SetValue(form,new Func<bool>(GoMetrics.Current));
+            typeof(PreviewForm).GetField("extrasReady",field).SetValue(form,new Func<DeviceSnapshot,bool>(d0=>GoMetrics.Current() && GoRecording.CapabilityPresent(d0)));
             matching.MsiIssue = "AMD DVR MSI (-1, 5)";
             matching.AdrenalinVerified = false;
             matching.NeedsProfileUpdate = true;

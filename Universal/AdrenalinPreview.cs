@@ -221,7 +221,7 @@ internal static class AdrenalinPreview
             d.AdrenalinVerified && d.MsiIssue == null && d.SupportedHandheld;
     }
 
-    // No path from this operation to driver staging, core MSI repair or preference changes.
+    // Updates never stage the graphics driver or reinstall core MSIs.
     internal static int UpdateExisting(string inf,string instance)
     {
         using (var identity = WindowsIdentity.GetCurrent())
@@ -233,7 +233,8 @@ internal static class AdrenalinPreview
         if (plan != null ? plan.RestartPending() : DeviceProbe.ComponentRestartPending()) return DriverRestart;
         if (RestartPending()) return 3010;
         if (AdrenalinRollback.PendingProfiles()!=null || AdrenalinRollback.UpgradeNeedsResume()) return 13;
-        return FinishExtras(inf,instance);
+        return AdrenalinRollback.FinishHandheldSetup(FinishExtras(inf,instance), true,
+            instance, inf, new XElement("HandheldUpdate"));
     }
 
     static int FinishExtras(string inf,string instance)
@@ -257,7 +258,7 @@ internal static class AdrenalinPreview
         if (RestartPending()) return 3010;
         if (!before.ComponentsReady) return 13;
         if (before.MsiIssue != null) return MsiReadException.ExitCode;
-        if (before.AdrenalinVerified) return 0;
+        if (before.AdrenalinVerified) return UpdateExisting(publishedInf,instance);
         string folder = Path.Combine(DriverBackup.FinesseRoot(), "Reports", "Adrenalin-" + Guid.NewGuid().ToString("N"));
         DriverBackup.RequireOrdinaryPath(folder);
         Directory.CreateDirectory(folder);
@@ -291,7 +292,7 @@ internal static class AdrenalinPreview
             int extras=FinishExtras(publishedInf,instance);
             receipt.Add(new XElement("HandheldComponents",new XAttribute("result",extras)));
             if(extras==3010)receipt.SetElementValue("RestartRequested",true);
-            return extras;
+            return AdrenalinRollback.FinishHandheldSetup(extras, true, instance, publishedInf, receipt);
         }
         catch (Exception ex)
         {

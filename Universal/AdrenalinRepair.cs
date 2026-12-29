@@ -187,6 +187,18 @@ internal sealed partial class AdrenalinRollback
         return modes ? (capture ? 0 : RecordingSkipped) : (capture ? DisplaySkipped : BothSkipped);
     }
 
+    // Shared elevated completion for install, update and repair. No HKCU access here.
+    internal static int FinishHandheldSetup(int code, bool settings, string instance, string inf, XElement receipt)
+    {
+        return CompleteRepair(code, settings, () => {
+                var d = DeviceProbe.Read();
+                return IncludesSettings(d) && d.InstanceId == instance && d.PublishedInf == inf &&
+                    GoRecording.Eligible(d) && d.ComponentsReady &&
+                    InstalledCatalogAudit.Check(d,(n,total)=>{}).Complete;
+            }, () => HandheldModes.ApplyVerified(instance,inf,false) == 0,
+               () => GoRecording.EnableVerified(instance,inf) == 0, receipt);
+    }
+
     internal static int RunRepair(string driver, string inf, string instance, string plan)
     {
         var target = RequireRepairTarget(driver, inf, instance);
@@ -217,13 +229,7 @@ internal sealed partial class AdrenalinRollback
                     return result;
                 });
             if (code == 3010) File.WriteAllText(AdrenalinPreview.RestartFile(), ActivationPreview.BootTime());
-            code = CompleteRepair(code, settings, () => {
-                var d = DeviceProbe.Read();
-                return IncludesSettings(d) && d.InstanceId == instance && d.PublishedInf == inf &&
-                    GoRecording.Eligible(d) && d.ComponentsReady &&
-                    InstalledCatalogAudit.Check(d,(n,total)=>{}).Complete;
-            }, () => HandheldModes.ApplyVerified(instance,inf,false) == 0,
-               () => GoRecording.EnableVerified(instance,inf) == 0, receipt);
+            code = FinishHandheldSetup(code, settings, instance, inf, receipt);
             receipt.Add(new XElement("Result", code));
             return code;
         }
