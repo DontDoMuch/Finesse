@@ -7,7 +7,7 @@ using System.Text.Json;
 namespace Finesse.Compatibility;
 
 /// <summary>
-/// Real native M179 driver-store STAGING only (SetupCopyOEMInfW) for an exact
+/// Real native driver-store STAGING only (SetupCopyOEMInfW) for an exact
 /// previously signed Finesse candidate. This does not bind the GPU and does not
 /// claim 14/14 dual-catalog trust or postboot success.
 /// The live GUI must not call it until binding, catalog registration and
@@ -87,7 +87,7 @@ internal static class WindowsDriverStoreStage
         int win32 = staged ? 0 : Marshal.GetLastWin32Error();
         if (!staged)
         {
-            // Frozen M179 expressly removes only the new unused signer after
+            // Finesse expressly removes only the new unused signer after
             // SetupCopyOEMInf reports staging failure. Cleanup failures are
             // recorded separately, never silently swallowed.
             string cleanup = "not attempted";

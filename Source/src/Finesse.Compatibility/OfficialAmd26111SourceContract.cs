@@ -2,7 +2,7 @@ namespace Finesse.Compatibility;
 
 /// <summary>
 /// Vendor-owned AMD installer data is intentionally NOT embedded. This
-/// public immutable identity is enough for the existing M121 downloader to
+/// public immutable identity is enough for the existing downloader to
 /// authenticate/locate a source BEFORE a profile recipe exists.
 /// WinVerifyTrust signer checks still belong to the Windows acquisition layer.
 /// </summary>

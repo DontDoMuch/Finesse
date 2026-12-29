@@ -2,7 +2,7 @@ namespace Finesse.Compatibility;
 
 /// <summary>
 /// Fourteen byte-identical original AMD 26.11.1 graphics targets from frozen
-/// M115/M191 evidence. Paths and SHA-256 hashes only; NO vendor file bytes.
+/// evidence. Paths and SHA-256 hashes only; NO vendor file bytes.
 /// These are the members that must be covered by both the authentic Microsoft
 /// AMD catalog and the locally signed candidate catalog.
 /// </summary>

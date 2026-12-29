@@ -6,7 +6,7 @@ using System.Text.Json;
 namespace Finesse.Compatibility;
 
 /// <summary>
-/// Isolated real M140 software-file preparation. Source AMD 26.11.1 already
+/// Isolated real software-file preparation. Source AMD 26.11.1 already
 /// includes exact original ccc2_install.exe in the 194-file hash manifest.
 /// Uses pinned 7zr plus the pinned official 7-Zip 26.06 SFX as a portable
 /// NSIS-capable extractor, NEVER installing 7-Zip or running AMD's SFX.

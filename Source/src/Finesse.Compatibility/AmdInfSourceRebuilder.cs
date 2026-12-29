@@ -12,7 +12,7 @@ namespace Finesse.Compatibility;
 public static class AmdInfSourceRebuilder
 {
     private const string ManufacturerSection = "[ATI.Mfg.NTamd64.10.0.1..19044]\r\n";
-    private const string Annotation = "\r\n; Finesse M159 private offline 26.11.1 device profile - no install authorization\r\n\r\n";
+    private static readonly string Annotation = "\r\n; Finesse " + LegacyFormat.Identifier(159) + " private offline 26.11.1 device profile - no install authorization\r\n\r\n";
     private static readonly string[] ClonedSuffixes =
         ["", ".Services", ".HW", ".Software", ".Components", ".GeneralConfigData"];
     private const string CopyCp = "CopyINF = .\\amdcp\\amdcp.inf\r\n";
@@ -23,7 +23,7 @@ public static class AmdInfSourceRebuilder
         byte[] CleanedInf);
 
     /// <summary>
-    /// Rebuilds only the exact frozen M194 26.11.1 candidate from externally
+    /// Rebuilds only the exact frozen 26.11.1 candidate from externally
     /// supplied AMD source and profile-specific registry directives.
     /// Registry directives must come from a separately authorized source; do
     /// not redistribute private Lenovo/AMD INF or a modified INF with this code.

@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 namespace Finesse.Compatibility;
 
 /// <summary>
-/// Internal M179/M180 native GPU bind and recovery port. NOT connected to the GUI
+/// Internal native GPU bind and recovery port. NOT connected to the GUI
 /// or to WindowsPreparationActions. Caller must own the verified signed
 /// stage and explicitly complete original-catalog registration, dual-trust
 /// evidence, AMD Software, reboot and postboot separately.
@@ -135,7 +135,7 @@ public static class WindowsNativeBind
             NativeCallAttempted = false, RestartRequested = false
         });
 
-        // Do not pass NULL for the reboot output parameter. M179 uses an
+        // Do not pass NULL for the reboot output parameter. The installer uses an
         // explicit out bool so Windows reports the need without rebooting.
         bool nativeAccepted = UpdateDriverForPlugAndPlayDevicesW(
             IntPtr.Zero, plan.HardwareId, preflight.PreparedInf, ForceUpdate,
@@ -364,7 +364,7 @@ public static class WindowsNativeBind
     /// <summary>
     /// Recovery after first durable postboot snapshot. The caller must have
     /// proved a genuine new boot, and exactly the physical target display.
-    /// Reuses frozen M180 recovery export SHA manifest and active Code 0
+    /// Reuses frozen recovery export SHA manifest and active Code 0
     /// observation; it never requests an additional Windows reboot.
     /// </summary>
     internal static Task<RecoveryEvidence> RestoreAfterPostbootFailureAsync(
@@ -440,7 +440,7 @@ public static class WindowsNativeBind
     }
 
     /// <summary>
-    /// Frozen M180 rollback-state evaluator, with a separate pending-restart
+    /// Frozen rollback-state evaluator, with a separate pending-restart
     /// disposition. Even exact Code 0 before an OS-required restart does NOT
     /// establish completed recovery.
     /// </summary>

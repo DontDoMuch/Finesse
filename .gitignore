@@ -1,4 +1,4 @@
-# BYOF Finesse — public source only; never commit vendor drivers or private keys.
+# Finesse source. Keep vendor drivers and private keys out of the repository.
 **/bin/
 **/obj/
 **/.vs/
@@ -26,4 +26,5 @@ dist/
 Reports/
 PreparedSoftware/
 AMD-Official-Source/
-M195-Unsigned-*/
+*-Unsigned-*/
+/Rebuild-*/

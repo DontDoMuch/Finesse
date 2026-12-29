@@ -5,7 +5,7 @@ using System.Security.Cryptography;
 namespace Finesse.Compatibility;
 
 /// <summary>
-/// Source-driven offline catalog generation adapted from frozen M149.
+/// Source-driven offline catalog generation adapted from the archived release.
 /// Requires the exact pinned Microsoft WDK Inf2Cat executable and the staged
 /// verified Finesse 194-file candidate. Generates an UNSIGNED .cat only.
 /// Never creates/imports certificates, signs files, stages drivers, binds a GPU,

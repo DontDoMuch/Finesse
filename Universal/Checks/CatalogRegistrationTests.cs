@@ -91,7 +91,7 @@ internal static class CatalogRegistrationTests
         }
         catch (InvalidDataException) { failed = true; }
         if (failed != fails || writes != expectedWrites || reads != expectedWrites + 1)
-            throw new Exception("Catalog registration regression: " + original + "/" + active);
+            throw new Exception("Catalog registration failed for " + original + "/" + active);
     }
 }
 #endif

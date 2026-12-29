@@ -16,7 +16,7 @@ public sealed record AmdVerifiedSourceInventory(
 
 public static class Amd26111SourceInventory
 {
-    // Calculated from frozen M194 194-file inventory, with the modified Go1
+    // Calculated from frozen 194-file inventory, with the modified Go1
     // INF SHA replaced by the authentic original AMD INF SHA. DAT remains
     // original. Canonical form is ordinal-case-insensitive path order, each
     // line SHA256 + two spaces + exact relative path + LF, including last LF.

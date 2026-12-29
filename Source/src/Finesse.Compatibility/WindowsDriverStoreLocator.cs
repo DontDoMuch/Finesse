@@ -7,7 +7,7 @@ namespace Finesse.Compatibility;
 
 /// <summary>
 /// Read-only Windows SetupAPI mapping from a staged/published oemNN.inf to its
-/// actual DriverStore\FileRepository package. Port of frozen M191 validation.
+/// actual DriverStore\FileRepository package. Port of the original validation.
 /// No binding, staging, driver-store deletion or registry mutation.
 /// </summary>
 public static class WindowsDriverStoreLocator

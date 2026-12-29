@@ -1,7 +1,7 @@
 namespace Finesse.Compatibility;
 
 /// <summary>
-/// Vendor-independent ordering for the frozen M179 + M191 Step 8.
+/// Vendor-independent ordering for the archived staging step.
 /// The only production implementation is internal, and no GUI path calls it.
 /// This coordinator never invokes native Windows APIs on its own.
 /// </summary>
@@ -37,7 +37,7 @@ public static class Step8Sequence
     }
 
     /// <summary>
-    /// Full 14x4 evidence is recorded, not an unconditional M194 installation
+    /// Full 14x4 evidence is recorded, not an unconditional installation
     /// gate. A negative audit result is NEVER silently described as 14/14.
     /// A native hash/DriverStore tamper exception is a separate hard failure
     /// requiring an attempted recovery after binding.

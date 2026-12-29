@@ -4,7 +4,7 @@ using Finesse.Compatibility;
 /// <summary>
 /// Finesse development-only full OFFLINE preparation from official 26.11.1 AMD EXE.
 /// This process NEVER runs pnputil, adds certificates, changes Windows driver
-/// state, installs AMD Software, schedules restart or calls the live M194 GUI.
+/// state, installs AMD Software, schedules restart or calls the live GUI.
 /// </summary>
 try
 {

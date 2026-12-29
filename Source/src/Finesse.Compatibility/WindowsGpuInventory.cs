@@ -5,7 +5,7 @@ namespace Finesse.Compatibility;
 
 /// <summary>
 /// Read-only SetupAPI/Configuration Manager display adapter, ported from the
-/// exact frozen M194 WindowsSignedDriverSource + M147 device selection.
+/// exact frozen WindowsSignedDriverSource + device selection.
 /// No WMI locale dependencies, PnP mutation, driver binding, or registry writes.
 /// </summary>
 public static class WindowsGpuInventory

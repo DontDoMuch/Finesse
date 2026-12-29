@@ -233,11 +233,20 @@ internal static class AdrenalinPreview
         if (plan != null ? plan.RestartPending() : DeviceProbe.ComponentRestartPending()) return DriverRestart;
         if (RestartPending()) return 3010;
         if (AdrenalinRollback.PendingProfiles()!=null || AdrenalinRollback.UpgradeNeedsResume()) return 13;
-        return AdrenalinRollback.FinishHandheldSetup(FinishExtras(inf,instance), true,
-            instance, inf, new XElement("HandheldUpdate"));
+        var receipt=new XElement("HandheldUpdate",new XAttribute("driverInf",inf));
+        string path=Path.Combine(DriverBackup.FinesseRoot(),"Reports","Update-"+Guid.NewGuid().ToString("N"));
+        DriverBackup.RequireOrdinaryPath(path);
+        Directory.CreateDirectory(path);
+        try
+        {
+            int result=AdrenalinRollback.FinishHandheldSetup(0,true,instance,inf,receipt);
+            receipt.Add(new XElement("Result",result));
+            return result;
+        }
+        finally { ActivationPreview.SaveReceipt(receipt,Path.Combine(path,"InstallResult.xml")); }
     }
 
-    static int FinishExtras(string inf,string instance)
+    internal static int FinishExtras(string inf,string instance)
     {
         if (GoMetrics.Current()) return 0;
         int code=GoMetrics.Complete(0,true,true,GoMetrics.Run);
@@ -289,10 +298,10 @@ internal static class AdrenalinPreview
             receipt.Add(new XElement("Verified", verified), new XElement("RestartRequested", false));
             if (!verified) return 13;
             if (!CanUpdate(after,publishedInf,instance)) return 13;
-            int extras=FinishExtras(publishedInf,instance);
-            receipt.Add(new XElement("HandheldComponents",new XAttribute("result",extras)));
-            if(extras==3010)receipt.SetElementValue("RestartRequested",true);
-            return AdrenalinRollback.FinishHandheldSetup(extras, true, instance, publishedInf, receipt);
+            int status=AdrenalinRollback.FinishHandheldSetup(0,true,instance,publishedInf,receipt);
+            receipt.Add(new XElement("Result",status));
+            if(status==3010)receipt.SetElementValue("RestartRequested",true);
+            return status;
         }
         catch (Exception ex)
         {

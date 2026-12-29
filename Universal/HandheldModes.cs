@@ -97,10 +97,13 @@ internal static class HandheldModes
     }
 
     private static bool Same(byte[] a,byte[] b) { return a==null ? b==null : b!=null && a.SequenceEqual(b); }
-    private static bool Known(DeviceProfile p, byte[] b)
+    private static bool Known(DeviceProfile p, byte[] b, bool legacyBackup=false)
     {
         if(b==null) return true;
         // Only accept tables seen in the corresponding installer, never arbitrary backup data.
+        // Native Z2 has no injected mode table. Preserve unfamiliar panel data.
+        // Earlier saved backups used the Extreme table, which remains readable.
+        if(DeviceProfile.IsNative(p.Name) && !legacyBackup)return false;
         int index=Array.IndexOf(AmdCandidate.Profiles,DeviceProfile.IsNative(p.Name)?"Legion Go 2 (Z2 Extreme)":p.Name);
         string prefix="HKR,,"+Table+",%REG_BINARY%,";
         string row=AmdProfilePolicies.ForProfile(index).Single(x=>x.StartsWith(prefix,StringComparison.Ordinal));
@@ -118,7 +121,7 @@ internal static class HandheldModes
         if (saved == null || saved.Length < 1 || saved[0] != (saved.Length == 1 ? 0 : 1))
             throw new InvalidDataException("Invalid display backup.");
         byte[] original = saved.Length == 1 ? null : saved.Skip(1).ToArray();
-        if (!Known(p, original)) throw new InvalidDataException("Unrecognized display backup.");
+        if (!Known(p, original,true)) throw new InvalidDataException("Unrecognized display backup.");
         return original;
     }
 
@@ -230,9 +233,27 @@ internal static class HandheldModes
         }
     }
 
+    // An explicit return to stock survives subsequent repairs and upgrades.
+    const string Stock=@"SOFTWARE\Finesse\StockDisplay";
+    internal static bool KeepStock(DeviceSnapshot d)
+    {
+        using(var key=Registry.LocalMachine.OpenSubKey(Stock))
+            return key!=null && Object.Equals(key.GetValue(d.InstanceId),1);
+    }
+
+    internal static bool Ready(DeviceSnapshot d)
+    {
+        return KeepStock(d) || Access(d,Operation.Inspect)=="Current";
+    }
+
+    internal static bool Ensure(DeviceSnapshot d)
+    {
+        return Ready(d) || ApplyVerified(d.InstanceId,d.PublishedInf,false)==0;
+    }
+
     internal static bool Pending(DeviceSnapshot d)
     {
-        try { return Access(d,Operation.Inspect) == "Pending"; }
+        try { return !KeepStock(d) && Access(d,Operation.Inspect) == "Pending"; }
         catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); return false; }
     }
 
@@ -266,7 +287,13 @@ internal static class HandheldModes
         if(p==null || !d.WindowsSupported || d.Matches!=1 || d.ProblemCode!=0 || d.InstanceId!=instance ||
             d.PublishedInf!=inf || !DeviceRules.DriverMatches(d.Driver) || d.Profile!=p.Name ||
             !InstalledCatalogAudit.Check(d,(n,total)=>{}).Complete) return 87;
-        return ApplyVerified(instance,inf,restore);
+        int result=ApplyVerified(instance,inf,restore);
+        if(result==0)using(var key=Registry.LocalMachine.CreateSubKey(Stock))
+        {
+            if(restore)key.SetValue(d.InstanceId,1);
+            else key.DeleteValue(d.InstanceId,false);
+        }
+        return result;
     }
 
     internal static int ApplyVerified(string instance,string inf,bool restore)

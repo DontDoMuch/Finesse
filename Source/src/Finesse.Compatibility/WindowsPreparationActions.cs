@@ -214,7 +214,7 @@ public sealed class WindowsPreparationActions :
     }
 
     // The user-facing release MUST NOT silently use fake sign/bind/MSI/reboot
-    // implementations. These remain explicit until audited native M175/M179
+    // implementations. These remain explicit until audited native
     // and the full AMD Software / first postboot recovery code is ported.
     public Task<LifecycleSequence.BoundDriver> SignOnceStageBindAndVerifyDualTrustAsync(
         LifecycleSequence.Device device,

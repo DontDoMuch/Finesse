@@ -6,7 +6,7 @@ using System.Security.Cryptography;
 namespace Finesse.Compatibility;
 
 /// <summary>
-/// Frozen M138 + M140 pinned Microsoft/7-Zip prerequisite acquisition.
+/// Pinned Microsoft/7-Zip prerequisite acquisition.
 /// No SDK, WDK or 7-Zip installer is executed or system-installed.
 /// Cache contents are read only after SHA-256 and exact length validation.
 /// </summary>
@@ -188,7 +188,7 @@ internal static class PinnedToolBootstrap
             !await ExactAsync(Zip26(), Downloads[3].Bytes, Downloads[3].Sha256, token) ||
             !await ExactAsync(Sign(), Members[0].ExactBytes, Members[0].ExactSha256, token))
             throw new InvalidDataException("FINESSE_TOOLCHAIN_FINAL_VERIFICATION_FAILED");
-        // M195 hardware-test regression: Inf2Cat.exe alone exits -1 with
+        // hardware-test compatibility: Inf2Cat.exe alone exits -1 with
         // missing SubmissionBuilder. With its four DLLs, /driver: still exits
         // -1 unless WindowsProtectedFiles.xml is adjacent. Pin all SIX
         // original Microsoft WDK files, not only the executable and DLLs.
@@ -325,7 +325,7 @@ internal static class PinnedToolBootstrap
             byte[] buf = new byte[1024 * 1024];
             long count = 0;
             int read;
-            // The 7-Zip 26.06 file is SHA pinned but the frozen M140 source
+            // The 7-Zip 26.06 file is SHA pinned but the frozen source
             // did not specify its size. Limit it to 100MB to bound storage.
             long limit = pin.Bytes ?? 100_000_000L;
             while ((read = await input.ReadAsync(buf, token)) > 0)

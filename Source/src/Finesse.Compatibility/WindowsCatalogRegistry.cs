@@ -5,7 +5,7 @@ using System.Security.Cryptography;
 namespace Finesse.Compatibility;
 
 /// <summary>
-/// READ-ONLY port of the proven frozen M115 native catalog database interop.
+/// READ-ONLY port of the proven frozen native catalog database interop.
 /// Enumerates the catalogs registered for an exact file hash under the Windows
 /// driver verification subsystem (SHA-256). No catalog registration, removal,
 /// certificate-store modification, GPU bind or reboot.
@@ -117,7 +117,7 @@ public static class WindowsCatalogRegistry
         }
         finally
         {
-            // Frozen M115 corrected v2c behavior: the continuation owns the
+            // Frozen corrected v2c behavior: the continuation owns the
             // previous context. Do not manually release each member in-loop.
             if (admin != IntPtr.Zero && current != IntPtr.Zero)
                 CryptCATAdminReleaseCatalogContext(admin, current, 0);

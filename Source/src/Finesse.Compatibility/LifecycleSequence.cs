@@ -2,7 +2,7 @@ namespace Finesse.Compatibility;
 
 /// <summary>
 /// Finesse source-first lifecycle coordinator extracted from the actual frozen
-/// M182InstallLifecycleWorkflow ordering. This class performs no native Windows
+/// installation order. This class performs no native Windows
 /// operations itself: only concrete Windows implementations of the interface
 /// may perform signing, staging, binding or reboot.
 /// </summary>
@@ -178,7 +178,7 @@ public static class LifecycleSequence
             Advance(Step.SignStageBindAndValidate, "Installing and validating the signed driver");
             bound = await actions.SignOnceStageBindAndVerifyDualTrustAsync(
                 device, prepared, generated, baseline, token);
-            // M194 M191 captured 14x4 dual-trust evidence independently.
+            // captured 14x4 dual-trust evidence independently.
             // Incomplete or unavailable OPTIONAL catalog audit is recorded,
             // never upgraded to "14/14" and never used as an invented
             // unconditional installation gate. The native signed/staged/assigned
@@ -203,7 +203,7 @@ public static class LifecycleSequence
                 preboot.ProblemCode is not (0 or 43))
                 throw new InvalidDataException("FINESSE_LIFECYCLE_PREBOOT_GPU_IDENTITY_REJECTED");
 
-            // M194 invariant: AMD Software MUST be verified before any request
+            // invariant: AMD Software MUST be verified before any request
             // to register/schedule a Windows reboot. Provisional Code 43 is
             // explicitly NOT a healthy postboot result.
             bool installAdrenalin = actions.InstallAdrenalin;
@@ -243,7 +243,7 @@ public static class LifecycleSequence
         }
         catch
         {
-            // Mirror M182's preboot recovery behavior ONLY after a real bind
+            // Mirror the original preboot recovery behavior ONLY after a real bind
             // was reported, and never trigger another automatic restart.
             if (bound is not null && device is not null && assigned is not null &&
                 baseline is not null && !restartRequested)

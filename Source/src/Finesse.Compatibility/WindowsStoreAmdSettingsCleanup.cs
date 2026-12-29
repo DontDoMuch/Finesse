@@ -6,7 +6,7 @@ namespace Finesse.Compatibility;
 
 /// <summary>
 /// Exact current-user Microsoft Store AMD Settings identities from frozen
-/// M141. No wildcard AppX removal, no all-users removal, no GPU mutations.
+/// No wildcard AppX removal, no all-users removal, no GPU mutations.
 /// Store cleanup failure is evidence/warning, not a blocker to authentic MSI.
 /// </summary>
 internal static class WindowsStoreAmdSettingsCleanup

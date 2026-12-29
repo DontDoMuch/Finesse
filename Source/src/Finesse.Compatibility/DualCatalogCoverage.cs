@@ -2,7 +2,7 @@ namespace Finesse.Compatibility;
 
 /// <summary>
 /// Pure 14/14 dual-catalog evidence evaluator, derived from the exact
-/// frozen M194 M191-Validation.ps1 counters. A copied CAT or correct file
+/// archived catalog counters. A copied CAT or correct file
 /// hash is NOT automatically a registered catalog membership.
 /// No Windows mutation or certificate changes.
 /// </summary>
@@ -77,7 +77,7 @@ public static class DualCatalogCoverage
             originals == 14 && locals == 14 &&
             registeredOriginal == 14 && registeredLocal == 14;
 
-        // M191 remediation applies only to a fully authenticated original
+        // remediation applies only to a fully authenticated original
         // catalog that individually covers all 14 files. It does not
         // automatically mark registration or give it signing acceptance.
         bool registrationSuggested = mapped &&

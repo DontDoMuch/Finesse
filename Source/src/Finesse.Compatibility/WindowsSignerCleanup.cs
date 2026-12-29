@@ -3,7 +3,7 @@ using System.Security.Cryptography.X509Certificates;
 namespace Finesse.Compatibility;
 
 /// <summary>
-/// Direct port of M194 M179SignerCleanup: only an explicitly owned, newly
+/// Remove only an explicitly owned, newly
 /// created Finesse installation signer may be removed, and ONLY after Windows
 /// has confirmed that staging did not succeed. Never purge old/active trust.
 /// </summary>

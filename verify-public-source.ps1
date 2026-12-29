@@ -1,6 +1,6 @@
 #Requires -Version 5.1
 <#
-M195 public-source publication audit; read-only, runs on Windows PowerShell.
+Finesse public source audit, read-only, runs on Windows PowerShell.
 It checks that we don't accidentally commit vendor binaries, private driver
 recipe archives, signing private keys or a GUI project enabled by the private
 milestone compile flag. Never changes repository files.
@@ -22,7 +22,7 @@ $forbiddenExtensions = @(
 )
 $forbiddenNames = @(
     'prod.keys', 'title.keys', 'amd-26111-proprietary-recipe.zip',
-    'M79-26111-PRIVATE-RECIPE-INPUT.zip'
+    '26111-PRIVATE-RECIPE-INPUT.zip'
 )
 $files = @(Get-ChildItem -LiteralPath $source -File -Recurse -Force -ErrorAction Stop |
     Where-Object { $_.FullName -notmatch '[\\/](?:bin|obj)[\\/]' })
@@ -31,14 +31,14 @@ foreach ($file in $files) {
     $relative = $file.FullName.Substring($source.Length).TrimStart([char[]]@('\','/'))
     $extension = $file.Extension.ToLowerInvariant()
     if ($forbiddenExtensions -contains $extension -or
-        $forbiddenNames -contains $file.Name) {
+        ($forbiddenNames -contains $file.Name -or $file.Name -like '*-PRIVATE-RECIPE-INPUT.zip')) {
         $errorsFound.Add("PROHIBITED_VENDOR_OR_PRIVATE_FILE: $relative")
         continue
     }
     if ($file.Extension -ieq '.csproj' -or $file.Extension -ieq '.props' -or
         $file.Extension -ieq '.targets') {
         $projectContents = Get-Content -LiteralPath $file.FullName -Raw
-        if ($projectContents -match 'FINESSE_PRIVATE_LAB|M79-26111-PRIVATE-RECIPE-INPUT|PrivateM80[\\/]+Assets') {
+        if ($projectContents -match 'FINESSE_PRIVATE_LAB|26111-PRIVATE-RECIPE-INPUT|PrivateM\d+[\\/]+Assets') {
             $errorsFound.Add("PRIVATE_LAB_BUILD_REFERENCE: $relative")
         }
     }

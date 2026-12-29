@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace Finesse.Compatibility;
 
 /// <summary>
-/// Public, READ-ONLY port of M179's device-bind identity checks. Selecting
+/// Public, READ-ONLY port of the original device-bind identity checks. Selecting
 /// the exact PnP HardwareId and verifying target INF mapping are prerequisites
 /// to SetupCopyOEMInf / UpdateDriverForPlugAndPlayDevices. This class never
 /// invokes either native mutating API.
@@ -31,7 +31,7 @@ public static class WindowsBindIdentity
 
         string expected = observed.Profile.HardwareId;
         string installSection = observed.Profile.InstallSection;
-        // Confirm exactly one M194-style manufacturer device mapping for the
+        // Confirm exactly one exact manufacturer device mapping for the
         // selected profile. Do not search for a partial PCI substring.
         string pattern = @"(?m)^[ \t]*""[^""\r\n]+""[ \t]*=[ \t]*" +
             Regex.Escape(installSection) + @"[ \t]*,[ \t]*" +
@@ -42,7 +42,7 @@ public static class WindowsBindIdentity
         if (lines.Count != 1)
             throw new InvalidDataException("FINESSE_BIND_TARGET_INF_MAPPING_NOT_UNIQUE");
 
-        // Frozen M179 chooses a real HardwareIds member whose exact bytes
+        // Finesse chooses a real HardwareIds member whose exact bytes
         // appear in the new INF, preferring the longest matching identity.
         // No fabricated revisionless binding name is permitted.
         var applicable = observed.Display.HardwareIds

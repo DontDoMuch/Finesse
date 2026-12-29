@@ -1,4 +1,4 @@
-# BYOF Finesse signing identity recovery
+# Finesse signing identity recovery
 
 One password-protected PFX backup on an external drive is sufficient for the maintainer's chosen recovery workflow. USB drives, external hard drives and SD cards are acceptable; whole-drive encryption, a second backup, cloud storage and a fixed password length are not required. Use a strong unique password and keep it separately. The backup directory must survive Windows reinstalls. A second copy is optional but recommended: losing the sole backup after a wipe can permanently lose the identity.
 

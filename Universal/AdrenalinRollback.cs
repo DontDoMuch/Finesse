@@ -343,7 +343,7 @@ internal sealed partial class AdrenalinRollback
         return Open(backup);
     }
 
-    // Pre-RC7 application backups have two MSIs. Their display backup already
+    // Older application backups have two MSIs. Their display backup already
     // contains the third. Use only its release-specific, verified MSI.
     private static string ManagerFromBackup(BackupReceipt backup)
     {
@@ -551,7 +551,8 @@ internal sealed partial class AdrenalinRollback
     internal static void FinishProfiles(string recovery, Action<string> report, Func<bool> confirmRetry)
     {
         var saved = LoadUpgradeProfiles(recovery);
-        if (saved.ProfileCount > 0) RequireUpgradeWindow(saved.ApplyProfiles(report, confirmRetry));
+        if (saved.ProfileCount > 0) RequireUpgradeWindow(saved.ApplyProfiles(report, confirmRetry,FeatureHealth.ResumeUser));
+        else FeatureHealth.ResumeUser();
         if (PendingProfiles() != recovery) throw new InvalidDataException(Strings.Get("profileChanged"));
         File.Delete(UpgradePendingPath());
     }
@@ -682,6 +683,7 @@ internal sealed partial class AdrenalinRollback
         File.WriteAllText(PendingPath(backup), ActivationPreview.BootTime());
     }
 
+    internal const int SettingsUnverified = 60006;
     internal static int RunWorker(string driverReceipt, string softwareReceipt, string instance, string logName)
     {
         using (var identity = WindowsIdentity.GetCurrent())
@@ -751,8 +753,18 @@ internal sealed partial class AdrenalinRollback
                 }
             }
             result.Add(new XElement("RegistrationsVerified", true));
+            bool settingsRestored = false;
+            try
+            {
+                var active = DeviceProbe.Read();
+                if (DriverRestore.CheckBackup(backup,active))
+                    settingsRestored = SettingRecovery.RestoreMachine(backup,active);
+            }
+            catch (GoMetrics.RestartNeeded) { RecordRestart(backup); return 3010; }
+            catch (Exception ex) { result.Add(new XElement("SettingsError",ex.GetType().Name)); }
+            result.Add(new XElement("SettingsRestored",settingsRestored));
             RestoreProgress.Write(Path.Combine(log, "Progress.txt"), Strings.Get("appsPresent"));
-            return 0;
+            return settingsRestored ? 0 : SettingsUnverified;
         }
         catch (Exception ex)
         {
@@ -875,7 +887,7 @@ internal sealed partial class AdrenalinRollback
         return current.ApplyProfiles(report, confirmRetry);
     }
 
-    private bool ApplyProfiles(Action<string> report, Func<bool> confirmRetry)
+    private bool ApplyProfiles(Action<string> report, Func<bool> confirmRetry,Action beforeOpen=null)
     {
         RequireClosed();
         string destination = ProfileFolder();
@@ -884,6 +896,7 @@ internal sealed partial class AdrenalinRollback
         WriteProfiles(destination, report, false);
         VerifyRestoredProfiles(destination, false);
         report(Strings.Get("checkingProfiles"));
+        if(beforeOpen!=null)beforeOpen();
         return CheckLaunch(OpenVerifiedFrontend, () => ProfileCount == 0 || Stable(destination), confirmRetry, () => {
             RequireClosed();
             if (!VerifyRestoredProfiles(destination, true)) WriteProfiles(destination, report, true);

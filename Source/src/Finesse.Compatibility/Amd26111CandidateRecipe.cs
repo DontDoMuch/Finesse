@@ -42,7 +42,7 @@ public static class Amd26111CandidateRecipe
             throw new InvalidDataException("AMD26111_ORIGINAL_DAT_HASH_MISMATCH");
 
         // Fail before any external mutation: all three inputs must reproduce
-        // frozen M194 byte-for-byte. Policy rows are validated by the target
+        // frozen byte-for-byte. Policy rows are validated by the target
         // INF SHA, not merely by their count.
         AmdInfSourceRebuilder.InfResult inf =
             AmdInfSourceRebuilder.RebuildPinned26111(

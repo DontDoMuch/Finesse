@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace Finesse.Compatibility;
 
 /// <summary>
-/// Frozen M169/M184 AMD 26.11.1 desktop Settings MSI identity and pure
+/// Frozen AMD 26.11.1 desktop Settings MSI identity and pure
 /// Windows Installer fallback decision rules. These pins MUST be replaced
 /// for a newer AMD release, never reused by an automatic updater.
 /// </summary>

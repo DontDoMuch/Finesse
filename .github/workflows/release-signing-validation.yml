@@ -1,15 +1,15 @@
-name: Finesse disposable signing regression (not a release)
+name: Finesse signing checks
 on:
   workflow_dispatch:
   push:
     branches: [finesse-development]
-    paths: ['Release/**', '.github/workflows/release-signing-regression.yml']
+    paths: ['Release/**', '.github/workflows/release-signing-validation.yml']
   pull_request:
-    paths: ['Release/**', '.github/workflows/release-signing-regression.yml']
+    paths: ['Release/**', '.github/workflows/release-signing-validation.yml']
 permissions:
   contents: read
 jobs:
-  signing-regression:
+  signing-validation:
     runs-on: windows-2025
     timeout-minutes: 15
     steps:
@@ -33,4 +33,4 @@ jobs:
           $kits = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
           $tools = @(Get-ChildItem -LiteralPath $kits -Filter signtool.exe -File -Recurse | Where-Object { $_.Directory.Name -eq 'x64' } | Sort-Object FullName -Descending)
           if ($tools.Count -eq 0) { throw 'Windows SDK x64 SignTool not available.' }
-          .\Release\Test-SigningRegression.ps1 -UnsignedExecutable (Join-Path $env:RUNNER_TEMP 'Finesse-Signing-Unsigned\Finesse.exe') -SignTool $tools[0].FullName -SourceCommit $env:GITHUB_SHA
+          .\Release\Test-SigningValidation.ps1 -UnsignedExecutable (Join-Path $env:RUNNER_TEMP 'Finesse-Signing-Unsigned\Finesse.exe') -SignTool $tools[0].FullName -SourceCommit $env:GITHUB_SHA

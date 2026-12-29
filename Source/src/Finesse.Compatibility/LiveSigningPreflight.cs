@@ -4,8 +4,8 @@ using System.Text.RegularExpressions;
 namespace Finesse.Compatibility;
 
 /// <summary>
-/// Verified transition from the frozen M194 offline unsigned catalog to the
-/// live M179 signing transaction. This API is READ-ONLY: it does not create
+/// Verified transition from the frozen offline unsigned catalog to the
+/// live signing transaction. This API is READ-ONLY: it does not create
 /// signer trust, sign, stage, bind, or modify Windows. The future single live
 /// signer must consume a validated preflight, not an arbitrary CAT path.
 /// </summary>

@@ -105,7 +105,7 @@ internal static class DriverBackup
         finally { Marshal.FreeCoTaskMem(pointer); }
     }
 
-    internal static int RunWorker(string publishedInf, string destination)
+    internal static int RunWorker(string publishedInf, string destination, string expectedDevice=null)
     {
         try
         {
@@ -115,7 +115,7 @@ internal static class DriverBackup
 
             var current = DeviceProbe.Read();
             if (!current.WindowsSupported || current.Matches != 1 || current.Backup != BackupStatus.Eligible ||
-                current.PublishedInf != publishedInf) return 13;
+                current.PublishedInf != publishedInf || (expectedDevice!=null && current.InstanceId!=expectedDevice)) return 13;
             string root = Path.Combine(FinesseRoot(), "Backups");
             string expectedParent = Path.GetDirectoryName(Path.GetFullPath(destination));
             string name = Path.GetFileName(destination);
@@ -135,7 +135,17 @@ internal static class DriverBackup
             {
                 if (process == null) return 31;
                 process.WaitForExit();
-                return process.ExitCode;
+                int result = process.ExitCode;
+                if (result == 0)
+                {
+                    var after = DeviceProbe.Read();
+                    if (after.InstanceId != current.InstanceId || after.Driver != current.Driver ||
+                        after.PublishedInf != publishedInf) return 13;
+                    // A missing optional snapshot is handled as a partial backup in the UI.
+                    try { SettingRecovery.SaveMachine(destination, after); }
+                    catch (Exception ex) { Debug.WriteLine(ex); }
+                }
+                return result;
             }
         }
         catch (Exception ex) { return ex.HResult; }

@@ -10,6 +10,7 @@ internal static class Tests
     [STAThread]
     private static int Main(string[] args)
     {
+        RecoveryChecks.Run();
         Equal(true,InstallSession.Allowed(0,InstallSession.Step.UpdateExisting,2));
         Equal(false,InstallSession.Allowed(0,InstallSession.Step.UpdateExisting,3));
         Equal(false,InstallSession.Allowed(InstallSession.Step.Stage,InstallSession.Step.UpdateExisting,2));
@@ -749,8 +750,8 @@ internal static class Tests
         Equal(false, InstallSession.Allowed(0, (InstallSession.Step)10, 2));
         Equal(true, typeof(PreviewForm).GetMethod("ConfirmRecordingRate", BindingFlags.NonPublic | BindingFlags.Instance) == null);
         Equal(true, typeof(PreviewForm).GetMethod("RecordingDefaultsAsync", BindingFlags.NonPublic | BindingFlags.Instance) == null);
-        foreach (int status in new[] {0,-101,-102,-103,-104}) Equal(true,PreviewForm.SetupResult(status));
-        foreach (int status in new[] {13,1618,3010,GoMetrics.Failed}) Equal(false,PreviewForm.SetupResult(status));
+        foreach (int status in new[] {0,-101,-102,-103}) Equal(true,PreviewForm.SetupResult(status));
+        foreach (int status in new[] {-104,13,1618,3010,GoMetrics.Failed}) Equal(false,PreviewForm.SetupResult(status));
         var dvr = new System.Collections.Generic.Dictionary<string,object>();
         Func<string,object> readDvr = k => dvr.ContainsKey(k) ? dvr[k] : null;
         Action<string,object> writeDvr = (k,v) => { if (v == null) dvr.Remove(k); else dvr[k] = v; };
@@ -1659,6 +1660,22 @@ internal static class Tests
             CheckButtons(actions, "install", "verify", "restoreDriver", "openDiscord");
 #endif
             var setChoice = typeof(PreviewForm).GetMethod("SetChoice", field);
+            var protection=typeof(PreviewForm).GetMethod("ProtectAsync",field);
+            var savedDevice=new DeviceSnapshot { ProblemCode=0, PublishedInf="oem44.inf", Service="amdwddmg", InstanceId="test" };
+            foreach(bool cancelProtection in new[]{true,false})
+            {
+                var pendingReview=(System.Threading.Tasks.Task<bool>)protection.Invoke(form,
+                    new object[]{savedDevice,InstallSession.Step.Repair});
+                CheckButtons(actions,"backupApprove","backupDecline","cancel");
+                Equal(false,pendingReview.IsCompleted);
+                ((Button)typeof(PreviewForm).GetField("declineBackup",field).GetValue(form)).PerformClick();
+                Equal(false,pendingReview.IsCompleted);
+                CheckButtons(actions,"backupContinue","cancel");
+                ((Button)typeof(PreviewForm).GetField(cancelProtection?"cancelChoice":"continueWithoutBackup",field).GetValue(form)).PerformClick();
+                PumpUntil(()=>pendingReview.IsCompleted);
+                Equal(!cancelProtection,pendingReview.GetAwaiter().GetResult());
+                setChoice.Invoke(form,new object[]{false});
+            }
             setChoice.Invoke(form, new object[] { true });
 #if FINESSE_INTERNAL
             CheckButtons(actions, "with", "only", "fixAdrenalin", "cancel");
@@ -1964,7 +1981,7 @@ internal static class Tests
                         .Invoke(form,new object[]{matching,true});
                     PumpUntil(()=>review.IsCompleted);
                     review.GetAwaiter().GetResult();
-                    Equal(!present,actions.Controls.OfType<Button>().Any(x=>x.Text=="Update existing installation"));
+                    Equal(!present,actions.Controls.OfType<Button>().Any(x=>x.Text==Strings.Get("updateFeatures")));
                 }
             }
             matching.InstanceId="fixture";

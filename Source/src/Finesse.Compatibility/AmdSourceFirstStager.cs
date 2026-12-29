@@ -24,7 +24,7 @@ public static class AmdSourceFirstStager
 
     /// <summary>
     /// Production entry point: BOTH source and output manifest identities are
-    /// pinned to the frozen 26.11.1 M194 closure. No ad-hoc manifest accepted.
+    /// pinned to the frozen 26.11.1 closure. No ad-hoc manifest accepted.
     /// </summary>
     public static Task<UnsignedStageResult> StagePinned26111Async(
         string extractedOfficialAmdDisplayRoot,
@@ -44,7 +44,7 @@ public static class AmdSourceFirstStager
 
     /// <summary>
     /// Explicitly pinned offline staging primitive, used by the production
-    /// wrapper and by vendor-free synthetic regression tests.
+    /// wrapper and by vendor-free synthetic compatibility tests.
     /// </summary>
     public static async Task<UnsignedStageResult> StageAsync(
         string extractedSourceRoot,

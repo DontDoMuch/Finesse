@@ -1,4 +1,6 @@
-# Finesse 26.12.1 universal Windows candidate
+# Finesse 26.12.1 for Windows
+
+Looking for the installer? [Download the official release](https://github.com/DontDoMuch/Finesse/releases/latest) or [read the installation guide](../README.md). The instructions below are for maintainers.
 
 This directory contains the .NET Framework installer for the Go 1, Go S Z1 Extreme, Go 2 Z2, and Go 2 Z2 Extreme. It is built separately from the .NET 10 host in Source. Keep Secure Boot and antivirus enabled. Fresh driver staging requires consent to add a separate local driver signing certificate to machine Root and Trusted Publishers. That trust remains after successful staging.
 

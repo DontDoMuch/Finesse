@@ -88,7 +88,7 @@ internal sealed partial class AdrenalinRollback
         if (d.MsiIssue != null) throw new MsiReadException(d.MsiIssue);
         var active = driver == DeviceRules.Target ? ActivationPreview.Find(d) : null;
         if ((active != null ? active.RestartPending() : DeviceProbe.ComponentRestartPending()) ||
-            AdrenalinPreview.RestartPending() || UpgradeNeedsResume())
+            AdrenalinPreview.RestartPending() || UpgradeNeedsResume() || PendingProfiles()!=null)
             throw new InvalidOperationException(Strings.Get("repairPending"));
         return Releases.Single(r => r.Driver == driver);
     }
@@ -190,13 +190,27 @@ internal sealed partial class AdrenalinRollback
     // Shared elevated completion for install, update and repair. No HKCU access here.
     internal static int FinishHandheldSetup(int code, bool settings, string instance, string inf, XElement receipt)
     {
+        var selected=DeviceProbe.Read();
+        if(code==0 && settings)
+        {
+            if(!AdrenalinPreview.CanUpdate(selected,inf,instance) ||
+                !InstalledCatalogAudit.Check(selected,(n,total)=>{}).Complete)
+            {
+                receipt.Add(new XElement("CatalogCheck",new XAttribute("verified",false)));
+                return AuditStopped;
+            }
+            code=AdrenalinPreview.FinishExtras(inf,instance);
+            receipt.Add(new XElement("HandheldComponents",new XAttribute("result",code)));
+            if(code!=0)return code;
+        }
         return CompleteRepair(code, settings, () => {
                 var d = DeviceProbe.Read();
                 return IncludesSettings(d) && d.InstanceId == instance && d.PublishedInf == inf &&
                     GoRecording.Eligible(d) && d.ComponentsReady &&
                     InstalledCatalogAudit.Check(d,(n,total)=>{}).Complete;
-            }, () => HandheldModes.ApplyVerified(instance,inf,false) == 0,
-               () => GoRecording.EnableVerified(instance,inf) == 0, receipt);
+            }, () => HandheldModes.Ensure(selected),
+               () => (AdapterPreferences.Present(selected) || AdapterPreferences.Apply(instance,inf,true)==0) &&
+            GoRecording.EnableVerified(instance,inf) == 0, receipt);
     }
 
     internal static int RunRepair(string driver, string inf, string instance, string plan)

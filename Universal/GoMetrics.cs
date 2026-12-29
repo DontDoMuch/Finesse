@@ -80,11 +80,11 @@ internal static class GoMetrics
         if (result==0) return coreCode;
         return result==3010 || result==1618 ? result : Failed;
     }
-    static void Preflight()
+    static void Preflight(bool restoring=false)
     {
         Require(new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator),"Elevation required");
         var d=DeviceProbe.Read();
-        Require(AdrenalinPreview.CanUpdate(d,d.PublishedInf,d.InstanceId),
+        Require(restoring ? d.SupportedHandheld && d.ProblemCode==0 && d.ComponentsReady && d.Driver==DeviceProbe.PreviousDriver : AdrenalinPreview.CanUpdate(d,d.PublishedInf,d.InstanceId),
             "Handheld preflight failed "+d.Driver+" software="+d.AdrenalinVerified+" components="+d.ComponentsReady);
         var acl=new DirectorySecurity();
         acl.SetAccessRuleProtection(true,false);
@@ -113,7 +113,7 @@ internal static class GoMetrics
             return output;
         }
     }
-    sealed class RestartNeeded : Exception {}
+    internal sealed class RestartNeeded : Exception {}
     static int SDK()
     {
         var a=DeviceProbe.InspectMsi(Product,Version);
@@ -254,6 +254,45 @@ internal static class GoMetrics
         Require(n==sdk && (id!=null)==audio,"Unexpected state in "+phase);
     }
     sealed class SimulatedFailure : Exception {}
+    internal static string Inventory()
+    {
+        try { return SDK()+"|"+(HasAudio()?"1":"0")+"|"+(Staged()?"1":"0"); }
+        catch(Exception ex) { Debug.WriteLine(ex); return "Unknown"; }
+    }
+
+    const string Changes=@"SOFTWARE\Finesse\ComponentChanges\";
+    // Never remove a shared component solely because a historical backup lacks it.
+    // Only a verified, Finesse-owned upgrade from the embedded predecessor can be reversed.
+    internal static bool RestoreKnown(string before, DeviceSnapshot target, long captured)
+    {
+        if (String.IsNullOrEmpty(before) || before=="Unknown") return false;
+        if (Inventory()==before) return true;
+        using(var change=Registry.LocalMachine.OpenSubKey(Changes+target.InstanceId))
+        {
+            if (change==null || (long)change.GetValue("Verified",0L)<=captured ||
+                !Object.Equals(change.GetValue("Before"),before) ||
+                !Object.Equals(change.GetValue("After"),Inventory()) ||
+                !before.StartsWith("1|",StringComparison.Ordinal) || target.Driver!=DeviceProbe.PreviousDriver)
+                return false;
+        }
+        using(var gate=new Mutex(false,@"Global\FinesseGo1Components"))
+        {
+            if(!gate.WaitOne(0))return false;
+            try
+            {
+                Preflight(true);
+                var now=DeviceProbe.Read();
+                if (now.InstanceId!=target.InstanceId || now.PublishedInf!=target.PublishedInf ||
+                    now.Driver!=target.Driver || SDK()!=2) return false;
+                try { SetSDK(1); }
+                catch(RestartNeeded){ throw; }
+                catch { if(SDK()==0) SetSDK(2); throw; }
+                return Inventory()==before;
+            }
+            finally {gate.ReleaseMutex();}
+        }
+    }
+
     static void Apply(bool simulate=false)
     {
         int before=SDK();
@@ -278,7 +317,17 @@ internal static class GoMetrics
             if(!gate.WaitOne(0))return 1618;
             try{
                 Preflight();
-                Apply();
+                var device=DeviceProbe.Read();
+                using(var change=Registry.LocalMachine.CreateSubKey(Changes+device.InstanceId))
+                {
+                    change.DeleteValue("Verified",false);
+                    change.SetValue("Before",Inventory());
+                    change.Flush();
+                    Apply();
+                    change.SetValue("After",Inventory());
+                    change.SetValue("Verified",DateTime.UtcNow.Ticks,RegistryValueKind.QWord);
+                    change.Flush();
+                }
                 return 0;
             }catch(RestartNeeded){Log("Restart required, verify state before continuing");return 3010;}
             catch(Exception ex){Log(ex.ToString());return 1;}
