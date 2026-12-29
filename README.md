@@ -1,79 +1,58 @@
-# BYOF Finesse
+# Finesse
 
-**Bring Your Own Finesse**
+Install AMD graphics drivers on supported Lenovo Legion Go handhelds running Windows 11, with or without AMD Software: Adrenalin Edition.
 
-An independent, unofficial AMD graphics driver installer for Lenovo Legion Go handhelds running Windows 11.
+**Finesse is free. All features are included.** [Donations](https://ko-fi.com/dontdomuch) are optional.
 
-## Supported hardware
+**[Download Finesse](https://github.com/DontDoMuch/Finesse/releases/latest)** · [Get help on Discord](https://discord.com/invite/PVsckVtQRu)
 
-| Handheld | Processor | Graphics shown by Finesse |
+## Install in four steps
+
+1. Install the [Microsoft Visual C++ Redistributable (x64)](https://aka.ms/vc14/vc_redist.x64.exe). Save your work and close games and Adrenalin.
+2. On the [release page](https://github.com/DontDoMuch/Finesse/releases/latest), find **Assets** and download **Finesse.exe**. [Verify the file](VERIFYING.md) before opening it.
+3. Choose **Install AMD Driver**. Select **Install with Adrenalin** or **Install driver only**, then follow the on-screen instructions.
+4. We recommend restarting Windows after installation. Reopen Finesse and select **Verify installation**.
+
+## Is my handheld supported?
+
+| Handheld | Processor | Graphics |
 | --- | --- | --- |
 | Legion Go 1 | Ryzen Z1 Extreme | Radeon 780M |
 | Legion Go S | Ryzen Z1 Extreme | Radeon 780M |
 | Legion Go 2 | Ryzen Z2 | Radeon 780M |
 | Legion Go 2 | Ryzen Z2 Extreme | Radeon 890M |
 
-## Installation
+Finesse checks your device automatically. If your exact model is missing or the check fails, stop and [ask for help](https://discord.com/invite/PVsckVtQRu).
 
-1. **Install the prerequisite:** [Microsoft Visual C++ Redistributable (x64)](https://aka.ms/vc14/vc_redist.x64.exe). Install this before running Finesse.
-2. **Download Finesse.exe** from the official [Releases](https://github.com/DontDoMuch/Finesse/releases) page. Source archives are not installers.
-3. [Verify the download](VERIFYING.md) before you **run Finesse** and follow the on-screen instructions. Allow the installation to finish.
-4. **Restart when prompted** and complete Finesse's post-restart verification.
+## Troubleshooting and recovery
 
-Allow approximately 10 minutes for installation, plus the restart and verification. Actual duration varies.
+| What do you need to do? | Choose |
+| --- | --- |
+| Check an existing setup | **Verify installation** |
+| Fix missing AMD software or features | **Install AMD Driver** → **Fix Adrenalin** |
+| Save your current setup before making changes | **Back up current setup** |
+| Go back to an earlier driver | **Restore graphics driver** |
 
-## Windows Security
+We recommend backing up before changing drivers. Keep the **Finesse** folder in Downloads. Before restoring, check what your backup includes. A driver backup alone won’t restore your Adrenalin settings.
 
-Finesse uses a self-signed BYOF publisher certificate. Windows may display an unknown publisher or SmartScreen warning. Verify the download using [Release verification](VERIFYING.md) before deciding whether to proceed.
+Choose **Restore selected driver** to keep your apps in place. If available, **Restore driver and AMD Software** can also recover matching apps and profiles. See the [release notes for your version](https://github.com/DontDoMuch/Finesse/releases).
 
-**Keep Secure Boot and antivirus protection enabled.** Test Signing and Developer Mode are not required. If antivirus detects or quarantines a specific threat, stop and contact support rather than assuming it is a false positive.
+## Windows or antivirus warnings
 
-### Smart App Control (Windows 11)
+**Keep Secure Boot and antivirus protection on.** Finesse does not require Test Signing or Developer Mode. If Windows or your antivirus blocks Finesse, stop and check the warning.
 
-Smart App Control may prevent Finesse from launching. It does not offer individual application exceptions. If it specifically blocks Finesse, first verify the official download and consult [Microsoft's Smart App Control FAQ](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions).
+Finesse uses a self-signed BYOF publisher certificate. Windows may show an unknown publisher or SmartScreen warning. Finesse may also ask to add a local driver signing certificate. Read the prompt before approving it.
 
-If you choose to turn Smart App Control off to install Finesse, use Windows Security → App & browser control → Smart App Control settings. Complete the installation and post-restart verification, then turn Smart App Control back on if your Windows version supports it. This reduces protection while it is off. Older Windows versions may require a reset or reinstall to re-enable it; check whether your version allows re-enabling before turning it off. If you cannot restore protection or are uncomfortable with the trade-off, do not proceed.
+Driver installation can involve administrator access, driver package changes, certificates and registry changes. Some antivirus products have flagged the installer. We ask vendors to review suspected false positives. Treat each alert seriously.
 
-## Security & Antivirus Detections
+- Check the [release verification instructions](VERIFYING.md). If Smart App Control blocks the app, read [Microsoft’s guidance](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions) before proceeding.
+- For an antivirus alert, [open an issue](https://github.com/DontDoMuch/Finesse/issues/new) with the vendor, detection name, Finesse version and file hash. Keep personal logs and backups private.
+- If you suspect a compromised download or vulnerability, [report it privately](https://github.com/DontDoMuch/Finesse/security/advisories/new).
 
-The Finesse team is aware that some third-party antivirus vendors may flag Finesse as potentially malicious.
+## About Finesse
 
-Graphics driver installation involves operations that may trigger heuristic and machine-learning detections, including administrative elevation, driver package modification, local certificate management, and registry changes.
+Finesse is an independent, unofficial project. AMD and Lenovo do not sponsor or endorse it. Third-party software remains subject to its own terms.
 
-The Finesse team proactively contacts affected security vendors to request manual analysis and correction of suspected false positives.
+The [installer source](Universal) is available for inspection under the [PolyForm Noncommercial License 1.0.0](LICENSE). Use the [official releases](https://github.com/DontDoMuch/Finesse/releases) for installation. [Release verification](VERIFYING.md) identifies the exact source for the published executable.
 
-You can independently review Finesse using the following resources.
-
-- [Publicly available source code](Source) for inspection.
-- [Automated build verification](https://github.com/DontDoMuch/Finesse/actions) through GitHub Actions.
-- [SHA-256 checksums](https://github.com/DontDoMuch/Finesse/releases) provided with official releases.
-- [Release verification instructions](VERIFYING.md) and certificate information in the release notes.
-
-**Keep antivirus protection and Secure Boot enabled.** Finesse does not require Windows Test Signing.
-
-**Suspect a vulnerability or a compromised download?** [Report it privately](https://github.com/DontDoMuch/Finesse/security/advisories/new). See our [security policy](SECURITY.md) for response times, supported versions and certificate recovery.
-
-For an antivirus alert alone, stop the installation and [open an issue](https://github.com/DontDoMuch/Finesse/issues/new). Please include the following details.
-
-- Antivirus vendor
-- Detection name
-- Finesse version
-- File SHA-256, if available
-
-We encourage independent verification and take all security reports seriously.
-
-## Help & support
-
-Need help with installation or compatibility? Join the [**BYOF Discord**](https://discord.com/invite/J2wBRCXzN7).
-
-## Source & transparency
-
-Finesse is source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE), not an OSI-approved open-source license. Source is provided for inspection and auditing. The supported installation method is the official precompiled executable, not source builds or CI artifacts.
-
-[Source](Source) · [Security policy](SECURITY.md) · [Release verification](VERIFYING.md) · [Contributing](CONTRIBUTING.md) · [License](LICENSE)
-
-Third-party AMD and Lenovo software remains subject to its respective rights and terms.
-
----
-
-*Finesse is an independent, unofficial project and is not affiliated with AMD or Lenovo.*
+[Security policy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Build checks](https://github.com/DontDoMuch/Finesse/actions)

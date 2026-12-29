@@ -128,7 +128,7 @@ internal static class Program
 
 internal sealed class PreviewForm : Form
 {
-    private const string DiscordInvite = "https://discord.gg/PVsckVtQRu";
+    private const string DiscordInvite = "https://discord.com/invite/PVsckVtQRu";
     private static readonly Color Background = Color.FromArgb(20, 17, 31);
     private static readonly Color PanelColor = Color.FromArgb(32, 26, 46);
     private static readonly Color TextColor = Color.FromArgb(246, 239, 255);
