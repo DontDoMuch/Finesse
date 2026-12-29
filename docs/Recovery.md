@@ -1,6 +1,6 @@
 # Backups and Adrenalin settings
 
-[Return to the installation guide](../README.md) · [Get help](https://discord.com/invite/J2wBRCXzN7)
+[Return to the installation guide](../README.md#install-in-four-steps) · [Get help](https://discord.com/invite/PVsckVtQRu)
 
 This guide describes the development branch. Check the [release notes](https://github.com/DontDoMuch/Finesse/releases) for the version you installed.
 
