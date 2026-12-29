@@ -2454,21 +2454,64 @@ internal sealed class PreviewForm : Form
         finally{ exportingBackup=false; if(!IsDisposed) SetActions(backToSummary); }
     }
 
+    private bool ConfirmRecordingRate(string question, out int fps, out bool landscape)
+    {
+        fps = 0;
+        landscape = false;
+        using (var form = new Form { Text = "Recording defaults", StartPosition = FormStartPosition.CenterParent,
+            MinimizeBox = false, MaximizeBox = false, ShowInTaskbar = false, Font = SystemFonts.MessageBoxFont,
+            BackColor = BackColor, ForeColor = ForeColor })
+        {
+            int h = form.Font.Height;
+            var area = Screen.FromControl(this).WorkingArea;
+            form.ClientSize = new Size(Math.Min(43*h, area.Width - 4*h), Math.Min(29*h, area.Height - 5*h));
+            var body = new TextBox { ReadOnly = true, Multiline = true, Text = question, Dock = DockStyle.Fill,
+                ScrollBars = ScrollBars.Vertical, BackColor = BackColor, ForeColor = ForeColor, BorderStyle = BorderStyle.None };
+            var label = new Label { Text = "Recording target", Dock = DockStyle.Top, Height = 2*h };
+            var rates = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top };
+            rates.Items.AddRange(new object[] { "Keep current", "30 FPS", "60 FPS", "120 FPS (experimental, account-wide)", "144 FPS (experimental, account-wide)" });
+            rates.SelectedIndex = 0;
+            var wide = new CheckBox { Text = "Use in-game resolution and landscape capture", Dock = DockStyle.Top, Height = 3*h };
+            var hint = new Label { Text = "Turn off Record Desktop and replay first. AMD's FPS menu may stay blank. Select 30 or 60 to remove the Finesse FPS override.",
+                Dock = DockStyle.Top, Height = 5*h };
+            rates.SelectedIndexChanged += delegate {
+                wide.Enabled = rates.SelectedIndex < 3;
+                wide.Checked = !wide.Enabled;
+                hint.Text = wide.Enabled ? "Turn off Record Desktop and replay first. Select 30 or 60 to remove the Finesse FPS override." :
+                    "All profiles use this target. Switches to Custom AV1, 15 Mbps, 60 FPS base and in-game resolution. Gameplay FPS can drop sharply. AMD may show a blank rate.";
+            };
+            var bottom = new Panel { Dock = DockStyle.Bottom, Height = 15*h };
+            var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 3*h, FlowDirection = FlowDirection.RightToLeft };
+            var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Size = new Size(8*h, 2*h), BackColor = BackColor };
+            var apply = new Button { Text = "Apply", DialogResult = DialogResult.OK, Size = cancel.Size, BackColor = Color.FromArgb(86,60,140), ForeColor = Color.White };
+            buttons.Controls.AddRange(new Control[] {cancel, apply});
+            bottom.Controls.AddRange(new Control[] {hint, wide, rates, label, buttons});
+            form.Padding = new Padding(h);
+            form.Controls.AddRange(new Control[] {body, bottom});
+            form.CancelButton = cancel;
+            form.AcceptButton = cancel;
+            if(form.ShowDialog(this) != DialogResult.OK) return false;
+            landscape = wide.Checked;
+            fps = new[] {0,30,60,120,144}[rates.SelectedIndex];
+            return true;
+        }
+    }
+
     private async Task RecordingDefaultsAsync()
     {
         var current = snapshot;
         if (current == null || exportingBackup) return;
         const string title = "Recording defaults";
-        if (MessageBox.Show(this, "Enable Record & Stream on this Go 1 for all users?\r\n\r\n" +
-            "For your account, Finesse fills in missing settings for AV1, in-game resolution and landscape capture. " +
-            "Existing choices are preserved. Use AVC in Adrenalin for exact 1600 x 1000 output.\r\n\r\n" +
-            "Close games and stop recording first. This does not start recording or enable Instant Replay. Restart Windows afterward.",
-            title, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+        int fps;
+        bool landscape;
+        if (!ConfirmRecordingRate("Enable Record & Stream support for all users? Close games and Adrenalin. Turn off desktop capture, replay, GIF, camera and microphone first.\r\n\r\n" +
+            "Your account gets missing AV1, resolution and landscape defaults. No capture starts. 30 or 60 FPS sets the active profile and removes a Finesse override. Other preset changes remain. Restart Windows afterward.",
+            out fps, out landscape)) return;
         exportingBackup = true;
         SetActions();
         try
         {
-            await Task.Run(() => GoRecording.Configure(current));
+            await Task.Run(() => GoRecording.Configure(current, fps, landscape));
             if (IsDisposed) return;
             choiceHeading.Text = title;
             choiceDescription.Text = "Recording settings saved. Restart Windows, then check Record & Stream in Adrenalin.";
@@ -2566,7 +2609,7 @@ internal sealed class PreviewForm : Form
             if (!IsDisposed)
             {
                 packageProgress.Visible = packageTransfer.Visible = false;
-                if (offerPreferences && current.AdrenalinVerified && current.Profile == "Legion Go 1")
+                if (offerPreferences && GoRecording.Eligible(current))
                     SetActions(applyPreferences, displayModes, recordingDefaults, backToSummary);
                 else if (offerPreferences) SetActions(applyPreferences, displayModes, backToSummary);
                 else SetActions(backToSummary);

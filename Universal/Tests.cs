@@ -662,10 +662,72 @@ internal static class Tests
         Equal(false, InstallSession.Allowed(0, InstallSession.Step.Recording, 3));
         Equal(false, InstallSession.Allowed(InstallSession.Step.Stage, InstallSession.Step.Recording, 2));
         foreach (var model in DeviceProfile.Supported)
-            Equal(model.Suffix == "Go1", GoRecording.Target(model.HardwareId + @"\x", "Legion Go 8APU1", "AMD Ryzen Z1 Extreme"));
-        var goId = DeviceProfile.Supported.First(m => m.Suffix == "Go1").HardwareId + @"\x";
-        Equal(false, GoRecording.Target(goId, "Legion Go 8APU1", "AMD Ryzen Z1"));
-        Equal(false, GoRecording.Target(goId, "Other", "AMD Ryzen Z1 Extreme"));
+        {
+            var device = new DeviceSnapshot { WindowsSupported=true, Matches=1, Profile=model.Name,
+                InstanceId=model.HardwareId + @"\x", Driver=DeviceRules.Target, ProblemCode=0, AdrenalinVerified=true };
+            Equal(true,GoRecording.Eligible(device));
+            device.Matches=2; Equal(false,GoRecording.Eligible(device)); device.Matches=1;
+            device.MsiIssue="unknown"; Equal(false,GoRecording.Eligible(device)); device.MsiIssue=null;
+            device.AdrenalinVerified=false; Equal(false,GoRecording.Eligible(device)); device.AdrenalinVerified=true;
+            device.Profile="other"; Equal(false,GoRecording.Eligible(device));
+            foreach (string preset in new[] {"Low","Medium","High","Custom"})
+            {
+                var fpsPrefs = new System.Collections.Generic.Dictionary<string,object>();
+                Func<string,object> read = k => fpsPrefs.ContainsKey(k) ? fpsPrefs[k] : null;
+                Action<string,object> write = (k,v) => { if(v==null) fpsPrefs.Remove(k); else fpsPrefs[k]=v; };
+                Func<string> active = () => read("UserProfileApuFile") as string ?? preset;
+                GoRecording.ApplyRate(0,active,read,write);
+                Equal(0,fpsPrefs.Count);
+                GoRecording.ApplyRate(30,active,read,write);
+                Equal(30,read(GoRecording.RateKey(preset)));
+                fpsPrefs.Clear();
+                foreach (int rate in new[] {120,144})
+                {
+                    for (int failure=1; failure<=9; failure++)
+                    {
+                        int count=0;
+                        bool failed=false;
+                        try {
+                            GoRecording.ApplyRate(rate,active,read,(k,v) => {
+                                write(k,v);
+                                if (failure <= 8 && ++count == failure) throw new System.IO.IOException();
+                            },true,() => { throw new System.IO.IOException(); });
+                        } catch (System.IO.IOException) { failed=true; }
+                        Equal(true,failed);
+                        Equal(0,fpsPrefs.Count);
+                    }
+                }
+                fpsPrefs["FinesseOverride120"]=1;
+                fpsPrefs["OverrideEncodeFps"]=120;
+                foreach (int rate in new[] {144,120,144})
+                {
+                    GoRecording.ApplyRate(rate,active,read,write,true);
+                    Equal(false,fpsPrefs.ContainsKey("FinesseOverride120"));
+                    Equal(rate,read("OverrideEncodeFps"));
+                    Equal(rate,read("FinesseOverrideFps"));
+                    Equal(60,read("FileCustomFrameRate"));
+                    Equal("Custom",active());
+                    Equal("AV1",read("FileEncoderType"));
+                    Equal(15000,read("FileCustomBitrate"));
+                    Equal("InGame",read("FileCustomResolution"));
+                    Equal(0,read("UsePrivatePrimaryForDWM"));
+                    GoRecording.ApplyRate(rate,active,read,(k,v)=>{throw new Exception("repeat write");},true);
+                }
+                GoRecording.ApplyRate(60,active,read,write);
+                Equal(false,fpsPrefs.ContainsKey("OverrideEncodeFps"));
+                Equal(false,fpsPrefs.ContainsKey("FinesseOverrideFps"));
+                fpsPrefs["OverrideEncodeFps"]=120;
+                foreach(int rate in new[] {30,60,120,144})
+                {
+                    bool blocked=false;
+                    try { GoRecording.ApplyRate(rate,active,read,write,true); }
+                    catch(System.IO.IOException) { blocked=true; }
+                    Equal(true,blocked);
+                    Equal(120,read("OverrideEncodeFps"));
+                }
+            }
+            Console.WriteLine("PASS recording targets " + model.Name);
+        }
         var dvr = new System.Collections.Generic.Dictionary<string,object>();
         Func<string,object> readDvr = k => dvr.ContainsKey(k) ? dvr[k] : null;
         Action<string,object> writeDvr = (k,v) => { if (v == null) dvr.Remove(k); else dvr[k] = v; };

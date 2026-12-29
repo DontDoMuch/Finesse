@@ -23,7 +23,13 @@ On an already current device choose Install AMD Driver, Install driver only, the
 After **Check current Driver Store catalogs** succeeds, the following optional controls are available on eligible devices. Restart Windows after applying changes.
 
 - **Display resolutions** applies a profile for the internal panel or restores the saved list. The Legion Go 1 profile includes 1280×800, 1600×1000, 1920×1200 and 2560×1600. The supported Go S and Go 2 profiles include the first three resolutions. Finesse leaves unrecognized custom lists alone.
-- **Recording defaults** requires a verified Adrenalin installation on the Legion Go 1 with Ryzen Z1 Extreme. Close games and disable capture and replay first. Finesse enables recording support and fills missing preferences for AV1, in-game resolution and landscape capture. Existing choices are preserved. The action does not start recording or enable Instant Replay, desktop capture, the microphone or the camera.
+- **Recording defaults** requires verified Adrenalin on the Legion Go 1 or Go S with Z1 Extreme, or Go 2 with Z2 or Z2 Extreme. Close games and Adrenalin and turn off capture, replay, GIF, microphone and camera first. The capability applies to the adapter. Preferences apply to the signed-in account. Finesse starts no capture.
+
+**Keep current** leaves the recording rate alone and fills missing AV1, low-profile resolution and landscape defaults. The optional landscape checkbox sets the active resolution to InGame. **30 or 60 FPS** sets the active profile and clears only a matching Finesse override. It leaves the other preset changes in place. Note your previous preferences before switching.
+
+**120 and 144 FPS** are experimental recording and Instant Replay targets. Both select Custom AV1 at 15 Mbps with in-game resolution and landscape capture. The base rate stays at 60 FPS and OverrideEncodeFps sets the target across this account’s profiles. Directly setting the base to 144 produced no files during testing. Adrenalin can show a blank rate. Restart Windows and check an exported clip. These options do not change the display refresh rate or increase game FPS.
+
+Only the Go 1 has physical test coverage. In one Gears 5 benchmark per target at 2560×1600 capture, gameplay averaged 50 FPS at 120 and 46.6 FPS at 144 versus 96.05 FPS across two baseline runs. The 144 target yielded about 140 encoded FPS. Results vary by workload and resolution.
 
 At 1600×1000, AV1 may pad the video to 1600×1008. Select AVC (H.264) in Adrenalin if exact dimensions are required.
 

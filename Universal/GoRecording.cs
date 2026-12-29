@@ -9,21 +9,10 @@ internal static class GoRecording
     private const string Capability = "091577a6-b219-4adf-a77f-9effa5a8dbf2";
     private const string Profile = @"SOFTWARE\AMD\DVR";
 
-    internal static bool Target(string instance, string family, string cpu)
-    {
-        var model = DeviceRules.Profile(instance ?? "");
-        return model != null && model.Suffix == "Go1" && (family ?? "").Trim() == "Legion Go 8APU1"
-            && (cpu ?? "").Trim() == "AMD Ryzen Z1 Extreme";
-    }
-
     internal static bool Eligible(DeviceSnapshot device)
     {
-        if (device == null || !device.WindowsSupported || device.Matches != 1 || device.ProblemCode != 0 ||
-            !device.AdrenalinVerified || !DeviceRules.DriverMatches(device.Driver) ||
-            device.Profile != "Legion Go 1") return false;
-        return Target(device.InstanceId,
-            Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\BIOS", "SystemFamily", null) as string,
-            Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString", null) as string);
+        return device != null && device.SupportedHandheld && device.ProblemCode == 0 &&
+            device.AdrenalinVerified && device.MsiIssue == null && DeviceRules.DriverMatches(device.Driver);
     }
 
     private static object Read(RegistryKey key, string name)
@@ -68,26 +57,128 @@ internal static class GoRecording
         }
     }
 
-    internal static void Configure(DeviceSnapshot device)
+    internal static string RateKey(string profile)
     {
-        if (!Eligible(device)) throw new InvalidOperationException("Check the current Go 1 driver and Adrenalin installation.");
+        switch (profile)
+        {
+            case "Low": case "Medium": case "High": return "File" + profile + "ApuFrameRate";
+            case "Custom": return "FileCustomFrameRate";
+            default: throw new IOException("Unknown AMD recording profile. Check Record & Stream.");
+        }
+    }
+
+    internal static void ApplyRate(int fps, Func<string> active, Func<string,object> read, Action<string,object> write, bool landscape = false, Action finish = null)
+    {
+        if (fps == 0 && !landscape) { if (finish != null) finish(); return; }
+        if (fps != 0 && fps != 30 && fps != 60 && ((fps != 120 && fps != 144) || !landscape)) throw new ArgumentOutOfRangeException("fps");
+        bool high = fps == 120 || fps == 144;
+        string rate = RateKey(high ? "Custom" : active());
+        var wanted = new Dictionary<string,object>();
+        if (landscape)
+        {
+            wanted[rate.Replace("FrameRate","Resolution")] = "InGame";
+            wanted["UsePrivatePrimaryForDWM"] = 0;
+        }
+        const string marker = "FinesseOverrideFps";
+        const string legacy = "FinesseOverride120";
+        const string global = "OverrideEncodeFps";
+        var owner = read(marker);
+        var previous = read(legacy);
+        var current = read(global);
+        bool migrate = owner == null && Object.Equals(previous,1) && Object.Equals(current,120);
+        bool owned = migrate || (previous == null && Object.Equals(owner,current) &&
+            (Object.Equals(current,120) || Object.Equals(current,144)));
+        if (fps != 0 && !owned && (owner != null || previous != null || current != null))
+            throw new IOException("Existing FPS override detected. No override was changed.");
+        if (fps != 0 && migrate) wanted[legacy] = null;
+        if (high)
+        {
+            // AMD needs a normal base rate. A direct 144 FPS profile can produce no files.
+            wanted["FileEncoderType"] = "AV1";
+            wanted["FileCustomBitrate"] = 15000;
+            wanted[rate] = 60;
+            wanted["UserProfileApuFile"] = "Custom";
+            wanted[marker] = fps;
+            wanted[global] = fps;
+        }
+        else if (fps != 0)
+        {
+            wanted[rate] = fps;
+            if (owned) { wanted[global] = null; wanted[marker] = null; }
+        }
+        var old = new Dictionary<string,object>();
+        foreach (var pair in wanted)
+        {
+            var v = read(pair.Key);
+            if (v != null && v.GetType() != (pair.Value ?? 0).GetType()) throw new IOException("Unexpected type for " + pair.Key);
+            old[pair.Key] = v;
+        }
+        if (fps != 0 && (!Object.Equals(read(marker), owner) || !Object.Equals(read(legacy), previous) ||
+            !Object.Equals(read(global), current))) throw new IOException("Recording override changed.");
+        var changed = new Stack<string>();
+        try
+        {
+            foreach (var pair in wanted)
+            {
+                if (Object.Equals(old[pair.Key],pair.Value)) continue;
+                if (!Object.Equals(read(pair.Key),old[pair.Key])) throw new IOException("Recording settings changed.");
+                changed.Push(pair.Key);
+                write(pair.Key,pair.Value);
+            }
+            if (RateKey(active()) != rate) throw new IOException("Recording profile changed.");
+            foreach (var pair in wanted)
+                if (!Object.Equals(read(pair.Key),pair.Value)) throw new IOException("Check " + pair.Key);
+            if (finish != null) finish();
+        }
+        catch (Exception failure)
+        {
+            var errors = new List<Exception> {failure};
+            foreach (string key in changed)
+            {
+                try {
+                    if (Object.Equals(read(key),wanted[key])) write(key,old[key]);
+                    if (!Object.Equals(read(key),old[key])) throw new IOException("Check restoration for " + key);
+                } catch (Exception ex) { errors.Add(ex); }
+            }
+            if (errors.Count > 1) throw new AggregateException(errors);
+            throw;
+        }
+    }
+
+    internal static void Configure(DeviceSnapshot device, int fps, bool landscape)
+    {
+        if (!Eligible(device)) throw new InvalidOperationException("Check the display driver and Adrenalin installation.");
+        using (var defaults = Registry.LocalMachine.OpenSubKey(Profile))
         using (var key = Registry.CurrentUser.OpenSubKey(Profile, true))
         {
             if (key == null) throw new IOException("Open Adrenalin once, close it and retry.");
             foreach (string name in new[] { "DesktopRecordingEnabled", "InstantReplayEnabled", "InGameReplayEnabled",
                 "InstantGifEnabled", "CameraEnabled", "AudioInputCaptureEnabled" })
             {
-                var value = Read(key, name);
+                var value = Read(key, name) ?? (defaults == null ? null : Read(defaults, name));
                 if (value != null && !Object.Equals(value, 0))
                     throw new IOException("Turn off capture and replay before applying recording defaults. Check " + name + ".");
             }
-            ApplyDefaults(name => Read(key, name), (name, value) => {
+            Action<string,object> write = (name, value) => {
                 if (value == null) key.DeleteValue(name, false);
                 else key.SetValue(name, value, value is int ? RegistryValueKind.DWord : RegistryValueKind.String);
-            }, () => {
-                using (var session = new InstallSession())
-                    return session.Run(InstallSession.Step.Recording, device.InstanceId, device.PublishedInf);
-            });
+            };
+            if (fps != 0 && defaults != null && Read(defaults,"OverrideEncodeFps") != null)
+                throw new IOException("A machine-wide recording override is already configured.");
+            Func<string,object> read = name => {
+                object value = Read(key,name);
+                bool text = name.EndsWith("Resolution",StringComparison.Ordinal) ||
+                    name == "FileEncoderType" || name == "UserProfileApuFile";
+                if (value != null && key.GetValueKind(name) != (text ? RegistryValueKind.String : RegistryValueKind.DWord))
+                    throw new IOException("Unexpected registry type for " + name);
+                return value;
+            };
+            ApplyRate(fps, () => (read("UserProfileApuFile") ??
+                (defaults == null ? null : Read(defaults,"UserProfileApuFile"))) as string,
+                read, write, landscape, () => ApplyDefaults(read, write, () => {
+                    using (var session = new InstallSession())
+                        return session.Run(InstallSession.Step.Recording, device.InstanceId, device.PublishedInf);
+                }));
         }
     }
 
