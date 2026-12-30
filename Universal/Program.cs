@@ -610,7 +610,7 @@ internal sealed class PreviewForm : Form
                     ? Strings.Get("olderProfile")
                     : String.Format(Strings.Get("driverChange"),
                     device.Driver ?? Strings.Get("unknown"), DeviceRules.Target);
-                var continueDriver = ActionButton(Strings.Get("only"), true);
+                var continueDriver = ActionButton(Strings.Get(current.NeedsProfileUpdate ? "continueSetup" : "only"), true);
                 continueDriver.Click += (sender, args) =>
                 {
                     ReviewBackup();
@@ -641,11 +641,11 @@ internal sealed class PreviewForm : Form
                     if(!ready)
                     {
                         choiceHeading.Text=Strings.Get("featuresReview");
-                    choiceDescription.Text=Strings.Get("featureWork");
-                    var update=ActionButton(Strings.Get("updateFeatures"),true);
-                    update.Click+=async (sender,args)=>await UpdateExistingAsync(device);
-                        SetActions(update,auditInstalledCatalogs,backToSummary);
-                        FitActions(actions,new[]{update,auditInstalledCatalogs,backToSummary});
+                        choiceDescription.Text=Strings.Get("featureWork");
+                        var finishSetup=ActionButton(Strings.Get("continueSetup"),true);
+                        finishSetup.Click+=async (sender,args)=>await UpdateExistingAsync(device);
+                        SetActions(finishSetup,auditInstalledCatalogs,backToSummary);
+                        FitActions(actions,new[]{finishSetup,auditInstalledCatalogs,backToSummary});
                         return;
                     }
                     choiceDescription.Text+=" "+Strings.Get("featuresReady");

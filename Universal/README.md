@@ -36,7 +36,7 @@ On an already current device choose Install AMD Driver, Install driver only, the
 
 On supported handhelds, installing or updating Adrenalin 26.12.1 includes the 16:10 display profile and Record & Stream support. **Fix Adrenalin** shows the package plan on the main installer page and runs the same setup after repair. There is no separate recording dialog. Close games and AMD Software before installing. Use the built-in panel at native resolution for display setup.
 
-- **Update existing installation** checks Ryzen Master SDK, AMD Streaming Audio and recording support. Close AMD Software and stop noise suppression before updating.
+- Already on 26.12.1? Choose **Install AMD Driver** then **Install with Adrenalin**. If Finesse offers **Continue setup**, review the proposed changes and keep the recommended backup. Finesse can refresh an older device profile while keeping verified AMD Software, or finish missing display, recording, audio and metrics setup. Stop recording, replay and noise suppression and close AMD Software first. If all checks pass, no further setup is offered.
 - **Display resolutions** remains available under **Check current Driver Store catalogs** to restore the previous display list. The Go 1 profile includes 1280×800, 1600×1000, 1920×1200 and 2560×1600. The Go S and Go 2 profiles include the first three resolutions. Unrecognized custom lists are preserved.
 - **Record & Stream** is enabled for the verified adapter. Finesse fills missing AV1, in-game resolution and landscape preferences for the interactive account. Existing choices, including previous FPS overrides, are preserved. Setup does not start recording or enable desktop capture, replay, microphone or camera.
 

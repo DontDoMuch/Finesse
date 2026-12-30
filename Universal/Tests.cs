@@ -927,7 +927,7 @@ internal static class Tests
             var activationText = String.Format(Strings.Get("activateDetails"), "26.11.2", "old.inf", "26.12.1", "new.inf");
             foreach (var detail in new[] { "26.11.2", "old.inf", "26.12.1", "new.inf" })
                 Equal(true, activationText.Contains(detail));
-            foreach (var key in new[] { "checkMedia", "checkCurrent", "driverPresent", "olderProfile", "driverChange", "appsPresent", "repairNeeded", "repairReason", "mediaFailed", "currentFailed", "prepareRecovery", "downloadRecovery", "prepareFiles", "recoveryFailed", "blockedBy", "installedVersion", "reviewReplacement", "conflictHelp", "verifyRecovery", "waitMsi", "registrationChanged", "reviewAgain", "softwareFailed", "msiBusy", "msiFatal", "softwareStopped", "checkStage", "activeAlready", "stageHint", "activeOK", "afterBootOK", "applyUpdate", "offerSoftware", "activationCancel", "activationFail", "receiptError", "noMedia", "savedApps", "alreadyMatches", "restoreWarning", "restoreAppsWarning", "driverOnlyBackup", "checkHealth", "restoreWorking", "restoreWait", "restartRestore", "resumeRestore", "savingRecovery", "restoreChecking", "verifyVersion", "restoreOK", "restoreFailed", "restoreCancelled", "restoreStopped", "restoreApps", "windowFailed", "restoredApps", "windowOK", "windowCheck", "partialRestore", "settingsPartial", "gameSkipped", "recoveryPath" })
+            foreach (var key in new[] { "checkMedia", "checkCurrent", "driverPresent", "continueSetup", "olderProfile", "driverChange", "appsPresent", "repairNeeded", "repairReason", "mediaFailed", "currentFailed", "prepareRecovery", "downloadRecovery", "prepareFiles", "recoveryFailed", "blockedBy", "installedVersion", "reviewReplacement", "conflictHelp", "verifyRecovery", "waitMsi", "registrationChanged", "reviewAgain", "softwareFailed", "msiBusy", "msiFatal", "softwareStopped", "checkStage", "activeAlready", "stageHint", "activeOK", "afterBootOK", "applyUpdate", "offerSoftware", "activationCancel", "activationFail", "receiptError", "noMedia", "savedApps", "alreadyMatches", "restoreWarning", "restoreAppsWarning", "driverOnlyBackup", "checkHealth", "restoreWorking", "restoreWait", "restartRestore", "resumeRestore", "savingRecovery", "restoreChecking", "verifyVersion", "restoreOK", "restoreFailed", "restoreCancelled", "restoreStopped", "restoreApps", "windowFailed", "restoredApps", "windowOK", "windowCheck", "partialRestore", "settingsPartial", "gameSkipped", "recoveryPath" })
             {
                 var message = Strings.Get(key);
                 Equal(true, !String.IsNullOrWhiteSpace(message));
@@ -1985,7 +1985,19 @@ internal static class Tests
                         .Invoke(form,new object[]{matching,true});
                     PumpUntil(()=>review.IsCompleted);
                     review.GetAwaiter().GetResult();
-                    Equal(!present,actions.Controls.OfType<Button>().Any(x=>x.Text==Strings.Get("updateFeatures")));
+                    if (present) CheckButtons(actions, "catalogAuditAction", "back");
+                    else CheckButtons(actions, "continueSetup", "catalogAuditAction", "back");
+                }
+                if (!DeviceProfile.IsNative(supported.Name))
+                {
+                    matching.NeedsProfileUpdate = true;
+                    review = (System.Threading.Tasks.Task)typeof(PreviewForm).GetMethod("ReviewAdrenalinAsync", field)
+                        .Invoke(form, new object[] { matching, true });
+                    PumpUntil(() => review.IsCompleted);
+                    review.GetAwaiter().GetResult();
+                    Equal(Strings.Get("olderProfile"), explanation.Text);
+                    CheckButtons(actions, "continueSetup", "back");
+                    matching.NeedsProfileUpdate = false;
                 }
             }
             matching.InstanceId="fixture";
