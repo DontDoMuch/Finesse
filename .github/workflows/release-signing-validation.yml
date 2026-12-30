@@ -24,7 +24,8 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $dest = Join-Path $env:RUNNER_TEMP 'Finesse-Signing-Unsigned'
-          dotnet publish Source/src/Finesse.WindowsHost/Finesse.WindowsHost.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishReadyToRun=false -p:PublishTrimmed=false -p:DebugType=None --output $dest
+          # Match the signed release version only on this disposable test host.
+          dotnet publish Source/src/Finesse.WindowsHost/Finesse.WindowsHost.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishReadyToRun=false -p:PublishTrimmed=false -p:DebugType=None -p:Version=26.12.1 -p:FileVersion=26.12.1.0 --output $dest
           if ($LASTEXITCODE -ne 0) { throw 'Unsigned publish failed.' }
       - name: Exercise disposable signing identity and reject tampering
         shell: powershell
