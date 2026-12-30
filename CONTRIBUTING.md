@@ -2,6 +2,12 @@
 
 Thank you for helping improve compatibility and transparency.
 
+## Branches and releases
+
+Start short-lived `feature/*` branches from `development` and target `development` with pull requests. Promote tested changes to `main` through a reviewed pull request. Only successful push or manual builds from `main` can supply release evidence. Approval is a separate manual step.
+
+To inspect a branch as it stood before consolidation, fetch tags and use `git switch --detach refs/tags/archive/20261230/<former-branch>`. The archive tags preserve branch history. Use the exact source commit in the release verification instructions when checking a published executable.
+
 ## What to contribute
 
 Code, tests, hardware evidence with personal details removed, build reproducibility improvements, and docs are welcome. For implementation work, open an issue or pull request describing the exact AMD driver release, handheld model and hardware ID, expected behavior, observed behavior, and how to reproduce.

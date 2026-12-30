@@ -43,7 +43,8 @@ Protected invariants remain: exact three device profiles, 26.11.1 original-file 
 ```powershell
 git clone https://github.com/DontDoMuch/Finesse.git
 cd Finesse
-git switch m195-public-build-ci-foundation
+git fetch origin --tags
+git switch --detach refs/tags/archive/20261230/m195-public-build-ci-foundation
 dotnet run --project Source/test/Finesse.Compatibility.OfflineTests/Finesse.Compatibility.OfflineTests.csproj --configuration Release
 ```
 

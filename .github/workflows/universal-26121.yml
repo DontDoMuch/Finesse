@@ -2,10 +2,10 @@ name: Universal 26.12.1 unsigned Windows build
 on:
   workflow_dispatch:
   push:
-    branches: [release/26.12.1-universal, main]
-    paths: ['Universal/**', 'Release/Test-CatalogAudit.ps1', '.github/workflows/universal-26121.yml']
+    branches: [main, development, 'development/**', 'feature/**']
+    paths: ['Universal/**', 'Release/Test-CatalogAudit.ps1', '.github/workflows/universal-26121.yml', '.github/workflows/attest-universal-26121.yml']
   pull_request:
-    paths: ['Universal/**', 'Release/Test-CatalogAudit.ps1', '.github/workflows/universal-26121.yml']
+    paths: ['Universal/**', 'Release/Test-CatalogAudit.ps1', '.github/workflows/universal-26121.yml', '.github/workflows/attest-universal-26121.yml']
 permissions:
   contents: read
 jobs:
@@ -62,7 +62,7 @@ jobs:
           [ordered]@{
             Schema='Finesse.IndependentUnsignedBuild.v1'
             Event=$env:GITHUB_EVENT_NAME
-            ReleaseEligibleSource=($env:GITHUB_EVENT_NAME -in @('push','workflow_dispatch') -and $env:GITHUB_REF -in @('refs/heads/main','refs/heads/release/26.12.1-universal'))
+            ReleaseEligibleSource=($env:GITHUB_EVENT_NAME -in @('push','workflow_dispatch') -and $env:GITHUB_REF -ceq 'refs/heads/main')
             SourceCommit=$env:GITHUB_SHA
             Signed=$false
             CatalogRegression='Finesse.DualCatalog.v1'

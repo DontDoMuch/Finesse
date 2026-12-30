@@ -2,7 +2,7 @@
 
 ## Immutable functional baseline (2026-12-01)
 
-- Source commit: `21cd2e83e7667224fa7cfd585c04f3759e8bfc8f`; frozen branch `baseline/26.11.1-integrated-go1`. The earlier physical baseline remains separate.
+- Source commit: `21cd2e83e7667224fa7cfd585c04f3759e8bfc8f`; branch history preserved at `refs/tags/archive/20261230/baseline/26.11.1-integrated-go1`. The earlier physical baseline remains separate.
 - Unsigned hardware-test executable: 116,937,486 bytes, SHA-256 `5F166B0B3CD22814D411028BD4BF57A73E899410CB4D29F46D835D5BB126E8BF`. [CI run](https://github.com/DontDoMuch/Finesse/actions/runs/46703515613), [artifact](https://github.com/DontDoMuch/Finesse/actions/runs/46703515613/artifacts/15517950647) (retention-limited, keep local copy). Two source trees on the same runner matched.
 - Operator-uploaded evidence ZIP: transaction 922b93ddd0cd4f2c88e62ec9f12fcfde, SHA-256 `13A3222A7518EED64821479573F1C39275857123B6BA32751E05CBF64A90178D`. ZIP CRC and all 32 manifest member sizes and hashes independently verified. Separate sidecar not supplied. Raw private logs not committed.
 - Secondary Windows 11 Legion Go 1: reset from 32.0.32015.16001 to OEM 32.0.23044.19/oem7.inf, Code 0, Secure Boot ON; 124 original files exported. Installed 32.0.32015.16001/oem9.inf, first postboot Code 0, AMD Software present, no recovery or additional reboot requested. 194 AMD source files verified. Four independent catalog counters each 14/14; DriverStore mapping and dual trust confirmed preboot.
