@@ -64,7 +64,7 @@ We encourage independent verification and take all security reports seriously.
 
 ## Help & support
 
-Need help with installation or compatibility? Join the [**BYOF Discord**](https://discord.com/invite/J2wBRCXzN7).
+Need help with installation or compatibility? Join the [**BYOF Discord**](https://discord.com/invite/PVsckVtQRu).
 
 ## Source & transparency
 
