@@ -909,6 +909,10 @@ internal static class Tests
 
     private static void CheckLanguages()
     {
+        var rows = (string[][])typeof(Strings).GetField("Messages", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+        foreach (var group in rows.GroupBy(row => row[0]))
+            if (group.Count() != 1) throw new Exception("Duplicate message key: " + group.Key);
+        Console.WriteLine("PASS unique message keys");
         foreach (string culture in new[] { "en-US", "ko-KR", "ru-RU", "fr-FR", "de-DE", "it-IT", "es-MX" })
         {
             Console.WriteLine("Checking preview layout and workflow for " + culture);
@@ -923,7 +927,7 @@ internal static class Tests
             var activationText = String.Format(Strings.Get("activateDetails"), "26.11.2", "old.inf", "26.12.1", "new.inf");
             foreach (var detail in new[] { "26.11.2", "old.inf", "26.12.1", "new.inf" })
                 Equal(true, activationText.Contains(detail));
-            foreach (var key in new[] { "checkMedia", "checkCurrent", "driverPresent", "olderProfile", "driverChange", "appsPresent", "repairNeeded", "repairReason", "mediaFailed", "currentFailed", "prepareRecovery", "downloadRecovery", "prepareFiles", "recoveryFailed", "blockedBy", "installedVersion", "reviewReplacement", "conflictHelp", "verifyRecovery", "waitMsi", "registrationChanged", "reviewAgain", "softwareFailed", "msiBusy", "msiFatal", "softwareStopped", "checkStage", "activeAlready", "stageHint", "activeOK", "afterBootOK", "applyUpdate", "offerSoftware", "activationCancel", "activationFail", "receiptError", "noMedia", "savedApps", "alreadyMatches", "restoreWarning", "restoreAppsWarning", "driverOnlyBackup", "checkHealth", "restoreWorking", "restoreWait", "restartRestore", "resumeRestore", "savingRecovery", "restoreChecking", "verifyVersion", "restoreOK", "restoreFailed", "restoreCancelled", "restoreStopped", "restoreApps", "windowFailed", "restoredApps", "windowOK", "windowCheck", "partialRestore", "recoveryPath" })
+            foreach (var key in new[] { "checkMedia", "checkCurrent", "driverPresent", "olderProfile", "driverChange", "appsPresent", "repairNeeded", "repairReason", "mediaFailed", "currentFailed", "prepareRecovery", "downloadRecovery", "prepareFiles", "recoveryFailed", "blockedBy", "installedVersion", "reviewReplacement", "conflictHelp", "verifyRecovery", "waitMsi", "registrationChanged", "reviewAgain", "softwareFailed", "msiBusy", "msiFatal", "softwareStopped", "checkStage", "activeAlready", "stageHint", "activeOK", "afterBootOK", "applyUpdate", "offerSoftware", "activationCancel", "activationFail", "receiptError", "noMedia", "savedApps", "alreadyMatches", "restoreWarning", "restoreAppsWarning", "driverOnlyBackup", "checkHealth", "restoreWorking", "restoreWait", "restartRestore", "resumeRestore", "savingRecovery", "restoreChecking", "verifyVersion", "restoreOK", "restoreFailed", "restoreCancelled", "restoreStopped", "restoreApps", "windowFailed", "restoredApps", "windowOK", "windowCheck", "partialRestore", "settingsPartial", "gameSkipped", "recoveryPath" })
             {
                 var message = Strings.Get(key);
                 Equal(true, !String.IsNullOrWhiteSpace(message));

@@ -834,7 +834,7 @@ internal sealed class PreviewForm : Form
                 await Task.Run(() => AdrenalinRollback.KeepReviewedProfiles(recovery, omitted));
                 if (IsDisposed) return;
                 choiceHeading.Text = Strings.Get("keptCurrent");
-                choiceDescription.Text = Strings.Get("partialRestore");
+                choiceDescription.Text = Strings.Get("gameSkipped");
             }
             catch (Exception ex)
             {
@@ -2012,7 +2012,7 @@ internal sealed class PreviewForm : Form
             if (!opened) { ShowDashboardTimeout(false); return; }
             if(!machineReady || !userReady)
             {
-                choiceHeading.Text=Strings.Get("partialRestore");
+                choiceHeading.Text=Strings.Get("settingsPartial");
                 choiceDescription.Text=Strings.Get("settingsKept");
                 return;
             }
