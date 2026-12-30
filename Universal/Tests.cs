@@ -1986,7 +1986,7 @@ internal static class Tests
             }
             matching.InstanceId="fixture";
             matching.Profile=null;
-            typeof(PreviewForm).GetField("extrasReady",field).SetValue(form,new Func<DeviceSnapshot,bool>(d0=>GoMetrics.Current() && GoRecording.CapabilityPresent(d0)));
+            typeof(PreviewForm).GetField("extrasReady",field).SetValue(form,new Func<DeviceSnapshot,bool>(d0=>GoMetrics.Current(d0) && GoRecording.CapabilityPresent(d0)));
             matching.MsiIssue = "AMD DVR MSI (-1, 5)";
             matching.AdrenalinVerified = false;
             matching.NeedsProfileUpdate = true;

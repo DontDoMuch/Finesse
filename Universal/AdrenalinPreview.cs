@@ -248,11 +248,14 @@ internal static class AdrenalinPreview
 
     internal static int FinishExtras(string inf,string instance)
     {
-        if (GoMetrics.Current()) return 0;
-        int code=GoMetrics.Complete(0,true,true,GoMetrics.Run);
+        var active=DeviceProbe.Read();
+        if(!CanUpdate(active,inf,instance))return GoMetrics.Failed;
+        if(GoMetrics.Current(active))return 0;
+        int code=GoMetrics.Complete(0,true,true,()=>GoMetrics.Run(inf,instance));
         if (code==3010) File.WriteAllText(RestartFile(),ActivationPreview.BootTime());
         if (code!=0) return code;
-        return CanUpdate(DeviceProbe.Read(),inf,instance) && GoMetrics.Current() ? 0 : GoMetrics.Failed;
+        active=DeviceProbe.Read();
+        return CanUpdate(active,inf,instance) && GoMetrics.Current(active) ? 0 : GoMetrics.Failed;
     }
 
     internal static int Install(string publishedInf, string instance, string upgradeRecovery)

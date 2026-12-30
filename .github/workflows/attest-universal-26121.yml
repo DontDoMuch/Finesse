@@ -95,7 +95,7 @@ jobs:
           if ($env:CATALOG_AUDIT -notmatch ('\ADualCatalog\.v1/' + $env:SIGNED_SHA + '/14/14/[A-Fa-f0-9]{64}\z') -or $proof.CatalogValidation -cne 'Finesse.DualCatalog.v1') { throw 'Missing dual catalog validation proof or maintainer audit digest.' }
           if ($proof.WindowsMembership -cne 'Finesse.WindowsMembership.v1' -or
               $proof.RollbackProfiles -cne 'Finesse.RollbackProfiles.v1') { throw 'Missing Windows membership or rollback profile checks.' }
-          foreach ($contract in 'MsiDetection','AdrenalinRepair','InstallManager','LegacyUpgrade','ActivationOrder','AdapterPreferences','NativeZ2','Recovery') {
+          foreach ($contract in 'MsiDetection','AdrenalinRepair','InstallManager','LegacyUpgrade','ActivationOrder','AdapterPreferences','NativeZ2','Recovery','ComponentRestart') {
             if ($proof.$contract -cne "Finesse.$contract.v1") {
               throw "Missing $contract validation proof."
             }
@@ -144,6 +144,7 @@ jobs:
             adapterPreferences = $proof.AdapterPreferences
             nativeZ2 = $proof.NativeZ2
             recovery = $proof.Recovery
+            componentRestart = $proof.ComponentRestart
             physicalEvidenceMaintainerReference = $env:PHYSICAL_EVIDENCE
             physicalAcceptanceIndependentlyVerified = $false
             localSigningClaim = 'Maintainer supplied signed candidate; CI verified signature and receipt, not the local signing operation.'

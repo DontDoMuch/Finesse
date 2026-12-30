@@ -47,4 +47,3 @@ Review the result and restart Windows. If an installer requires a restart before
 Check **Record & Stream → Settings → Recording FPS**. The installed 26.12.1 interface can show an empty list on integrated graphics. Finesse does not add entries to that list. The encoder override used in earlier 120 and 144 FPS tests does not populate the menu. Automatic setup leaves the rate unchanged. At 1600×1000, AV1 may pad video to 1600×1008.
 
 Only the Go 1 has physical test coverage. In one Gears 5 benchmark per target at 2560×1600 capture, gameplay averaged 50 FPS at 120 and 46.6 FPS at 144 versus 96.05 FPS across two baseline runs. The 144 target yielded about 140 encoded FPS. Results vary by workload and resolution.
-

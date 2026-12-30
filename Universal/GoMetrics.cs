@@ -67,9 +67,14 @@ internal static class GoMetrics
         Console.WriteLine(s);
         if(dir!=null)File.AppendAllText(Path.Combine(dir,"events.log"),DateTime.Now.ToString("O")+" "+s+Environment.NewLine);
     }
-    internal static bool Current()
+    internal static bool Current(DeviceSnapshot device)
     {
-        try { return SDK()==2 && HasAudio(); }
+        try
+        {
+            if(device==null || !device.SupportedHandheld) return false;
+            using(var key=Registry.LocalMachine.OpenSubKey(Changes+device.InstanceId))
+                return (key==null || key.GetValue(ComponentHistory.Pending)==null) && SDK()==2 && HasAudio();
+        }
         catch (Exception) { return false; } // Elevated preflight rechecks before changing anything.
     }
     internal const int Failed = 60005;
@@ -109,6 +114,7 @@ internal static class GoMetrics
             string output=p.StandardOutput.ReadToEnd(); p.WaitForExit();
             if(!query || p.ExitCode!=0)Log(Path.GetFileName(exe)+" "+args+" exit="+p.ExitCode+" "+output.Trim());
             if(p.ExitCode==3010)throw new RestartNeeded();
+            if(p.ExitCode==1618)throw new InstallerBusy();
             Require(p.ExitCode==0,"Process error "+p.ExitCode);
             return output;
         }
@@ -253,7 +259,7 @@ internal static class GoMetrics
         Log(phase+" SDK="+n+" audio="+(id??"absent")+" "+inf+" staged="+Staged());
         Require(n==sdk && (id!=null)==audio,"Unexpected state in "+phase);
     }
-    sealed class SimulatedFailure : Exception {}
+    sealed class InstallerBusy : Exception {}
     internal static string Inventory()
     {
         try { return SDK()+"|"+(HasAudio()?"1":"0")+"|"+(Staged()?"1":"0"); }
@@ -265,71 +271,51 @@ internal static class GoMetrics
     // Only a verified, Finesse-owned upgrade from the embedded predecessor can be reversed.
     internal static bool RestoreKnown(string before, DeviceSnapshot target, long captured)
     {
-        if (String.IsNullOrEmpty(before) || before=="Unknown") return false;
-        if (Inventory()==before) return true;
-        using(var change=Registry.LocalMachine.OpenSubKey(Changes+target.InstanceId))
-        {
-            if (change==null || (long)change.GetValue("Verified",0L)<=captured ||
-                !Object.Equals(change.GetValue("Before"),before) ||
-                !Object.Equals(change.GetValue("After"),Inventory()) ||
-                !before.StartsWith("1|",StringComparison.Ordinal) || target.Driver!=DeviceProbe.PreviousDriver)
-                return false;
-        }
+        if (String.IsNullOrEmpty(before) || before=="Unknown" || captured<=0) return false;
         using(var gate=new Mutex(false,@"Global\FinesseGo1Components"))
         {
             if(!gate.WaitOne(0))return false;
             try
             {
-                Preflight(true);
-                var now=DeviceProbe.Read();
-                if (now.InstanceId!=target.InstanceId || now.PublishedInf!=target.PublishedInf ||
-                    now.Driver!=target.Driver || SDK()!=2) return false;
-                try { SetSDK(1); }
-                catch(RestartNeeded){ throw; }
-                catch { if(SDK()==0) SetSDK(2); throw; }
-                return Inventory()==before;
+                using(var change=Registry.LocalMachine.OpenSubKey(Changes+target.InstanceId,true))
+                {
+                    if(change==null || change.GetValue(ComponentHistory.Pending)==null)
+                    {
+                        if(Inventory()==before)return true;
+                        if(change==null || !before.StartsWith("1|",StringComparison.Ordinal))return false;
+                    }
+                    if(target.Driver!=DeviceProbe.PreviousDriver)return false;
+                    Preflight(true);
+                    var history=new ComponentHistory(change,ActivationPreview.BootTime());
+                    return history.Restore(target,before,captured,()=>SetSDK(0),()=>SetSDK(1),()=>SetSDK(2));
+                }
             }
             finally {gate.ReleaseMutex();}
         }
     }
 
-    static void Apply(bool simulate=false)
-    {
-        int before=SDK();
-        bool had=HasAudio(),staged=Staged();
-        Log("Baseline SDK="+before+" device="+had+" package="+staged);
-        try{
-            SetSDK(2);
-            SetAudio(true,true);
-            State("Installed",2,true);
-            if(simulate)throw new SimulatedFailure();
-        } catch(RestartNeeded){throw;}
-        catch{
-            try{if(!had)SetAudio(false,staged);}
-            finally{SetSDK(before);}
-            State("Rolled back",before,had);
-            throw;
-        }
-    }
-    internal static int Run()
+    internal static int Run(string inf,string instance)
     {
         using(var gate=new Mutex(false,@"Global\FinesseGo1Components")){
             if(!gate.WaitOne(0))return 1618;
             try{
                 Preflight();
                 var device=DeviceProbe.Read();
+                Require(AdrenalinPreview.CanUpdate(device,inf,instance),"Adapter changed during preflight");
                 using(var change=Registry.LocalMachine.CreateSubKey(Changes+device.InstanceId))
                 {
-                    change.DeleteValue("Verified",false);
-                    change.SetValue("Before",Inventory());
-                    change.Flush();
-                    Apply();
-                    change.SetValue("After",Inventory());
-                    change.SetValue("Verified",DateTime.UtcNow.Ticks,RegistryValueKind.QWord);
-                    change.Flush();
+                    int previous=SDK();
+                    bool had=HasAudio(),staged=Staged();
+                    var history=new ComponentHistory(change,ActivationPreview.BootTime());
+                    history.Update(device,()=>SetSDK(2),()=>SetAudio(true,true),()=>{
+                        try{if(!had)SetAudio(false,staged);}
+                        finally{SetSDK(previous);}
+                        State("Rolled back",previous,had);
+                    });
                 }
                 return 0;
             }catch(RestartNeeded){Log("Restart required, verify state before continuing");return 3010;}
+            catch(InstallerBusy){return 1618;}
             catch(Exception ex){Log(ex.ToString());return 1;}
             finally{gate.ReleaseMutex();}
         }

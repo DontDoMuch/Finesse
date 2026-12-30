@@ -17,7 +17,7 @@ internal static class FeatureHealth
     {
         try
         {
-            return GoRecording.Eligible(d) && d.ComponentsReady && GoMetrics.Current() &&
+            return GoRecording.Eligible(d) && d.ComponentsReady && GoMetrics.Current(d) &&
                 AdapterPreferences.Present(d) && HandheldModes.Ready(d) &&
                 GoRecording.CapabilityPresent(d) && GoRecording.UserReady();
         }
@@ -58,7 +58,7 @@ internal static class FeatureHealth
         try
         {
             var d=DeviceProbe.Read();
-            if(GoRecording.Eligible(d) && d.ComponentsReady && GoMetrics.Current() &&
+            if(GoRecording.Eligible(d) && d.ComponentsReady && GoMetrics.Current(d) &&
                 GoRecording.CapabilityPresent(d) && !GoRecording.UserReady() &&
                 InstalledCatalogAudit.Check(d,(n,total)=>{}).Complete)GoRecording.ConfigureUser(d);
         }
