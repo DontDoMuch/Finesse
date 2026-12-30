@@ -2,7 +2,7 @@
 
 [Return to the installation guide](../README.md#install-in-four-steps) · [Get help](https://discord.com/invite/PVsckVtQRu)
 
-This guide describes the development branch. Check the [release notes](https://github.com/DontDoMuch/Finesse/releases) for the version you installed.
+This guide describes the installer in this source tree. Check the [release notes](https://github.com/DontDoMuch/Finesse/releases) for the version you installed.
 
 ## Before changing your setup
 
@@ -22,6 +22,12 @@ A saved driver may still require a manual reinstall. Finesse has matching graphi
 - **Windows needs a restart** — Restart when prompted. Open Finesse, choose **Verify installation** and finish any remaining steps.
 
 When Finesse cannot confirm a setting or safely change a shared AMD component, it reports that some items still need attention. Older backups may lack settings information. Finesse does not erase a shared audio device just because a previous backup lacks it.
+
+### Restarting during component setup
+
+If Windows Installer requests a restart while updating the metrics SDK or Streaming Audio, restart Windows before retrying. Return to **Install AMD Driver** and resume the update or repair. For a restore, use the same backup and restore option. A restart does not by itself mean setup succeeded.
+
+Finesse checks the adapter, driver, installed components and the original recovery record before continuing. If these no longer match or the last change cannot be confirmed, stop and keep the original backup and reports. Do not delete shared audio devices or registry entries to force a retry. A restore may report partial recovery when shared audio remains installed.
 
 ## What Finesse checks
 
