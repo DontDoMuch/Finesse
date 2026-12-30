@@ -17,11 +17,7 @@ $pins = [ordered]@{
     'amdsafd.sys' = '6E6665E1FF49C3A32453F483F24F93E1876EA9C0FD4DD54521C9CEAB42EB7582'
     'amdsafd.cat' = '4B1718AE0ABED25E571354D83DD8D30229A5BC1CA1932A8E075DB54075D9B822'
 }
-function Assert-ComponentHash([string]$Path, [string]$Expected) {
-    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $Path).Hash -ne $Expected) {
-        throw "Unexpected SHA-256 for $Path"
-    }
-}
+. "$PSScriptRoot/ComponentDownload.ps1"
 if ($ComponentDirectory) {
     foreach ($name in $pins.Keys) {
         Copy-Item -LiteralPath (Join-Path $ComponentDirectory $name) -Destination $output
@@ -36,7 +32,7 @@ if ($ComponentDirectory) {
     }
     $tool = Join-Path $PackageDirectory '7zr.exe'
     if ($FetchComponents) {
-        Invoke-WebRequest 'https://github.com/ip7z/7zip/releases/download/26.04/7zr.exe' -OutFile $tool
+        Save-ComponentDownload -Path $tool -Request @{ Uri = 'https://github.com/ip7z/7zip/releases/download/26.04/7zr.exe' }
     }
     Assert-ComponentHash $tool '256FECA8E274E5DA655E2A284FABAFD9F554365EB164862089DACD4E8276D282'
     $packages = [ordered]@{
@@ -47,9 +43,11 @@ if ($ComponentDirectory) {
         $file = "whql-amd-software-adrenalin-edition-$version-win11-c.exe"
         $package = Join-Path $PackageDirectory $file
         if ($FetchComponents) {
-            Invoke-WebRequest "https://drivers.amd.com/drivers/$file" -OutFile $package -Headers @{
-                Referer = 'https://www.amd.com/en/support/download/drivers.html'
-            } -UserAgent 'Finesse/26.12.1 (Windows 11)'
+            Save-ComponentDownload -Path $package -Request @{
+                Uri = "https://drivers.amd.com/drivers/$file"
+                Headers = @{ Referer = 'https://www.amd.com/en/support/download/drivers.html' }
+                UserAgent = 'Finesse/26.12.1 (Windows 11)'
+            }
         }
         Assert-ComponentHash $package $packages[$version]
         $folder = Join-Path $WorkDirectory $version
