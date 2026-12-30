@@ -8,7 +8,7 @@ namespace Finesse.Compatibility;
 
 /// <summary>
 /// Native Windows PnPUtil driver EXPORT for the exactly assigned, healthy OEM
-/// display INF. Ported from frozen M194 M182.BackupEligibleDriverAsync and
+/// display INF. Ported from the archived BackupEligibleDriverAsync and
 /// PnpUtilDriverPackageExporter. Export only; no driver deletion, installation,
 /// device binding, certificate-store changes, or restart.
 /// </summary>

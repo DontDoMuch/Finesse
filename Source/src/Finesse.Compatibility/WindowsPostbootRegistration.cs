@@ -7,7 +7,7 @@ using System.Text.Json;
 namespace Finesse.Compatibility;
 
 /// <summary>
-/// Frozen M182 / M155 postboot one-shot registration. Internal only, NOT
+/// Frozen / postboot one-shot registration. Internal only, NOT
 /// invoked by the public GUI. No restart occurs during RegisterAsync.
 /// </summary>
 internal static class WindowsPostbootRegistration

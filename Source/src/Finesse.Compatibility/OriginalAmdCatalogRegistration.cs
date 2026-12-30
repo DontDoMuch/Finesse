@@ -7,7 +7,7 @@ using System.Text.Json;
 namespace Finesse.Compatibility;
 
 /// <summary>
-/// M194 M191/M115 narrow remediation: register ONLY the authentic pinned
+/// narrow remediation: register ONLY the authentic pinned
 /// original AMD 26.11.1 WHCP CAT, and only if the REAL DriverStore's 14
 /// critical AMD graphics bytes have been authenticated in that catalog.
 /// This intentionally does not register the locally signed catalog, stage
@@ -31,7 +31,7 @@ internal static class OriginalAmdCatalogRegistration
 
     /// <summary>
     /// The ONLY mutating method. It first performs a fresh, independently
-    /// measured M191 read-only audit and remeasures after AddCatalog. Preexisting
+    /// measured read-only audit and remeasures after AddCatalog. Preexisting
     /// Microsoft catalog database files are never overwritten or removed.
     /// </summary>
     internal static async Task<Result> EnsureOriginalRegisteredAsync(

@@ -9,7 +9,7 @@ internal static class LocalTrustTests
 {
     private static void Check(bool result)
     {
-        if (!result) throw new Exception("Trust regression");
+        if (!result) throw new Exception("Trust check failed");
     }
 
     internal static void Run()

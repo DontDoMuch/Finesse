@@ -1,4 +1,4 @@
-# Maintainer CI: offline regression and compile only; no physical validation.
+# Maintainer CI: offline validation and compile only; no physical validation.
 name: Finesse offline compatibility checks (not installer validation)
 
 on:
@@ -56,7 +56,7 @@ jobs:
         run: |
           dotnet --version
           if ($LASTEXITCODE -ne 0) { throw "System dotnet unavailable" }
-          dotnet run --project "Source/test/Finesse.Compatibility.OfflineTests/Finesse.Compatibility.OfflineTests.csproj" --configuration Release
+          dotnet run --project "Source/test/Finesse.Compatibility.OfflineTests/Finesse.Compatibility.OfflineTests.csproj" --configuration Release -- --windows-integration
           if ($LASTEXITCODE -ne 0) { throw "Offline compatibility tests failed" }
           dotnet build "Source/tools/Finesse.DatVerifier/Finesse.DatVerifier.csproj" --configuration Release
           if ($LASTEXITCODE -ne 0) { throw "Offline DAT verifier tool failed to compile" }

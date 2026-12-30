@@ -88,7 +88,7 @@ internal sealed partial class AdrenalinRollback
         if (d.MsiIssue != null) throw new MsiReadException(d.MsiIssue);
         var active = driver == DeviceRules.Target ? ActivationPreview.Find(d) : null;
         if ((active != null ? active.RestartPending() : DeviceProbe.ComponentRestartPending()) ||
-            AdrenalinPreview.RestartPending() || UpgradeNeedsResume())
+            AdrenalinPreview.RestartPending() || UpgradeNeedsResume() || PendingProfiles()!=null)
             throw new InvalidOperationException(Strings.Get("repairPending"));
         return Releases.Single(r => r.Driver == driver);
     }
@@ -157,10 +157,67 @@ internal sealed partial class AdrenalinRollback
         return inspect() == "CCC" ? 0 : 13;
     }
 
+    internal const int DisplaySkipped = -101, RecordingSkipped = -102, BothSkipped = -103, AuditStopped = -104;
+
+    internal static bool IncludesSettings(DeviceSnapshot device)
+    {
+        return device != null && device.SupportedHandheld && DeviceRules.DriverMatches(device.Driver);
+    }
+
+    internal static int CompleteRepair(int core, bool settings, Func<bool> audit,
+        Func<bool> display, Func<bool> recording, XElement receipt)
+    {
+        if (core != 0 || !settings) return core;
+        Func<string,Func<bool>,bool> check = (name, action) => {
+            try
+            {
+                bool verified = action();
+                receipt.Add(new XElement(name, new XAttribute("verified",verified)));
+                return verified;
+            }
+            catch (Exception ex)
+            {
+                receipt.Add(new XElement(name,new XAttribute("verified",false),ex.Message));
+                return false;
+            }
+        };
+        if (!check("CatalogCheck", audit)) return AuditStopped;
+        bool modes = check("DisplayProfile", display);
+        bool capture = check("RecordingCapability", recording);
+        return modes ? (capture ? 0 : RecordingSkipped) : (capture ? DisplaySkipped : BothSkipped);
+    }
+
+    // Shared elevated completion for install, update and repair. No HKCU access here.
+    internal static int FinishHandheldSetup(int code, bool settings, string instance, string inf, XElement receipt)
+    {
+        var selected=DeviceProbe.Read();
+        if(code==0 && settings)
+        {
+            if(!AdrenalinPreview.CanUpdate(selected,inf,instance) ||
+                !InstalledCatalogAudit.Check(selected,(n,total)=>{}).Complete)
+            {
+                receipt.Add(new XElement("CatalogCheck",new XAttribute("verified",false)));
+                return AuditStopped;
+            }
+            code=AdrenalinPreview.FinishExtras(inf,instance);
+            receipt.Add(new XElement("HandheldComponents",new XAttribute("result",code)));
+            if(code!=0)return code;
+        }
+        return CompleteRepair(code, settings, () => {
+                var d = DeviceProbe.Read();
+                return IncludesSettings(d) && d.InstanceId == instance && d.PublishedInf == inf &&
+                    GoRecording.Eligible(d) && d.ComponentsReady &&
+                    InstalledCatalogAudit.Check(d,(n,total)=>{}).Complete;
+            }, () => HandheldModes.Ensure(selected),
+               () => (AdapterPreferences.Present(selected) || AdapterPreferences.Apply(instance,inf,true)==0) &&
+            GoRecording.EnableVerified(instance,inf) == 0, receipt);
+    }
+
     internal static int RunRepair(string driver, string inf, string instance, string plan)
     {
         var target = RequireRepairTarget(driver, inf, instance);
-        if (plan == "CCC" || InspectRepair(target) != plan) return AdrenalinPreview.ComponentConflict;
+        bool settings = DeviceRules.DriverMatches(driver) && DeviceRules.Profile(instance) != null;
+        if ((!settings && plan == "CCC") || InspectRepair(target) != plan) return AdrenalinPreview.ComponentConflict;
         string dir = FinesseRuntime.WorkspacePath(Path.Combine(DriverBackup.FinesseRoot(), "Reports",
             "AdrenalinRepair-" + Guid.NewGuid().ToString("N")));
         Directory.CreateDirectory(dir);
@@ -186,6 +243,7 @@ internal sealed partial class AdrenalinRollback
                     return result;
                 });
             if (code == 3010) File.WriteAllText(AdrenalinPreview.RestartFile(), ActivationPreview.BootTime());
+            code = FinishHandheldSetup(code, settings, instance, inf, receipt);
             receipt.Add(new XElement("Result", code));
             return code;
         }

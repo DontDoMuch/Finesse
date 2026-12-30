@@ -6,7 +6,7 @@ using System.Text.Json;
 namespace Finesse.Compatibility;
 
 /// <summary>
-/// M191/M182 first-observation-before-recovery port. This is internal and
+/// first-observation-before-recovery port. This is internal and
 /// not called by any GUI or startup route until the completed EXE has a
 /// verified postboot resume dispatch. No automatic reboot here.
 /// </summary>
@@ -54,7 +54,7 @@ internal sealed class WindowsPostbootActions : LifecycleSequence.IPostbootAction
         using var transactionLock = new FileStream(
             Path.Combine(folder, "Finesse-Validation.lock"),
             FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-        if (File.Exists(Path.Combine(reports, "Finesse-Postboot-Outcome.json")) || File.Exists(Path.Combine(reports, "M195-Postboot-Outcome.json")))
+        if (File.Exists(Path.Combine(reports, "Finesse-Postboot-Outcome.json")) || File.Exists(Path.Combine(reports, LegacyFormat.Outcome)))
         {
             // A previous run completed and persisted its outcome. If the
             // scheduler did not remove the one-shot task, a later logon may
@@ -85,7 +85,7 @@ internal sealed class WindowsPostbootActions : LifecycleSequence.IPostbootAction
             throw new InvalidOperationException("FINESSE_POSTBOOT_REBOOT_NOT_OBSERVED");
         // An interrupted validation may already have called native recovery.
         // Preserve all evidence and do not automatically replay that mutation.
-        if (Directory.EnumerateFiles(reports, "Finesse-FirstPostboot-*.json").Any() || Directory.EnumerateFiles(reports, "M195-FirstPostboot-*.json").Any() || File.Exists(Path.Combine(reports, "M195-Postboot-Recovery.json")) ||
+        if (Directory.EnumerateFiles(reports, "Finesse-FirstPostboot-*.json").Any() || Directory.EnumerateFiles(reports, LegacyFormat.FirstReport+"*.json").Any() || File.Exists(Path.Combine(reports, LegacyFormat.ReportPrefix+"Postboot-Recovery.json")) ||
             File.Exists(Path.Combine(reports, "Finesse-Postboot-Recovery.json")))
             throw new InvalidOperationException("FINESSE_POSTBOOT_INTERRUPTED_REVIEW_REQUIRED");
         var native = new WindowsPostbootActions(state, reports);

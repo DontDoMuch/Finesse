@@ -9,7 +9,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 # Never run the disposable identity test on a maintainer workstation.
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
-    throw 'This regression requires a disposable GitHub-hosted runner.'
+    throw 'This validation requires a disposable GitHub-hosted runner.'
 }
 $root = Join-Path $env:RUNNER_TEMP ('Finesse-Signing-Test-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $root | Out-Null
@@ -74,7 +74,7 @@ try {
     if (-not $rejected) { throw 'Tampered executable accepted with refreshed checksum.' }
     Write-Host 'PASS: Authenticode-covered modification rejected even with updated whole-file checksum'
     Assert-Rejected { & (Join-Path $PSScriptRoot 'New-BYOFSigningIdentity.ps1') -PublicCertificatePath (Join-Path $root 'Duplicate.cer') -BackupDirectory $backupDir -BackupPassword $password -Confirm:$false } '*A BYOF identity already exists*'
-    Write-Host 'FINESSE_DISPOSABLE_SIGNING_REGRESSION_PASS'
+    Write-Host 'FINESSE_DISPOSABLE_SIGNING_VALIDATION_PASS'
 }
 finally {
     if ($null -ne $created) {

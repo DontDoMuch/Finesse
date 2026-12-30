@@ -8,7 +8,7 @@ using System.Text.Json;
 namespace Finesse.Compatibility;
 
 /// <summary>
-/// Concrete M179 retained LocalMachine signer. Creates a single local
+/// Concrete retained LocalMachine signer. Creates a single local
 /// nonexportable signing identity, adds its public certificate to Windows
 /// Root and TrustedPublisher, signs the source-verified candidate CAT once,
 /// checks /pa and INF catalog membership, and emits evidence.

@@ -10,6 +10,90 @@ internal static class Tests
     [STAThread]
     private static int Main(string[] args)
     {
+        RecoveryChecks.Run();
+        Equal(true,InstallSession.Allowed(0,InstallSession.Step.UpdateExisting,2));
+        Equal(false,InstallSession.Allowed(0,InstallSession.Step.UpdateExisting,3));
+        Equal(false,InstallSession.Allowed(InstallSession.Step.Stage,InstallSession.Step.UpdateExisting,2));
+        Equal(false,InstallSession.Allowed(InstallSession.Step.UpdateExisting,InstallSession.Step.Software,2));
+        foreach (var model in DeviceProfile.Supported)
+        {
+            var id = model.HardwareId + @"\x";
+            var d = new DeviceSnapshot { WindowsSupported=true, Matches=1, Profile=model.Name,
+                InstanceId=id, PublishedInf="oem3.inf", Driver=DeviceRules.Target, ProblemCode=0, AdrenalinVerified=true };
+            Func<bool> canUpdate=()=>AdrenalinPreview.CanUpdate(d,d.PublishedInf,d.InstanceId);
+            Equal(true,canUpdate());
+            Equal(true,GoRecording.Eligible(d));
+            Equal(true,GoRecording.OffersRate(d));
+            foreach (string preset in new[] {"Low","Medium","High","Custom"})
+            {
+                var fpsPrefs = new System.Collections.Generic.Dictionary<string,object>();
+                Func<string,object> read = k => fpsPrefs.ContainsKey(k) ? fpsPrefs[k] : null;
+                Action<string,object> write = (k,v) => { if(v==null) fpsPrefs.Remove(k); else fpsPrefs[k]=v; };
+                Func<string> active = () => read("UserProfileApuFile") as string ?? preset;
+                GoRecording.ApplyRate(0,active,read,write);
+                Equal(0,fpsPrefs.Count);
+                GoRecording.ApplyRate(30,active,read,write);
+                Equal(30,read(GoRecording.RateKey(preset)));
+                fpsPrefs.Clear();
+                foreach (int rate in new[] {120,144})
+                {
+                    for (int failure=1; failure<=9; failure++)
+                    {
+                        int count=0;
+                        bool failed=false;
+                        try {
+                            GoRecording.ApplyRate(rate,active,read,(k,v) => {
+                                write(k,v);
+                                if (failure <= 8 && ++count == failure) throw new System.IO.IOException();
+                            },true,() => { throw new System.IO.IOException(); });
+                        } catch (System.IO.IOException) { failed=true; }
+                        Equal(true,failed);
+                        Equal(0,fpsPrefs.Count);
+                    }
+                }
+                fpsPrefs["FinesseOverride120"]=1;
+                fpsPrefs["OverrideEncodeFps"]=120;
+                foreach (int rate in new[] {144,120,144})
+                {
+                    GoRecording.ApplyRate(rate,active,read,write,true);
+                    Equal(false,fpsPrefs.ContainsKey("FinesseOverride120"));
+                    Equal(rate,read("OverrideEncodeFps"));
+                    Equal(rate,read("FinesseOverrideFps"));
+                    Equal(60,read("FileCustomFrameRate"));
+                    Equal("Custom",active());
+                    Equal("AV1",read("FileEncoderType"));
+                    Equal(15000,read("FileCustomBitrate"));
+                    Equal("InGame",read("FileCustomResolution"));
+                    Equal(0,read("UsePrivatePrimaryForDWM"));
+                    GoRecording.ApplyRate(rate,active,read,(k,v)=>{throw new Exception("repeat write");},true);
+                }
+                GoRecording.ApplyRate(60,active,read,write);
+                Equal(false,fpsPrefs.ContainsKey("OverrideEncodeFps"));
+                Equal(false,fpsPrefs.ContainsKey("FinesseOverrideFps"));
+                fpsPrefs["OverrideEncodeFps"]=120;
+                foreach(int rate in new[] {30,60,120,144})
+                {
+                    bool blocked=false;
+                    try { GoRecording.ApplyRate(rate,active,read,write,true); }
+                    catch(System.IO.IOException) { blocked=true; }
+                    Equal(true,blocked);
+                    Equal(120,read("OverrideEncodeFps"));
+                }
+            }
+            d.AdrenalinVerified=false; Equal(true,GoRecording.OffersRate(d)); Equal(false,GoRecording.Eligible(d)); d.AdrenalinVerified=true;
+            d.Matches=2; Equal(false,GoRecording.OffersRate(d)); d.Matches=1;
+            d.Driver="old"; Equal(false,GoRecording.OffersRate(d)); d.Driver=DeviceRules.Target;
+            d.Profile="wrong"; Equal(false,GoRecording.OffersRate(d)); d.Profile=model.Name;
+            Console.WriteLine("PASS recording rate options "+model.Name);
+            Equal(false,AdrenalinPreview.CanUpdate(d,"oem4.inf",id));
+            d.MsiIssue="unverified"; Equal(false,canUpdate()); Equal(false,GoRecording.Eligible(d)); d.MsiIssue=null;
+            d.Matches=2; Equal(false,canUpdate()); Equal(false,GoRecording.Eligible(d)); d.Matches=1;
+            d.Profile="wrong"; Equal(false,canUpdate()); Equal(false,GoRecording.Eligible(d)); d.Profile=model.Name;
+            d.InstanceId=id.Replace("&REV_","&REV_FF"); Equal(false,canUpdate()); Equal(false,GoRecording.Eligible(d));
+            d.InstanceId=null; Equal(false,canUpdate()); Equal(false,GoRecording.Eligible(d));
+            Console.WriteLine("PASS SDK, audio and recording eligibility "+model.Name);
+        }
+        Console.WriteLine("PASS update isolation and hardware scope");
         // Match the application renderer and fail the run instead of prompting to continue.
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
         Control.CheckForIllegalCrossThreadCalls = true;
@@ -580,6 +664,11 @@ internal static class Tests
             if(model.Suffix=="Go1"){portrait+="-12-00-19-20-00-00-00-00";landscape+="-19-20-12-00-00-00-00-00";}
             Equal(portrait,BitConverter.ToString(HandheldModes.Encode(model,true)));
             Equal(landscape,BitConverter.ToString(HandheldModes.Encode(model,false)));
+            var rateLabel=HandheldModes.RateLabel(model,new[]{new[]{1280,800,120},new[]{1280,800,60},new[]{1280,800,120},new[]{1600,900,90},new[]{1920,1200,1},new[]{2560,1600,144}});
+            Equal(true,rateLabel.Contains("1280 x 800   60 / 120"+Environment.NewLine));
+            Equal(true,rateLabel.Contains("1600 x 1000   Unavailable"));
+            Equal(true,rateLabel.Contains("1920 x 1200   Unavailable"));
+            Equal(model.Suffix=="Go1",rateLabel.Contains("2560 x 1600   144"));
             Equal(model.Suffix=="Go1"?2560:1920,HandheldModes.Widths(model).Last());
             var values=new System.Collections.Generic.Dictionary<string,byte[]>();
             Func<string,byte[]> getMode=k=>values.ContainsKey(k)?values[k]:null;
@@ -658,14 +747,11 @@ internal static class Tests
             Console.WriteLine("PASS display persistence "+model.Name);
             Console.WriteLine("PASS display modes "+model.Name);
         }
-        Equal(true, InstallSession.Allowed(0, InstallSession.Step.Recording, 2));
-        Equal(false, InstallSession.Allowed(0, InstallSession.Step.Recording, 3));
-        Equal(false, InstallSession.Allowed(InstallSession.Step.Stage, InstallSession.Step.Recording, 2));
-        foreach (var model in DeviceProfile.Supported)
-            Equal(model.Suffix == "Go1", GoRecording.Target(model.HardwareId + @"\x", "Legion Go 8APU1", "AMD Ryzen Z1 Extreme"));
-        var goId = DeviceProfile.Supported.First(m => m.Suffix == "Go1").HardwareId + @"\x";
-        Equal(false, GoRecording.Target(goId, "Legion Go 8APU1", "AMD Ryzen Z1"));
-        Equal(false, GoRecording.Target(goId, "Other", "AMD Ryzen Z1 Extreme"));
+        Equal(false, InstallSession.Allowed(0, (InstallSession.Step)10, 2));
+        Equal(true, typeof(PreviewForm).GetMethod("ConfirmRecordingRate", BindingFlags.NonPublic | BindingFlags.Instance) == null);
+        Equal(true, typeof(PreviewForm).GetMethod("RecordingDefaultsAsync", BindingFlags.NonPublic | BindingFlags.Instance) == null);
+        foreach (int status in new[] {0,-101,-102,-103}) Equal(true,PreviewForm.SetupResult(status));
+        foreach (int status in new[] {-104,13,1618,3010,GoMetrics.Failed}) Equal(false,PreviewForm.SetupResult(status));
         var dvr = new System.Collections.Generic.Dictionary<string,object>();
         Func<string,object> readDvr = k => dvr.ContainsKey(k) ? dvr[k] : null;
         Action<string,object> writeDvr = (k,v) => { if (v == null) dvr.Remove(k); else dvr[k] = v; };
@@ -675,13 +761,63 @@ internal static class Tests
         Equal(true, dvrRejected);
         Equal(0, dvr.Count);
         GoRecording.ApplyDefaults(readDvr, writeDvr, () => 0);
-        Equal(3, dvr.Count);
+        Equal(4, dvr.Count);
+        Equal("InGame",readDvr("FileCustomResolution"));
         Equal("AV1", readDvr("FileEncoderType"));
         Equal("InGame", readDvr("FileLowApuResolution"));
         Equal(0, readDvr("UsePrivatePrimaryForDWM"));
+        dvr["OverrideEncodeFps"] = 144;
+        dvr["FileCustomFrameRate"] = 60;
+        dvr["FileCustomResolution"] = "1440";
+        dvr["DesktopRecordingEnabled"] = 1;
         dvr["FileEncoderType"] = "AVC";
         dvr["FileLowApuResolution"] = "720";
         GoRecording.ApplyDefaults(readDvr, (k,v) => { throw new Exception("Existing preference changed"); }, () => 0);
+        Equal(144,readDvr("OverrideEncodeFps"));
+        Equal("1440",readDvr("FileCustomResolution"));
+        Equal(1,readDvr("DesktopRecordingEnabled"));
+        dvr.Remove("OverrideEncodeFps");
+        dvr.Remove("FileCustomFrameRate");
+        Console.WriteLine("PASS automatic recording defaults without selector");
+        GoRecording.ApplyRate(0, null, null, null);
+        foreach (var name in new[] { "Low", "Medium", "High", "Custom" })
+        {
+            string k = name == "Custom" ? "FileCustomFrameRate" : "File"+name+"ApuFrameRate";
+            foreach (int fps in new[] {30,60}) {
+                GoRecording.ApplyRate(fps, () => name, readDvr, writeDvr);
+                Equal(fps, readDvr(k));
+                GoRecording.ApplyRate(fps, () => name, readDvr, (x,y) => { throw new Exception("repeat write"); });
+            }
+            dvr.Remove(k);
+        }
+        foreach (int bad in new[] {-1,90,120,144}) {
+            bool rejectedRate = false;
+            try { GoRecording.ApplyRate(bad, () => "Low", readDvr, writeDvr); }
+            catch (ArgumentOutOfRangeException) { rejectedRate = true; }
+            Equal(true,rejectedRate);
+        }
+        foreach (var prior in new object[] { null, 30 }) {
+            writeDvr("FileCustomFrameRate",prior);
+            int reads = 0;
+            bool switched = false;
+            try { GoRecording.ApplyRate(60, () => ++reads == 1 ? "Custom" : "High", readDvr, writeDvr); }
+            catch (System.IO.IOException) { switched = true; }
+            Equal(true,switched);
+            Equal(prior,readDvr("FileCustomFrameRate"));
+        }
+        Equal("AVC",readDvr("FileEncoderType"));
+        Equal("720",readDvr("FileLowApuResolution"));
+        dvr["FileCustomResolution"]="2160";
+        dvr["UsePrivatePrimaryForDWM"]=1;
+        bool failedWide = false;
+        try { GoRecording.ApplyRate(60, () => "Custom", readDvr, (k,v) => {
+            if(k=="FileCustomFrameRate") throw new System.IO.IOException("test");
+            writeDvr(k,v);
+        },true); } catch (System.IO.IOException) { failedWide=true; }
+        Equal(true,failedWide);
+        Equal("2160",readDvr("FileCustomResolution"));
+        Equal(1,readDvr("UsePrivatePrimaryForDWM"));
+        Console.WriteLine("PASS Finesse.RecordingRate");
         Console.WriteLine("PASS Finesse.GoRecording.v1");
         Equal(true, InstallSession.Allowed(0, InstallSession.Step.Preferences, 2));
         Equal(false, InstallSession.Allowed(InstallSession.Step.Stage, InstallSession.Step.Preferences, 2));
@@ -773,6 +909,10 @@ internal static class Tests
 
     private static void CheckLanguages()
     {
+        var rows = (string[][])typeof(Strings).GetField("Messages", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+        foreach (var group in rows.GroupBy(row => row[0]))
+            if (group.Count() != 1) throw new Exception("Duplicate message key: " + group.Key);
+        Console.WriteLine("PASS unique message keys");
         foreach (string culture in new[] { "en-US", "ko-KR", "ru-RU", "fr-FR", "de-DE", "it-IT", "es-MX" })
         {
             Console.WriteLine("Checking preview layout and workflow for " + culture);
@@ -787,7 +927,7 @@ internal static class Tests
             var activationText = String.Format(Strings.Get("activateDetails"), "26.11.2", "old.inf", "26.12.1", "new.inf");
             foreach (var detail in new[] { "26.11.2", "old.inf", "26.12.1", "new.inf" })
                 Equal(true, activationText.Contains(detail));
-            foreach (var key in new[] { "checkMedia", "checkCurrent", "driverPresent", "olderProfile", "driverChange", "appsPresent", "repairNeeded", "repairReason", "mediaFailed", "currentFailed", "prepareRecovery", "downloadRecovery", "prepareFiles", "recoveryFailed", "blockedBy", "installedVersion", "reviewReplacement", "conflictHelp", "verifyRecovery", "waitMsi", "registrationChanged", "reviewAgain", "softwareFailed", "msiBusy", "msiFatal", "softwareStopped", "checkStage", "activeAlready", "stageHint", "activeOK", "afterBootOK", "applyUpdate", "offerSoftware", "activationCancel", "activationFail", "receiptError", "noMedia", "savedApps", "alreadyMatches", "restoreWarning", "restoreAppsWarning", "driverOnlyBackup", "checkHealth", "restoreWorking", "restoreWait", "restartRestore", "resumeRestore", "savingRecovery", "restoreChecking", "verifyVersion", "restoreOK", "restoreFailed", "restoreCancelled", "restoreStopped", "restoreApps", "windowFailed", "restoredApps", "windowOK", "windowCheck", "partialRestore", "recoveryPath" })
+            foreach (var key in new[] { "checkMedia", "checkCurrent", "driverPresent", "olderProfile", "driverChange", "appsPresent", "repairNeeded", "repairReason", "mediaFailed", "currentFailed", "prepareRecovery", "downloadRecovery", "prepareFiles", "recoveryFailed", "blockedBy", "installedVersion", "reviewReplacement", "conflictHelp", "verifyRecovery", "waitMsi", "registrationChanged", "reviewAgain", "softwareFailed", "msiBusy", "msiFatal", "softwareStopped", "checkStage", "activeAlready", "stageHint", "activeOK", "afterBootOK", "applyUpdate", "offerSoftware", "activationCancel", "activationFail", "receiptError", "noMedia", "savedApps", "alreadyMatches", "restoreWarning", "restoreAppsWarning", "driverOnlyBackup", "checkHealth", "restoreWorking", "restoreWait", "restartRestore", "resumeRestore", "savingRecovery", "restoreChecking", "verifyVersion", "restoreOK", "restoreFailed", "restoreCancelled", "restoreStopped", "restoreApps", "windowFailed", "restoredApps", "windowOK", "windowCheck", "partialRestore", "settingsPartial", "gameSkipped", "recoveryPath" })
             {
                 var message = Strings.Get(key);
                 Equal(true, !String.IsNullOrWhiteSpace(message));
@@ -1228,6 +1368,41 @@ internal static class Tests
         Equal(0, AdrenalinRollback.RepairSteps(state, () => state, (i,a) => {
             calls += i.ToString() + a; state = i == 0 ? "CLC" : "CCC"; return 0; }));
         Equal("0M1L", calls);
+        // Healthy packages still run both settings in the existing repair session.
+        foreach (var model in DeviceProfile.Supported)
+        {
+            var integratedSettingsFixture = new DeviceSnapshot { InstanceId=model.HardwareId+@"\test",Profile=model.Name,
+                Driver=DeviceRules.Target,Matches=1,WindowsSupported=true };
+            Equal(true,AdrenalinRollback.IncludesSettings(integratedSettingsFixture));
+            integratedSettingsFixture.Driver=DeviceProbe.PreviousDriver;
+            Equal(false,AdrenalinRollback.IncludesSettings(integratedSettingsFixture));
+            foreach (var planCode in new[] { "CCC", "MCC" })
+            {
+                string live=planCode;
+                int repairCalls=0;
+                int resultCode=AdrenalinRollback.RepairSteps(planCode,()=>live,(index,action)=>{
+                    repairCalls++; live="CCC"; return 0;
+                });
+                Equal(planCode=="CCC"?0:1,repairCalls);
+                string flow="";
+                Equal(0,AdrenalinRollback.CompleteRepair(resultCode,true,
+                    ()=>{flow+="audit";return true;},()=>{flow+="display";return true;},
+                    ()=>{flow+="record";return true;},new System.Xml.Linq.XElement("Test")));
+                Equal("auditdisplayrecord",flow);
+            }
+            Console.WriteLine("PASS integrated Fix Adrenalin "+model.Name);
+        }
+        Func<bool> forbidden=()=>{throw new Exception("Unexpected settings operation");};
+        var proof = new System.Xml.Linq.XElement("Test");
+        foreach(int error in new[]{3010,1603,1618})
+            Equal(error,AdrenalinRollback.CompleteRepair(error,true,forbidden,forbidden,forbidden,proof));
+        Equal(0,AdrenalinRollback.CompleteRepair(0,false,forbidden,forbidden,forbidden,proof));
+        Equal(false,proof.HasElements);
+        Equal(AdrenalinRollback.AuditStopped,AdrenalinRollback.CompleteRepair(0,true,()=>false,forbidden,forbidden,proof));
+        Equal(1,proof.Elements().Count());
+        Equal(AdrenalinRollback.DisplaySkipped,AdrenalinRollback.CompleteRepair(0,true,()=>true,forbidden,()=>true,proof));
+        Equal(AdrenalinRollback.RecordingSkipped,AdrenalinRollback.CompleteRepair(0,true,()=>true,()=>true,()=>false,proof));
+        Equal(AdrenalinRollback.BothSkipped,AdrenalinRollback.CompleteRepair(0,true,()=>true,()=>false,()=>false,proof));
         Equal(0, AdrenalinRollback.RepairSteps("CCC", () => "CCC", (i,a) => { throw new Exception(); }));
         Equal(3010, AdrenalinRollback.RepairSteps("MLC", () => "MLC", (i,a) => i == 0 ? 3010 : 1));
         Equal(1603, AdrenalinRollback.RepairSteps("MLC", () => "MLC", (i,a) => 1603));
@@ -1489,6 +1664,22 @@ internal static class Tests
             CheckButtons(actions, "install", "verify", "restoreDriver", "openDiscord");
 #endif
             var setChoice = typeof(PreviewForm).GetMethod("SetChoice", field);
+            var protection=typeof(PreviewForm).GetMethod("ProtectAsync",field);
+            var savedDevice=new DeviceSnapshot { ProblemCode=0, PublishedInf="oem44.inf", Service="amdwddmg", InstanceId="test" };
+            foreach(bool cancelProtection in new[]{true,false})
+            {
+                var pendingReview=(System.Threading.Tasks.Task<bool>)protection.Invoke(form,
+                    new object[]{savedDevice,InstallSession.Step.Repair});
+                CheckButtons(actions,"backupApprove","backupDecline","cancel");
+                Equal(false,pendingReview.IsCompleted);
+                ((Button)typeof(PreviewForm).GetField("declineBackup",field).GetValue(form)).PerformClick();
+                Equal(false,pendingReview.IsCompleted);
+                CheckButtons(actions,"backupContinue","cancel");
+                ((Button)typeof(PreviewForm).GetField(cancelProtection?"cancelChoice":"continueWithoutBackup",field).GetValue(form)).PerformClick();
+                PumpUntil(()=>pendingReview.IsCompleted);
+                Equal(!cancelProtection,pendingReview.GetAwaiter().GetResult());
+                setChoice.Invoke(form,new object[]{false});
+            }
             setChoice.Invoke(form, new object[] { true });
 #if FINESSE_INTERNAL
             CheckButtons(actions, "with", "only", "fixAdrenalin", "cancel");
@@ -1783,6 +1974,23 @@ internal static class Tests
             var reviewHeading = (Label)typeof(PreviewForm).GetField("choiceHeading", field).GetValue(form);
             Equal(Strings.Get("softwareAlready"), reviewHeading.Text);
             CheckButtons(actions, "catalogAuditAction", "back");
+            foreach(var supported in DeviceProfile.Supported)
+            {
+                matching.InstanceId=supported.HardwareId+@"\x";
+                matching.Profile=supported.Name;
+                foreach(bool present in new[]{false,true})
+                {
+                    typeof(PreviewForm).GetField("extrasReady",field).SetValue(form,new Func<DeviceSnapshot,bool>(d0=>present));
+                    review=(System.Threading.Tasks.Task)typeof(PreviewForm).GetMethod("ReviewAdrenalinAsync",field)
+                        .Invoke(form,new object[]{matching,true});
+                    PumpUntil(()=>review.IsCompleted);
+                    review.GetAwaiter().GetResult();
+                    Equal(!present,actions.Controls.OfType<Button>().Any(x=>x.Text==Strings.Get("updateFeatures")));
+                }
+            }
+            matching.InstanceId="fixture";
+            matching.Profile=null;
+            typeof(PreviewForm).GetField("extrasReady",field).SetValue(form,new Func<DeviceSnapshot,bool>(d0=>GoMetrics.Current(d0) && GoRecording.CapabilityPresent(d0)));
             matching.MsiIssue = "AMD DVR MSI (-1, 5)";
             matching.AdrenalinVerified = false;
             matching.NeedsProfileUpdate = true;

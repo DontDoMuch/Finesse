@@ -5,7 +5,7 @@ namespace Finesse.Compatibility;
 
 /// <summary>
 /// Exact functional Lenovo registry-policy directives from the user-provided
-/// frozen M194 three-profile baseline. Only the 26/30/28 HKR policy rows are
+/// frozen three-profile baseline. Only the 26/30/28 HKR policy rows are
 /// retained as text; no AMD/Lenovo driver executable, original INF, DAT,
 /// catalog, certificate, or proprietary binary is embedded.
 /// SHA-256 pins below protect this data. Independently rebuilding 26.11.1

@@ -3,18 +3,18 @@ using System.Globalization;
 namespace Finesse.Compatibility;
 
 /// <summary>
-/// Frozen M182/M191 one-reboot ticket identity. This is pure and testable
+/// Frozen one-reboot ticket identity. This is pure and testable
 /// without installing, rebooting or observing a GPU.
 /// </summary>
 public static class PostbootTicketContract
 {
     public const string ResumeArgument = "--postboot";
-    internal const string LegacyResumeArgument = "--m195-postboot";
+    internal static readonly string LegacyResumeArgument = "--"+LegacyFormat.Postboot.ToLowerInvariant()+"-postboot";
     public const string StateFileName = "Finesse-Postboot-State.json";
-    internal const string LegacyStateFileName = "M195-Postboot-State.json";
+    internal static readonly string LegacyStateFileName = LegacyFormat.ReportPrefix+"Postboot-State.json";
     public const string ExecutableName = "Finesse.exe";
     public const string TaskPrefix = "Finesse-26.11.1-Postboot-";
-    internal const string LegacyTaskPrefix = "Finesse-M195-Postboot-";
+    internal static readonly string LegacyTaskPrefix = "Finesse-"+LegacyFormat.ReportPrefix+"Postboot-";
 
     public static void RequireValid(LifecycleSequence.PendingPostboot state)
     {
@@ -62,7 +62,7 @@ public static class PostbootTicketContract
                 CultureInfo.InvariantCulture, DateTimeStyles.None, out var current))
             return false;
         // The observed Windows boot-time estimate is monotonic over a reboot,
-        // with small clock/runtime jitter ignored (M182 threshold: >30 s).
+        // with small clock/runtime jitter ignored (threshold: >30 s).
         return (current - original) > TimeSpan.FromSeconds(30);
     }
 

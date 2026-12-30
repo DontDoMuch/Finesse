@@ -21,9 +21,36 @@ internal static class HandheldModes
         }
     }
 
+
+    [DllImport("user32.dll", ExactSpelling=true)]
+    static extern bool EnumDisplaySettingsW(IntPtr name,int index,[In,Out] byte[] mode);
+
     internal static string Label(DeviceProfile p)
     {
-        return String.Join(", ", Widths(p).Select(w => w + " × " + (w * 5 / 8)));
+        var widths=Widths(p);
+        string fallback=String.Join(", ", widths.Select(w=>w+" x "+(w*5/8)));
+        try { Panel(p); } catch(IOException) { return fallback; }
+        var rows=new System.Collections.Generic.List<int[]>();
+        int rotation=-1;
+        for(int i=-1;i<4096;i++){
+            var mode=new byte[220]; mode[68]=220;
+            if(!EnumDisplaySettingsW(IntPtr.Zero,i,mode)) break;
+            if(i<0) { rotation=BitConverter.ToInt32(mode,84); continue; }
+            if(BitConverter.ToInt32(mode,84)!=rotation || BitConverter.ToInt32(mode,168)!=32 ||
+               (BitConverter.ToInt32(mode,180)&2)!=0) continue;
+            rows.Add(new[]{BitConverter.ToInt32(mode,172),BitConverter.ToInt32(mode,176),BitConverter.ToInt32(mode,184)});
+        }
+        return rows.Count==0 ? fallback : RateLabel(p,rows);
+    }
+
+    internal static string RateLabel(DeviceProfile p,System.Collections.Generic.IEnumerable<int[]> rows)
+    {
+        return "Current display rates (Hz)" + Environment.NewLine +
+            String.Join(Environment.NewLine,Widths(p).Select(w=>{
+                int h=w*5/8;
+                var hz=rows.Where(r=>r[0]==w && r[1]==h && r[2]>1).Select(r=>r[2]).Distinct().OrderBy(v=>v).ToArray();
+                return w+" x "+h+"   "+(hz.Length==0?"Unavailable":String.Join(" / ",hz));
+            }));
     }
 
     internal static byte[] Encode(DeviceProfile p, bool rotated)
@@ -70,10 +97,13 @@ internal static class HandheldModes
     }
 
     private static bool Same(byte[] a,byte[] b) { return a==null ? b==null : b!=null && a.SequenceEqual(b); }
-    private static bool Known(DeviceProfile p, byte[] b)
+    private static bool Known(DeviceProfile p, byte[] b, bool legacyBackup=false)
     {
         if(b==null) return true;
         // Only accept tables seen in the corresponding installer, never arbitrary backup data.
+        // Native Z2 has no injected mode table. Preserve unfamiliar panel data.
+        // Earlier saved backups used the Extreme table, which remains readable.
+        if(DeviceProfile.IsNative(p.Name) && !legacyBackup)return false;
         int index=Array.IndexOf(AmdCandidate.Profiles,DeviceProfile.IsNative(p.Name)?"Legion Go 2 (Z2 Extreme)":p.Name);
         string prefix="HKR,,"+Table+",%REG_BINARY%,";
         string row=AmdProfilePolicies.ForProfile(index).Single(x=>x.StartsWith(prefix,StringComparison.Ordinal));
@@ -91,7 +121,7 @@ internal static class HandheldModes
         if (saved == null || saved.Length < 1 || saved[0] != (saved.Length == 1 ? 0 : 1))
             throw new InvalidDataException("Invalid display backup.");
         byte[] original = saved.Length == 1 ? null : saved.Skip(1).ToArray();
-        if (!Known(p, original)) throw new InvalidDataException("Unrecognized display backup.");
+        if (!Known(p, original,true)) throw new InvalidDataException("Unrecognized display backup.");
         return original;
     }
 
@@ -203,9 +233,27 @@ internal static class HandheldModes
         }
     }
 
+    // An explicit return to stock survives subsequent repairs and upgrades.
+    const string Stock=@"SOFTWARE\Finesse\StockDisplay";
+    internal static bool KeepStock(DeviceSnapshot d)
+    {
+        using(var key=Registry.LocalMachine.OpenSubKey(Stock))
+            return key!=null && Object.Equals(key.GetValue(d.InstanceId),1);
+    }
+
+    internal static bool Ready(DeviceSnapshot d)
+    {
+        return KeepStock(d) || Access(d,Operation.Inspect)=="Current";
+    }
+
+    internal static bool Ensure(DeviceSnapshot d)
+    {
+        return Ready(d) || ApplyVerified(d.InstanceId,d.PublishedInf,false)==0;
+    }
+
     internal static bool Pending(DeviceSnapshot d)
     {
-        try { return Access(d,Operation.Inspect) == "Pending"; }
+        try { return !KeepStock(d) && Access(d,Operation.Inspect) == "Pending"; }
         catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); return false; }
     }
 
@@ -239,6 +287,21 @@ internal static class HandheldModes
         if(p==null || !d.WindowsSupported || d.Matches!=1 || d.ProblemCode!=0 || d.InstanceId!=instance ||
             d.PublishedInf!=inf || !DeviceRules.DriverMatches(d.Driver) || d.Profile!=p.Name ||
             !InstalledCatalogAudit.Check(d,(n,total)=>{}).Complete) return 87;
+        int result=ApplyVerified(instance,inf,restore);
+        if(result==0)using(var key=Registry.LocalMachine.CreateSubKey(Stock))
+        {
+            if(restore)key.SetValue(d.InstanceId,1);
+            else key.DeleteValue(d.InstanceId,false);
+        }
+        return result;
+    }
+
+    internal static int ApplyVerified(string instance,string inf,bool restore)
+    {
+        var d = DeviceProbe.Read();
+        var p = DeviceRules.Profile(instance);
+        if (!d.SupportedHandheld || d.InstanceId != instance || d.PublishedInf != inf ||
+            d.ProblemCode != 0 || !DeviceRules.DriverMatches(d.Driver)) return 87;
         Access(d,restore ? Operation.Reset : Operation.Apply,!restore && Panel(p));
         return 0;
     }

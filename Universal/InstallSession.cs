@@ -12,7 +12,7 @@ using Microsoft.Win32.SafeHandles;
 // One transient, process-bound channel. No shell commands, services or stored credentials.
 internal sealed class InstallSession : IDisposable
 {
-    internal enum Step : byte { Backup = 1, Stage, Activate, Components, Software, Preferences, Repair, Modes, ResetModes, Recording, ResumeModes }
+    internal enum Step : byte { Backup = 1, Stage, Activate, Components, Software, Preferences, Repair, Modes, ResetModes, ResumeModes = 11, UpdateExisting }
     private const int Limit = 32768;
     private const int IdleMilliseconds = 15 * 60 * 1000;
     private NamedPipeServerStream pipe;
@@ -30,9 +30,9 @@ internal sealed class InstallSession : IDisposable
         switch (next)
         {
             case Step.Repair: return previous == 0 && count == 4;
-            case Step.Modes: case Step.ResetModes: case Step.ResumeModes: case Step.Recording:
-            case Step.Preferences: return previous == 0 && count == 2;
-            case Step.Backup: return count == 2;
+            case Step.Modes: case Step.ResetModes: case Step.ResumeModes:
+            case Step.UpdateExisting: case Step.Preferences: return previous == 0 && count == 2;
+            case Step.Backup: return count == 2 || count == 4;
             case Step.Stage: return count == 4;
             case Step.Activate: return count == 6;
             case Step.Components: return count == 3 && previous != Step.Stage;
@@ -43,7 +43,25 @@ internal sealed class InstallSession : IDisposable
 
     internal sealed class Sequence
     {
-        private Step previous;
+        private Step previous, authorized;
+        private string backupDevice;
+
+        // An operation-specific backup can share the same elevated worker only
+        // with the exact action, adapter and driver the user just approved.
+        private bool MatchesApproval(Step next, string[] values)
+        {
+            if (next!=authorized || !Allowed(0,next,values.Length) || values.Any(String.IsNullOrEmpty))return false;
+            switch(next)
+            {
+                case Step.Repair: return values[1]==backupInf && values[2]==backupDevice;
+                case Step.Components: return values[0]==backupInf;
+                case Step.UpdateExisting: case Step.Software: return values[0]==backupInf && values[1]==backupDevice;
+                case Step.Preferences: case Step.Modes: case Step.ResetModes: case Step.ResumeModes:
+                    return values[0]==backupDevice && values[1]==backupInf;
+                default: return false;
+            }
+        }
+
         private string catalog, inf, instance, backupInf;
 #if FINESSE_LOCAL
         internal void BindSignedCatalog(string hash)
@@ -56,8 +74,25 @@ internal sealed class InstallSession : IDisposable
 
         internal bool Accept(Step step, string[] fields)
         {
+            if (previous==Step.Backup && authorized!=0)
+            {
+                if(!MatchesApproval(step,fields))return false;
+                previous=step;
+                inf=backupInf;
+                instance=backupDevice;
+                return true;
+            }
             if (!Allowed(previous, step, fields.Length) || fields.Any(String.IsNullOrEmpty)) return false;
-            if (step == Step.Backup) backupInf = fields[0];
+            if (step==Step.Backup)
+            {
+                backupInf=fields[0];
+                if(fields.Length==4)
+                {
+                    backupDevice=fields[2];
+                    if(!Enum.TryParse(fields[3],out authorized) || authorized==0 ||
+                        !Enum.IsDefined(typeof(Step),authorized))return false;
+                }
+            }
             if (step == Step.Stage) catalog = fields[3];
             if (step == Step.Activate)
             {
@@ -136,7 +171,7 @@ internal sealed class InstallSession : IDisposable
                     throw new IOException(Strings.Get("sessionLost"), ex);
                 }
                 int code = BitConverter.ToInt32(reply, 0);
-                if (code != 0 || step == Step.Software || step == Step.Repair || step == Step.Modes || step == Step.ResetModes || step == Step.Recording || step == Step.ResumeModes) Dispose();
+                if (code != 0 || step == Step.Software || step == Step.Repair || step == Step.Modes || step == Step.ResetModes || step == Step.ResumeModes || step == Step.UpdateExisting) Dispose();
                 return code;
             }
             catch { Dispose(); throw; }
@@ -161,9 +196,9 @@ internal sealed class InstallSession : IDisposable
             case Step.Repair: return AdrenalinRollback.RunRepair(a[0], a[1], a[2], a[3]);
             case Step.Modes: case Step.ResetModes: return HandheldModes.Run(a[0], a[1], step == Step.ResetModes);
             case Step.ResumeModes: return HandheldModes.Resume(a[0],a[1]);
-            case Step.Recording: return GoRecording.Enable(a[0], a[1]);
+            case Step.UpdateExisting: return AdrenalinPreview.UpdateExisting(a[0],a[1]);
             case Step.Preferences: return AdapterPreferences.Apply(a[0], a[1]);
-            case Step.Backup: return DriverBackup.RunWorker(a[0], a[1]);
+            case Step.Backup: return DriverBackup.RunWorker(a[0], a[1], a.Length==4 ? a[2] : null);
 #if !FINESSE_LOCAL
             case Step.Stage: return StagingPreview.Run(a[0], a[1], a[2], a[3]);
 #endif
@@ -226,7 +261,7 @@ internal sealed class InstallSession : IDisposable
                     catch (MsiReadException ex) { Debug.WriteLine(ex); code = MsiReadException.ExitCode; }
                     catch (Exception ex) { Debug.WriteLine(ex); code = 1; }
                     client.Write(BitConverter.GetBytes(code), 0, 4);
-                    if (code != 0 || step == Step.Software || step == Step.Preferences || step == Step.Repair || step == Step.Modes || step == Step.ResetModes || step == Step.Recording || step == Step.ResumeModes) return code;
+                    if (code != 0 || step == Step.Software || step == Step.Preferences || step == Step.Repair || step == Step.Modes || step == Step.ResetModes || step == Step.ResumeModes || step == Step.UpdateExisting) return code;
                 }
             }
             return 0;

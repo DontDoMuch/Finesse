@@ -143,6 +143,39 @@ internal sealed class PreviewForm : Form
 #if FINESSE_INTERNAL
     private readonly Button backupCurrent, fixAdrenalin;
     private readonly InstallSession installSession = new InstallSession();
+    private TaskCompletionSource<bool> backupDecision;
+    private InstallSession.Step protectedAction;
+    private string protectedDevice;
+
+    private async Task<bool> ProtectAsync(DeviceSnapshot current, InstallSession.Step action=0)
+    {
+        if (current==null || backupDecision!=null || IsDisposed || exportingBackup) return false;
+        if (protectedDevice!=null && protectedDevice==current.InstanceId &&
+            (action==InstallSession.Step.Software || action==InstallSession.Step.UpdateExisting ||
+             action==InstallSession.Step.Components || action==InstallSession.Step.Activate))return true;
+        if(!choosing)SetChoice(true);
+        backupOnly=false;
+        snapshot=current;
+        protectedAction=action;
+        var decision=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        backupDecision=decision;
+        bool visible=backupList.Visible;
+        backupList.Visible=false;
+        ReviewBackup();
+        bool proceed=await decision.Task;
+        if(!proceed || IsDisposed)return false;
+        backupList.Visible=visible;
+        SetActions();
+        return true;
+    }
+
+    private void CompleteDecision(bool proceed)
+    {
+        var pending=backupDecision;
+        backupDecision=null;
+        protectedAction=0;
+        if(pending!=null)pending.TrySetResult(proceed);
+    }
 #endif
     private readonly Button withAdrenalin, driverOnly, cancelChoice;
     private readonly Button continueWithoutBackup;
@@ -151,7 +184,7 @@ internal sealed class PreviewForm : Form
     private readonly Button preparePackage;
     private readonly Button approveDependencies;
     private readonly Button restore, checkBackup;
-    private readonly Button auditInstalledCatalogs, applyPreferences, displayModes, recordingDefaults;
+    private readonly Button auditInstalledCatalogs, applyPreferences, displayModes;
     private readonly FlowLayoutPanel actions;
     private readonly Label checklistHeading;
     private readonly Label[] steps, restoreSteps;
@@ -190,9 +223,11 @@ internal sealed class PreviewForm : Form
     {
 #if FINESSE_INTERNAL
         exportBackup = (expected, update) => Task.Run(() => DriverBackup.Export(expected, update,
-            backupOnly ? null : new Func<string, string, int>((inf, folder) =>
-                installSession.Run(InstallSession.Step.Backup, inf, folder))));
-        FormClosed += (sender, args) => installSession.Dispose();
+            backupOnly || (backupDecision!=null && protectedAction==0) ? null : new Func<string, string, int>((inf, folder) =>
+                protectedAction==0 || protectedAction==InstallSession.Step.Activate
+                    ? installSession.Run(InstallSession.Step.Backup, inf, folder)
+                    : installSession.Run(InstallSession.Step.Backup, inf, folder,expected.InstanceId,protectedAction.ToString()))));
+        FormClosed += (sender, args) => { CompleteDecision(false); installSession.Dispose(); };
 #endif
         Text = Program.Title;
         AutoScaleMode = AutoScaleMode.Font;
@@ -294,7 +329,7 @@ internal sealed class PreviewForm : Form
         withAdrenalin = ActionButton(Strings.Get("with"), true);
         driverOnly = ActionButton(Strings.Get("only"), false);
         cancelChoice = ActionButton(Strings.Get("cancel"), false);
-        continueWithoutBackup = ActionButton(Strings.Get("backupContinue"), true);
+        continueWithoutBackup = ActionButton(Strings.Get("backupContinue"), false);
         backToSummary = ActionButton(Strings.Get("back"), false);
         approveBackup = ActionButton(Strings.Get("backupApprove"), true);
         declineBackup = ActionButton(Strings.Get("backupDecline"), false);
@@ -306,13 +341,11 @@ internal sealed class PreviewForm : Form
         auditInstalledCatalogs = ActionButton(Strings.Get("catalogAuditAction"), true);
         displayModes = ActionButton("Display resolutions", false);
         displayModes.Click += async (sender, args) => await DisplayProfileAsync();
-        recordingDefaults = ActionButton("Recording defaults", false);
-        recordingDefaults.Click += async (sender, args) => await RecordingDefaultsAsync();
         applyPreferences = ActionButton(Strings.Get("applyPreferences"), true);
         applyPreferences.Click += async (sender, args) => await ApplyPreferencesAsync();
         var buttons = new[] { install, verify, openDiscord, withAdrenalin, driverOnly, cancelChoice,
             continueWithoutBackup, backToSummary, approveBackup, declineBackup, retryBackup, preparePackage,
-            approveDependencies, restore, checkBackup, auditInstalledCatalogs, applyPreferences, displayModes, recordingDefaults };
+            approveDependencies, restore, checkBackup, auditInstalledCatalogs, applyPreferences, displayModes };
 #if FINESSE_INTERNAL
         backupCurrent = ActionButton(Strings.Get("backupCurrentSetup"), false);
         backupCurrent.Enabled = false;
@@ -446,6 +479,47 @@ internal sealed class PreviewForm : Form
         };
     });
 
+    private Func<DeviceSnapshot,bool> extrasReady=FeatureHealth.Ready;
+    private static bool NeedsSoftwareReview(DeviceSnapshot d)
+    {
+        return !d.AdrenalinVerified || d.SupportedHandheld;
+    }
+
+    private async Task UpdateExistingAsync(DeviceSnapshot device)
+    {
+        if(!await ProtectAsync(device,InstallSession.Step.UpdateExisting))return;
+        exportingBackup=true;
+        SetActions();
+        choiceHeading.Text=Strings.Get("checkCurrent");
+        choiceDescription.Text=Strings.Get("featureWork");
+        try
+        {
+            int code = await Task.Run(() => {
+                return installSession.Run(InstallSession.Step.UpdateExisting,device.PublishedInf,device.InstanceId);
+            });
+            if(IsDisposed)return;
+            if(code==3010){ ShowSoftwareRestart(); return; }
+            if(code==AdrenalinPreview.DriverRestart){ ShowActivationRestart(); return; }
+            if(!SetupResult(code))
+            {
+                ShowSetupProblem(code);
+                return;
+            }
+            bool ready=await Task.Run(()=>FeatureHealth.Finish(device,code));
+            if(IsDisposed)return;
+            ShowSetupResult(ready,code);
+            SetActions(auditInstalledCatalogs,backToSummary);
+        }
+        catch(Exception ex)
+        {
+            if(IsDisposed)return;
+            choiceHeading.Text=Strings.Get("softwareFailed");
+            choiceDescription.Text=ex.Message;
+            SetActions(backToSummary);
+        }
+        finally { exportingBackup=false; }
+    }
+
     private async Task ReviewAdrenalinAsync(DeviceSnapshot device, bool includeSoftware = true)
     {
         exportingBackup = true;
@@ -560,6 +634,22 @@ internal sealed class PreviewForm : Form
                 }
                 choiceHeading.Text = Strings.Get("softwareAlready");
                 choiceDescription.Text = Strings.Get("appsPresent");
+                if(device.SupportedHandheld)
+                {
+                    bool ready=await Task.Run(() => extrasReady(device));
+                    if(IsDisposed)return;
+                    if(!ready)
+                    {
+                        choiceHeading.Text=Strings.Get("featuresReview");
+                    choiceDescription.Text=Strings.Get("featureWork");
+                    var update=ActionButton(Strings.Get("updateFeatures"),true);
+                    update.Click+=async (sender,args)=>await UpdateExistingAsync(device);
+                        SetActions(update,auditInstalledCatalogs,backToSummary);
+                        FitActions(actions,new[]{update,auditInstalledCatalogs,backToSummary});
+                        return;
+                    }
+                    choiceDescription.Text+=" "+Strings.Get("featuresReady");
+                }
                 SetActions(auditInstalledCatalogs, backToSummary);
                 return;
             }
@@ -582,6 +672,7 @@ internal sealed class PreviewForm : Form
                 ? Strings.Get("replaceDetails")
                 : resumeSettings ? Strings.Get("continueDetails")
                 : Strings.Get("installDetails");
+            if(device.SupportedHandheld) choiceDescription.Text+=" "+Strings.Get("featureWork");
             var confirm = ActionButton(replaceSettings ? Strings.Get("replaceAction") : Strings.Get("installSoftware"), true);
             confirm.Click += async (sender, args) => await InstallAdrenalinAsync(device, replaceSettings || resumeSettings);
             SetActions(confirm, backToSummary);
@@ -694,9 +785,14 @@ internal sealed class PreviewForm : Form
             {
                 await FinishProfilesAsync(recovery);
                 if (!IsDisposed) {
-                    choiceHeading.Text = Strings.Get("softwareDone");
-                    choiceDescription.Text = Strings.Get("matchSoftware");
                     await RefreshAsync();
+                    if(!IsDisposed && snapshot!=null)
+                    {
+                        var current=snapshot;
+                        bool ready=await Task.Run(()=>FeatureHealth.Ready(current) &&
+                            InstalledCatalogAudit.Check(current,(n,total)=>{}).Complete);
+                        if(!IsDisposed)ShowSetupResult(ready,0);
+                    }
                 }
             }
             catch (AdrenalinRollback.DashboardTimeoutException)
@@ -738,7 +834,7 @@ internal sealed class PreviewForm : Form
                 await Task.Run(() => AdrenalinRollback.KeepReviewedProfiles(recovery, omitted));
                 if (IsDisposed) return;
                 choiceHeading.Text = Strings.Get("keptCurrent");
-                choiceDescription.Text = Strings.Get("partialRestore");
+                choiceDescription.Text = Strings.Get("gameSkipped");
             }
             catch (Exception ex)
             {
@@ -763,6 +859,7 @@ internal sealed class PreviewForm : Form
 
     private async Task InstallAdrenalinAsync(DeviceSnapshot device, bool replaceSettings)
     {
+        if(!await ProtectAsync(device,InstallSession.Step.Software))return;
         exportingBackup = true;
         choiceHeading.Text = Strings.Get("installWorking");
         steps[11].Text = "●  " + Strings.Get("steps").Split('|')[6];
@@ -789,7 +886,13 @@ internal sealed class PreviewForm : Form
                 SetActions(backToSummary);
                 return;
             }
-            if (code == 0)
+            if(code==AdrenalinRollback.AuditStopped)
+            {
+                steps[11].Text="!  "+Strings.Get("steps").Split('|')[6];
+                ShowSetupProblem(code);
+                return;
+            }
+            if (SetupResult(code))
             {
                 string pending = await Task.Run(() => AdrenalinRollback.PendingProfiles());
                 if (IsDisposed) return;
@@ -801,9 +904,22 @@ internal sealed class PreviewForm : Form
                 }
                 if (recovery != null) await FinishProfilesAsync(recovery);
                 if (IsDisposed) return;
+                bool ready=await Task.Run(()=>FeatureHealth.Finish(device,code));
+                if(IsDisposed)return;
+                steps[11].Text=(ready?"✓  ":"!  ")+Strings.Get("steps").Split('|')[6];
+                ShowSetupResult(ready,code);
+                await RefreshAsync();
+                return;
             }
             steps[11].Text = (code == 0 ? "✓  " : code == 3010 ? "●  " : "!  ") + Strings.Get("steps").Split('|')[6];
             if (code == AdrenalinPreview.DriverRestart) { ShowActivationRestart(); return; }
+            if (code == GoMetrics.Failed)
+            {
+                choiceHeading.Text=Strings.Get("featuresReview");
+                choiceDescription.Text=Strings.Get("retryFeatures");
+                SetActions(backToSummary);
+                return;
+            }
             if (code == AdrenalinPreview.ComponentConflict)
             {
                 var conflict = await Task.Run(() => AdrenalinPreview.FindConflict());
@@ -819,12 +935,11 @@ internal sealed class PreviewForm : Form
                 return;
             }
             if (code == 3010) { ShowSoftwareRestart(); return; }
-            choiceHeading.Text = code == 0 ? Strings.Get("softwareDone") : Strings.Get("softwareFailed");
-            choiceDescription.Text = code == 0 ? Strings.Get("matchSoftware") :
+            choiceHeading.Text = Strings.Get("softwareFailed");
+            choiceDescription.Text =
                 code == 1618 ? Strings.Get("msiBusy") :
                 code == 1603 ? Strings.Get("msiFatal") + @" · Downloads\Finesse\Reports" :
                 "Windows Installer " + code + @" · Downloads\Finesse\Reports";
-            if (code == 0) await RefreshAsync();
         }
         catch (AdrenalinRollback.DashboardTimeoutException)
         {
@@ -882,6 +997,7 @@ internal sealed class PreviewForm : Form
         FitActions(actions, new[] { installComponents, backToSummary });
         installComponents.Click += async (sender, args) =>
         {
+            if(!await ProtectAsync(device,InstallSession.Step.Components))return;
             exportingBackup = true;
             SetActions();
             choiceHeading.Text = Strings.Get("componentsWorking");
@@ -904,7 +1020,7 @@ internal sealed class PreviewForm : Form
                 steps[10].Text = "✓  " + Strings.Get("steps").Split('|')[5];
                 choiceHeading.Text = Strings.Get("componentsVerified");
                 choiceDescription.Text = String.Format(Strings.Get("componentsActive"), String.Join(", ", device.RepairComponents));
-                resume = includeSoftware && !snapshot.AdrenalinVerified;
+                resume = includeSoftware && NeedsSoftwareReview(snapshot);
             }
             catch (Exception ex)
             {
@@ -1025,7 +1141,7 @@ internal sealed class PreviewForm : Form
                     SetChoice(true);
                     await ReviewAdrenalinAsync(device);
                 }
-                else if (!device.AdrenalinVerified && (includeSoftware || requestedSoftware))
+                else if (NeedsSoftwareReview(device) && (includeSoftware || requestedSoftware))
                 {
                     SetChoice(true);
                     await ReviewAdrenalinAsync(device);
@@ -1056,6 +1172,7 @@ internal sealed class PreviewForm : Form
             FitActions(actions, new[] { activate, backToSummary });
             activate.Click += async (sender, args) =>
             {
+                if(!await ProtectAsync(device,InstallSession.Step.Activate))return;
                 exportingBackup = true;
                 choiceHeading.Text = Strings.Get("activateWorking");
                 steps[10].Text = "●  " + Strings.Get("steps").Split('|')[5];
@@ -1084,7 +1201,7 @@ internal sealed class PreviewForm : Form
                     bool bound = plan.IsActive(active);
                     steps[10].Text = (bound && !needsRestart ? "✓  " : "●  ") + Strings.Get("steps").Split('|')[5];
                     reviewSoftware = bound && !needsRestart &&
-                        (!active.ComponentsReady || (includeSoftware && !active.AdrenalinVerified));
+                        (!active.ComponentsReady || (includeSoftware && NeedsSoftwareReview(active)));
                     if (needsRestart) ShowActivationRestart();
                     else if (!bound) throw new System.IO.IOException(Strings.Get("receiptError"));
                     else if (active.ComponentsReady)
@@ -1315,7 +1432,7 @@ internal sealed class PreviewForm : Form
 #if FINESSE_INTERNAL
             backupCurrent.Enabled = install.Enabled && result.Backup == BackupStatus.Eligible;
 #endif
-            activity.Text = "";
+            activity.Text = await Task.Run(()=>FeatureHealth.Summary(result));
         }
         catch (Exception ex)
         {
@@ -1334,7 +1451,7 @@ internal sealed class PreviewForm : Form
     {
         choosing = show;
 #if FINESSE_INTERNAL
-        if (!show) installSession.Dispose();
+        if (!show) { CompleteDecision(false); protectedDevice=null; installSession.Dispose(); }
         stageDriver = prepareSoftware = backupOnly = false;
 #endif
         if (!show) ReleasePackage();
@@ -1430,7 +1547,7 @@ internal sealed class PreviewForm : Form
 #endif
         BackupStatus backup = snapshot == null ? BackupStatus.Unverified : snapshot.Backup;
 #if FINESSE_INTERNAL
-        if (stageDriver && backup == BackupStatus.BasicDisplay && !snapshot.CanUseBasicDisplay)
+        if (stageDriver && backupDecision==null && backup == BackupStatus.BasicDisplay && !snapshot.CanUseBasicDisplay)
         {
             choiceHeading.Text = Strings.Get("backupTitle");
             choiceDescription.Text = Strings.Get("oemBaselineRequired");
@@ -1451,7 +1568,7 @@ internal sealed class PreviewForm : Form
                 approveBackup.Focus();
                 return;
             }
-            choiceDescription.Text += Environment.NewLine + Strings.Get("installApproval");
+            if(backupDecision==null) choiceDescription.Text += Environment.NewLine + Strings.Get("installApproval");
 #endif
             SetActions(approveBackup, declineBackup, cancelChoice);
             approveBackup.Focus();
@@ -1469,7 +1586,7 @@ internal sealed class PreviewForm : Form
         choiceHeading.Text = Strings.Get("backupTitle");
         choiceDescription.Text = reason + Environment.NewLine + Environment.NewLine + Strings.Get("backupRisk");
 #if FINESSE_INTERNAL
-        choiceDescription.Text += Environment.NewLine + Strings.Get("installApproval");
+        if(backupDecision==null) choiceDescription.Text += Environment.NewLine + Strings.Get("installApproval");
 #endif
         SetActions(continueWithoutBackup, cancelChoice);
         cancelChoice.Focus();
@@ -1510,17 +1627,42 @@ internal sealed class PreviewForm : Form
                     {
                         var backup = BackupReceipt.List(System.IO.Path.GetDirectoryName(path), before.InstanceId)
                             .Single(item => item.Folder == path);
-                        return AdrenalinRollback.Capture(backup);
+                        bool settings=SettingRecovery.SaveUser(backup,before);
+                        var apps=AdrenalinRollback.Capture(backup);
+                        if(!SettingRecovery.Supported(before.Driver))throw new System.NotSupportedException(Strings.Get("archiveOnly"));
+                        if(!settings || (apps==null && (before.AdrenalinFileVersion!=null ||
+                            before.AdrenalinVerified || before.PreviousAdrenalinVerified || before.MsiIssue!=null)))
+                            throw new System.IO.IOException(Strings.Get("incompleteBackup"));
+                        return apps;
                     });
                     if (IsDisposed) return;
                     choiceDescription.Text += Environment.NewLine + (software == null
                         ? Strings.Get("noMedia")
                         : String.Format(Strings.Get("savedApps"), software.ProfileCount));
+                    if (software != null && software.Mixed)
+                        choiceDescription.Text += Environment.NewLine + software.Description + Environment.NewLine + Strings.Get("mixedApps");
                 }
                 catch (Exception ex)
                 {
                     if (IsDisposed) return;
-                    choiceDescription.Text += Environment.NewLine + Strings.Get("noMedia") + " " + ex.Message;
+                    installSession.Dispose();
+                    choiceHeading.Text=Strings.Get("incompleteBackup");
+                    choiceDescription.Text=Strings.Get(SettingRecovery.Supported(before.Driver)?"partialBackupInfo":"archiveOnly")+Environment.NewLine+path;
+                    Debug.WriteLine(ex);
+                    steps[3].Text="!  "+Strings.Get("steps").Split('|')[3];
+                    if(!SettingRecovery.Supported(before.Driver))
+                    {
+                        if(backupOnly)SetActions(backToSummary);
+                        else SetActions(declineBackup,cancelChoice);
+                        if(backupOnly)backToSummary.Focus();else cancelChoice.Focus();
+                    }
+                    else
+                    {
+                        if(backupOnly)SetActions(retryBackup,backToSummary);
+                        else SetActions(retryBackup,declineBackup,cancelChoice);
+                        retryBackup.Focus();
+                    }
+                    return;
                 }
             }
 #endif
@@ -1531,6 +1673,15 @@ internal sealed class PreviewForm : Form
                 return;
             }
 #endif
+            if (backupDecision!=null)
+            {
+                exportingBackup=false;
+                if(protectedAction==InstallSession.Step.Activate || protectedAction==InstallSession.Step.Components)
+                    protectedDevice=snapshot.InstanceId;
+                CompleteDecision(true);
+                return;
+            }
+            protectedDevice=snapshot.InstanceId;
             await Task.Delay(3000);
             if (!IsDisposed) ShowDependencyConsent();
         }
@@ -1638,6 +1789,12 @@ internal sealed class PreviewForm : Form
         try
         {
 #if FINESSE_INTERNAL
+            if(!SettingRecovery.Supported(selected.DriverVersion))
+            {
+                SetRestoreStep(1,"!");
+                choiceDescription.Text=Strings.Get("archiveOnly");
+                return;
+            }
             var before = snapshot;
             bool alreadyActive = await Task.Run(() => DriverRestore.CheckBackup(selected, before));
             AdrenalinRollback software = null;
@@ -1657,6 +1814,7 @@ internal sealed class PreviewForm : Form
                 if (software != null)
                 {
                     choiceDescription.Text += Environment.NewLine + Environment.NewLine + String.Format(Strings.Get("restoreAppsWarning"), software.Description, software.ProfileCount);
+                    if (software.Mixed) choiceDescription.Text += Environment.NewLine + Strings.Get("mixedApps");
                     fullRestore = ActionButton(Strings.Get("restoreAll"), true);
                     fullRestore.Click += async (sender, args) => await RestoreSelectedBackupAsync(selected, before, software);
                 }
@@ -1702,6 +1860,7 @@ internal sealed class PreviewForm : Form
 #if FINESSE_INTERNAL
     private async Task RestoreSelectedBackupAsync(BackupReceipt selected, DeviceSnapshot before, AdrenalinRollback software = null)
     {
+        if(!await ProtectAsync(before))return;
         exportingBackup = true;
         SetRestoreStep(2, "●");
         choiceHeading.Text = Strings.Get("restoreWorking");
@@ -1828,7 +1987,9 @@ internal sealed class PreviewForm : Form
                 OfferRestart();
                 return;
             }
-            if (result != 0) throw new System.IO.IOException("Windows Installer result: " + result + ".");
+            bool machineReady=result==0;
+            if (!machineReady && result!=AdrenalinRollback.SettingsUnverified)
+                throw new System.IO.IOException("Windows Installer "+result+".");
             choiceDescription.Text = Strings.Get("checkingProfiles");
             IProgress<string> progress = new Progress<string>(message =>
             {
@@ -1838,11 +1999,23 @@ internal sealed class PreviewForm : Form
             if (current != null && MessageBox.Show(this, Strings.Get("keepCurrentProfiles"), Program.Title,
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1) != DialogResult.Yes)
                 current = null;
+            bool userReady=current!=null;
+            if(current==null)
+            {
+                try { userReady=await Task.Run(()=>SettingRecovery.RestoreUser(backup)); }
+                catch(Exception ex) { Debug.WriteLine(ex); }
+            }
             bool opened = await Task.Run(() => software.RestoreProfilesAndOpen(software.ReceiptHash, current, progress.Report, ConfirmProfileRetry));
             if (IsDisposed) return;
             await RefreshAsync();
             if (IsDisposed) return;
             if (!opened) { ShowDashboardTimeout(false); return; }
+            if(!machineReady || !userReady)
+            {
+                choiceHeading.Text=Strings.Get("settingsPartial");
+                choiceDescription.Text=Strings.Get("settingsKept");
+                return;
+            }
             choiceHeading.Text = Strings.Get("restoreComplete");
             choiceDescription.Text = String.Format(Strings.Get(current == null ? "restoredApps" : "keptProfiles"), software.Description) + " " + Strings.Get("windowOK");
         }
@@ -1859,6 +2032,14 @@ internal sealed class PreviewForm : Form
     {
         steps[2].Text = "✓  " + optionsStep;
         steps[3].Text = "—  " + Strings.Get("steps").Split('|')[3];
+        if(backupDecision!=null)
+        {
+            if(protectedAction==InstallSession.Step.Activate || protectedAction==InstallSession.Step.Components)
+                protectedDevice=snapshot.InstanceId;
+            CompleteDecision(true);
+            return;
+        }
+        protectedDevice=snapshot==null?null:snapshot.InstanceId;
         ShowDependencyConsent(Strings.Get("backupAccepted"));
     }
 
@@ -2370,23 +2551,72 @@ internal sealed class PreviewForm : Form
             choiceHeading.Text += " " + release;
             string plan = await Task.Run(() => AdrenalinRollback.PlanRepair(current));
             if (IsDisposed) return;
-            if (plan == "CCC") { choiceDescription.Text = Strings.Get("softwareAlready"); return; }
+            bool settings = AdrenalinRollback.IncludesSettings(current);
+            if (plan == "CCC" && !settings) { choiceDescription.Text = Strings.Get("softwareAlready"); return; }
             string details = String.Join(Environment.NewLine, Enumerable.Range(0, InstallManager.Count).Select(i =>
                 AdrenalinPreview.ComponentNames[i] + " — " + Strings.Get("repair" + plan[i])));
+            if (settings) details+="\r\n\r\n"+Strings.Get("featureWork");
             choiceDescription.Text = details;
-            if (MessageBox.Show(this, details + Environment.NewLine + Environment.NewLine +
-                String.Format(Strings.Get("repairConsent"), release), choiceHeading.Text,
-                MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+            var apply = ActionButton(Strings.Get("fixAdrenalin"), true);
+            apply.Click += async (sender, args) => await ApplyRepairAsync(current, plan, release, settings);
+            SetActions(apply, backToSummary);
+            FitActions(actions, new[] {apply, backToSummary});
+        }
+        catch (Exception ex)
+        {
+            if (!IsDisposed) { choiceDescription.Text = ex.Message; SetActions(backToSummary); }
+        }
+        finally
+        {
+            exportingBackup = false;
+            if (!IsDisposed && actions.Controls.Count == 0) SetActions(backToSummary);
+        }
+    }
+
+    internal static bool SetupResult(int code)
+    {
+        return code == 0 || code == AdrenalinRollback.DisplaySkipped ||
+            code == AdrenalinRollback.RecordingSkipped || code == AdrenalinRollback.BothSkipped;
+    }
+
+    private void ShowSetupProblem(int code)
+    {
+        choiceHeading.Text=Strings.Get(code==AdrenalinRollback.AuditStopped?"catalogPreflightFailed":"softwareFailed");
+        choiceDescription.Text=Strings.Get(code==AdrenalinRollback.AuditStopped?"auditStopped":"retryFeatures");
+        SetActions(backToSummary);
+    }
+
+    private void ShowSetupResult(bool ready,int code)
+    {
+        choiceHeading.Text=Strings.Get(ready?"softwareDone":"featuresReview");
+        choiceDescription.Text=Strings.Get(ready?"featuresDone":
+            code==AdrenalinRollback.DisplaySkipped?"checkScreen":"retryFeatures");
+    }
+
+    private async Task ApplyRepairAsync(DeviceSnapshot current, string plan, string release, bool settings)
+    {
+        if(!await ProtectAsync(current,InstallSession.Step.Repair))return;
+        if (exportingBackup) return;
+        exportingBackup = true;
+        SetActions();
+        try
+        {
             choiceDescription.Text = Strings.Get("verifyInstallers");
-            await Task.Run(() => AdrenalinRollback.PrepareRepair(current, plan));
+            if (plan != "CCC") await Task.Run(() => AdrenalinRollback.PrepareRepair(current, plan));
             if (IsDisposed) return;
             choiceDescription.Text = Strings.Get("installWorking");
             int code = await Task.Run(() => {
-                using (var session = new InstallSession())
-                    return session.Run(InstallSession.Step.Repair, current.Driver, current.PublishedInf, current.InstanceId, plan);
+                return installSession.Run(InstallSession.Step.Repair, current.Driver, current.PublishedInf, current.InstanceId, plan);
             });
             if (IsDisposed) return;
-            choiceDescription.Text = code == 0 ? Strings.Get("softwareDone") + " " + release :
+            if (settings && SetupResult(code))
+            {
+                bool ready=await Task.Run(()=>FeatureHealth.Finish(current,code));
+                if(IsDisposed)return;
+                ShowSetupResult(ready,code);
+            }
+            else if(code==AdrenalinRollback.AuditStopped || code==GoMetrics.Failed)ShowSetupProblem(code);
+            else choiceDescription.Text = code == 0 ? Strings.Get("softwareDone") + " " + release :
                 code == 3010 ? Strings.Get("repairRestart") :
                 code == MsiReadException.ExitCode ? Strings.Get("msiUnreadable") :
                 code == 1618 ? Strings.Get("msiBusy") :
@@ -2407,13 +2637,13 @@ internal sealed class PreviewForm : Form
         if (exportingBackup || MessageBox.Show(this,
             "The driver reset your saved 16:10 display profile. Reapply it on this adapter? Restart Windows afterward.",
             "Display resolutions",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+        if(!await ProtectAsync(current,InstallSession.Step.ResumeModes))return;
         exportingBackup = true;
         SetActions();
         try
         {
             int code = await Task.Run(() => {
-                using (var session = new InstallSession())
-                    return session.Run(InstallSession.Step.ResumeModes,current.InstanceId,current.PublishedInf);
+                return installSession.Run(InstallSession.Step.ResumeModes,current.InstanceId,current.PublishedInf);
             });
             if (!IsDisposed) activity.Text = code == 0 ? "Display profile restored. Restart Windows to refresh display modes." :
                 "Could not restore the saved display profile. Check Display resolutions.";
@@ -2435,13 +2665,13 @@ internal sealed class PreviewForm : Form
             "Display resolutions",MessageBoxButtons.YesNoCancel,MessageBoxIcon.Question,MessageBoxDefaultButton.Button3);
         if(answer!=DialogResult.Yes && answer!=DialogResult.No) return;
         bool restoreList=answer==DialogResult.No;
+        if(!await ProtectAsync(current,restoreList?InstallSession.Step.ResetModes:InstallSession.Step.Modes))return;
         exportingBackup=true;
         SetActions();
         try
         {
             int code=await Task.Run(()=>{
-                using(var session=new InstallSession())
-                    return session.Run(restoreList?InstallSession.Step.ResetModes:InstallSession.Step.Modes,current.InstanceId,current.PublishedInf);
+                return installSession.Run(restoreList?InstallSession.Step.ResetModes:InstallSession.Step.Modes,current.InstanceId,current.PublishedInf);
             });
             if(IsDisposed) return;
             choiceHeading.Text="Display resolutions";
@@ -2454,49 +2684,26 @@ internal sealed class PreviewForm : Form
         finally{ exportingBackup=false; if(!IsDisposed) SetActions(backToSummary); }
     }
 
-    private async Task RecordingDefaultsAsync()
-    {
-        var current = snapshot;
-        if (current == null || exportingBackup) return;
-        const string title = "Recording defaults";
-        if (MessageBox.Show(this, "Enable Record & Stream on this Go 1 for all users?\r\n\r\n" +
-            "For your account, Finesse fills in missing settings for AV1, in-game resolution and landscape capture. " +
-            "Existing choices are preserved. Use AVC in Adrenalin for exact 1600 x 1000 output.\r\n\r\n" +
-            "Close games and stop recording first. This does not start recording or enable Instant Replay. Restart Windows afterward.",
-            title, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
-        exportingBackup = true;
-        SetActions();
-        try
-        {
-            await Task.Run(() => GoRecording.Configure(current));
-            if (IsDisposed) return;
-            choiceHeading.Text = title;
-            choiceDescription.Text = "Recording settings saved. Restart Windows, then check Record & Stream in Adrenalin.";
-        }
-        catch (Exception ex) { if (!IsDisposed) choiceDescription.Text = ex.Message; }
-        finally { exportingBackup = false; if (!IsDisposed) SetActions(backToSummary); }
-    }
-
     private async Task ApplyPreferencesAsync()
     {
         var current = snapshot;
         if (current == null || exportingBackup) return;
-        string details = String.Join(Environment.NewLine, AdapterPreferences.Defaults().Select(p => p.Key + " = " + p.Value));
+        string details = Strings.Get("preferencesExplain");
         if (MessageBox.Show(this, current.Profile + Environment.NewLine + Strings.Get("preferenceConsent") +
             Environment.NewLine + Environment.NewLine + details, Program.Title, MessageBoxButtons.YesNo,
             MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+        if(!await ProtectAsync(current,InstallSession.Step.Preferences))return;
         exportingBackup = true;
         SetActions();
         try
         {
             int status = await Task.Run(() => {
-                using (var session = new InstallSession())
-                    return session.Run(InstallSession.Step.Preferences, current.InstanceId, current.PublishedInf);
+                return installSession.Run(InstallSession.Step.Preferences, current.InstanceId, current.PublishedInf);
             });
             if (IsDisposed) return;
             choiceHeading.Text = Strings.Get("applyPreferences");
-            choiceDescription.Text = status == 0 ? Strings.Get("preferencesSaved") + Environment.NewLine + details :
-                "FINESSE_PREFERENCES_FAILED (0x" + status.ToString("X8") + ")";
+            choiceDescription.Text = status == 0 ? Strings.Get("preferencesSaved") :
+                Strings.Get("featuresReview") + " (0x" + status.ToString("X8") + ")";
         }
         catch (Exception ex) { if (!IsDisposed) choiceDescription.Text = ex.Message; }
         finally { exportingBackup = false; if (!IsDisposed) SetActions(backToSummary); }
@@ -2566,9 +2773,7 @@ internal sealed class PreviewForm : Form
             if (!IsDisposed)
             {
                 packageProgress.Visible = packageTransfer.Visible = false;
-                if (offerPreferences && current.AdrenalinVerified && current.Profile == "Legion Go 1")
-                    SetActions(applyPreferences, displayModes, recordingDefaults, backToSummary);
-                else if (offerPreferences) SetActions(applyPreferences, displayModes, backToSummary);
+                if (offerPreferences) SetActions(applyPreferences, displayModes, backToSummary);
                 else SetActions(backToSummary);
                 backToSummary.Focus();
             }

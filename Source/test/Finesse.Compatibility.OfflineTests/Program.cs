@@ -25,6 +25,12 @@ if (args.Length > 0 && args[0] == "--pinned-tool-runtime-probe")
     return;
 }
 
+// Local runs use fixtures only. The Windows CI job also exercises host integration.
+bool hostChecks = args is ["--windows-integration"];
+if (args.Length != 0 && !hostChecks) throw new ArgumentException("Unknown check option.");
+if (hostChecks && !OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+if (!hostChecks) Console.WriteLine("Isolated checks only. Windows integration skipped.");
+
 // Vendor-independent synthetic fixtures. These tests do not assert a valid
 // release-specific MetroHash header or GPU driver installation success.
 int passed = 0;
@@ -144,7 +150,7 @@ Check(HandheldProfiles.Resolve(@"PCI\VEN_1002&DEV_15BF&SUBSYS_381217AA&REV_05") 
 Check(HandheldProfiles.Resolve("  ") is null, "reject empty hardware ID");
 Check(HandheldProfiles.Go1.ExpectedLenovoPolicyCount == 26 &&
       HandheldProfiles.GoS.ExpectedLenovoPolicyCount == 30 &&
-      HandheldProfiles.Go2.ExpectedLenovoPolicyCount == 28, "M194 Lenovo policy counts");
+      HandheldProfiles.Go2.ExpectedLenovoPolicyCount == 28, "Lenovo policy counts");
 
 var a = new DatDeviceRecord(0x15BF, 0x04);
 var b = new DatDeviceRecord(0x15C8, 0xC9);
@@ -196,7 +202,7 @@ foreach (HandheldProfile profile in new[] { HandheldProfiles.Go1, HandheldProfil
                           string.Concat(Enumerable.Repeat(copyUw, 11)) + "; untouched\r\n";
     string cleaned = AmdInfCopyInfClosure.RemoveVerifiedDependencies(
         syntheticInf, profile, verified26111);
-    Check(cleaned == prefix + "; untouched\r\n", "exact M194 CopyINF removal " + profile.Id);
+    Check(cleaned == prefix + "; untouched\r\n", "exact CopyINF removal " + profile.Id);
     Check(AmdInfCopyInfClosure.RemoveVerifiedDependencies(
         syntheticInf, profile, Array.Empty<VerifiedCopyInfRemoval>()) == syntheticInf,
         "future version keeps CopyINF unless explicitly approved " + profile.Id);
@@ -327,7 +333,7 @@ Check(officialContract.InstallerFileName ==
       "amd-software-adrenalin-edition-26.11.1-win11-c.exe" &&
       officialContract.ExactInstallerBytes == 1_780_861_240 &&
       officialContract.SelectedFileCount == 194,
-      "official 26.11.1 source-only contract matches frozen M194");
+      "official 26.11.1 source-only contract matches the archived release");
 Check(officialContract.OriginalInfSha256 ==
       "2E1125EB79359D3BAEB283B81868064257C5F1436D8928AC2EC123837DD70C57" &&
       officialContract.OriginalDatSha256 == Amd26111CandidateRecipe.OriginalDatSha256,
@@ -464,7 +470,7 @@ finally
 }
 
 
-// Public M194-derived original source metadata only: real 194 paths + SHA-256s.
+// Public original source metadata only: real 194 paths + SHA-256s.
 // No original AMD package file content is committed or loaded by this test.
 string publicManifest = Path.Combine(Directory.GetCurrentDirectory(),
     "Source", "contracts", "releases", "amd-26.11.1-original-194.sha256");
@@ -478,7 +484,7 @@ AmdVerifiedSourceInventory frozenOriginal =
     Amd26111SourceInventory.ParsePinned26111(publishedInventoryText);
 Check(frozenOriginal.Entries.Count == 194 &&
       frozenOriginal.CanonicalSha256 == Amd26111SourceInventory.PinnedOriginalManifestSha256,
-      "published original M194 194-file name/hash manifest matches pinned canonical digest");
+      "published original 194-file name/hash manifest matches pinned canonical digest");
 
 foreach (HandheldProfile profile in new[] {
     HandheldProfiles.Go1, HandheldProfiles.GoS, HandheldProfiles.Go2
@@ -545,7 +551,7 @@ finally
 Check(Amd26111ArchiveExtraction.Pinned7zrBytes == 602_624 &&
       Amd26111ArchiveExtraction.Pinned7zrSha256 ==
           "256FECA8E274E5DA655E2A284FABAFD9F554365EB164862089DACD4E8276D282",
-      "verified original M194 7zr extractor length and sha256 contract");
+      "verified original 7zr extractor length and sha256 contract");
 
 string extractionProbe = Path.Combine(Path.GetTempPath(),
     "Finesse-Extract-Probe-" + Guid.NewGuid().ToString("N"));
@@ -640,7 +646,7 @@ L.PendingPostboot pending = await L.RunPrebootAsync(lifecycle,
 Check(lifecycleSteps.SequenceEqual(Enumerable.Range(1, 11)
           .Select(n => (L.Step)n)) &&
       lifecycle.Calls.Count(c => c == "Reboot") == 1,
-      "12-step M194-derived lifecycle requests exactly one reboot after 11 ordered preboot steps");
+      "12-step lifecycle requests exactly one reboot after 11 ordered preboot steps");
 Check(lifecycle.Calls.IndexOf("Software") < lifecycle.Calls.IndexOf("RegisterPostboot") &&
       lifecycle.Calls.IndexOf("RegisterPostboot") < lifecycle.Calls.IndexOf("Reboot") &&
       pending.PrebootCode43 &&
@@ -663,14 +669,14 @@ Check(!badSoftware.Calls.Contains("RegisterPostboot") &&
       badSoftware.Calls.Contains("PrebootRollback"),
       "software failure restores original driver and never schedules reboot");
 
-var incompleteM191Evidence = new FakeFinesseLifecycle { DualTrustedCount = 13 };
-L.PendingPostboot incompleteM191Pending = await L.RunPrebootAsync(incompleteM191Evidence);
-Check(incompleteM191Pending.ExpectedDriverVersion ==
+var incompleteCatalogEvidence = new FakeFinesseLifecycle { DualTrustedCount = 13 };
+L.PendingPostboot incompleteCatalogPending = await L.RunPrebootAsync(incompleteCatalogEvidence);
+Check(incompleteCatalogPending.ExpectedDriverVersion ==
           OfficialAmd26111SourceContract.VerifiedRelease26111.DriverVersion &&
-      incompleteM191Evidence.Calls.Contains("Software") &&
-      incompleteM191Evidence.Calls.Contains("Reboot") &&
-      !incompleteM191Evidence.Calls.Contains("PrebootRollback"),
-    "M194 optional M191 catalog evidence does not introduce an unconditional install blocker");
+      incompleteCatalogEvidence.Calls.Contains("Software") &&
+      incompleteCatalogEvidence.Calls.Contains("Reboot") &&
+      !incompleteCatalogEvidence.Calls.Contains("PrebootRollback"),
+    "optional catalog evidence does not introduce an unconditional install blocker");
 
 var badBaseline = new FakeFinesseLifecycle { UseGo2 = true, VerifiedBaseline = false };
 Reject(() => L.RunPrebootAsync(badBaseline).GetAwaiter().GetResult(),
@@ -699,7 +705,7 @@ Check(!noBoot.Calls.Contains("RecoverPostboot"),
 // Real Windows WinVerifyTrust positive case: confirm the native GUID pointer,
 // trust policy, and signer extraction work on a known Microsoft-signed PE.
 // This test makes NO Windows security or driver configuration changes.
-if (OperatingSystem.IsWindows())
+if (hostChecks && OperatingSystem.IsWindows())
 {
     // Inbox Windows binaries can be catalog-signed. Probe several Microsoft
     // PE applications, and require a real embedded Authenticode signer.
@@ -741,8 +747,8 @@ if (OperatingSystem.IsWindows())
 // attempting a WDK process or touching any Windows certificate store.
 Check(Amd26111UnsignedCatalogGenerator.PinnedInf2CatSha256 ==
       "82C302FC9069783674B51665CE80E769F8500DB7FC737A4B8A3773C521950B86",
-      "frozen M149 Microsoft Inf2Cat executable SHA-256 retained");
-if (OperatingSystem.IsWindows())
+      "frozen Microsoft Inf2Cat executable SHA-256 retained");
+if (hostChecks && OperatingSystem.IsWindows())
 {
     var rejectedUnsignedStage = new AmdSourceFirstStager.UnsignedStageResult(
         "UNCREATED_UNSIGNED_CANDIDATE_DIR", "UNCREATED_ORIGINAL_CAT",
@@ -804,7 +810,7 @@ var revisionlessGo1 = DisplayFor(HandheldProfiles.Go1) with {
 };
 Check(WindowsGpuInventory.RequireUniqueExactGpu([revisionlessGo1]).Profile ==
       HandheldProfiles.Go1,
-      "frozen M194 Go1 revisionless PCI HardwareIds fallback preserved");
+      "frozen Go1 revisionless PCI HardwareIds fallback preserved");
 foreach (var profile in new[] { HandheldProfiles.Go1, HandheldProfiles.GoS, HandheldProfiles.Go2 })
 {
     string baseId = profile.HardwareId.Split("&REV_")[0];
@@ -833,7 +839,7 @@ Reject(() => WindowsGpuInventory.RequireUniqueExactGpu(
         ClassGuid = Guid.NewGuid() }]),
     "reject hardware match in a non-Display device class");
 
-if (OperatingSystem.IsWindows())
+if (hostChecks && OperatingSystem.IsWindows())
 {
     IReadOnlyList<WindowsGpuInventory.ObservedDisplay> actualDisplays =
         await WindowsGpuInventory.EnumerateAsync();
@@ -884,14 +890,14 @@ catch (InvalidDataException ex)
 }
 Check(signBlocked && softwareBlocked && rebootBlocked,
     "real Windows adapter refuses unported sign/bind/MSI and rejects reboot without exact registration");
-if (OperatingSystem.IsWindows())
+if (hostChecks && OperatingSystem.IsWindows())
 {
     string identity = await realPrepOnly.ReadPreRebootBootIdentityAsync(CancellationToken.None);
     Check(PostbootTicketContract.IsNewBoot(identity,
           DateTimeOffset.Parse(identity).AddMinutes(5).ToString("O")),
         "Step11 adapter returns a real parseable read-only Windows boot identity");
 }
-if (OperatingSystem.IsWindows())
+if (hostChecks && OperatingSystem.IsWindows())
 {
     string neverCreated = Path.Combine(Path.GetTempPath(),
         "Finesse-NeverCreated-" + Guid.NewGuid().ToString("N"));
@@ -905,7 +911,7 @@ if (OperatingSystem.IsWindows())
 }
 
 
-// Frozen M179 read-only prebind identity selection, without invoking native
+// Frozen read-only prebind identity selection, without invoking native
 // stage/bind APIs. Exact profile mapping, real HardwareIds and published INF.
 foreach (HandheldProfile p in new[] {
     HandheldProfiles.Go1, HandheldProfiles.GoS, HandheldProfiles.Go2
@@ -918,15 +924,15 @@ foreach (HandheldProfile p in new[] {
     Check(proposed.Profile == p &&
           proposed.HardwareId.Equals(p.HardwareId, StringComparison.OrdinalIgnoreCase) &&
           proposed.InstanceId == actual.Display.InstanceId,
-        "M179 prebind selects observed exact HardwareId for " + p.Id);
+        "prebind selects observed exact HardwareId for " + p.Id);
     Reject(() => WindowsBindIdentity.InspectProposedBind(
         actual, declared + declared),
-        "M179 prebind rejects duplicate target manufacturer mapping " + p.Id);
+        "prebind rejects duplicate target manufacturer mapping " + p.Id);
     Reject(() => WindowsBindIdentity.InspectProposedBind(
         actual, declared.Replace(p.HardwareId,
             p.HardwareId.Replace("REV_", "REV_0", StringComparison.Ordinal),
             StringComparison.Ordinal)),
-        "M179 prebind rejects incorrect hardware mapping " + p.Id);
+        "prebind rejects incorrect hardware mapping " + p.Id);
 }
 Check(WindowsBindIdentity.RequirePublishedOemInf("OEM45.INF") == "oem45.inf",
     "native stage published INF normalized only after exact OEM filename validation");
@@ -981,17 +987,17 @@ foreach (HandheldProfile p in new[] {
 }
 
 
-// Finesse retained M179 signer identity / READ-ONLY preflight tests.
+// Finesse retained signer identity / READ-ONLY preflight tests.
 // These do not create a certificate, run SignTool, or stage a GPU driver.
 Check(LiveSigningPreflight.PinnedMicrosoftSignToolSha256 ==
       "80972965E7FC311D293222B1A0E2C1BFB60F363239173964DBE2A71638314B9F" &&
       LiveSigningPreflight.PinnedOriginalAmdMainCatalogSha256 ==
       "786D0B7F596D367F2C71BADAA31068DD1A63C20E0C8C7DE94E8E23019EBAFE04",
-      "M179 verified original SignTool and authentic AMD catalog hashes preserved");
+      "verified original SignTool and authentic AMD catalog hashes preserved");
 Check(LiveSigningPreflight.IsOwnedSigner(
           new string('A', 40),
           "CN=Finesse-Local-Live-0123456789abcdef0123456789abcdef"),
-      "recognize the exact M179-owned LocalMachine signing certificate identity");
+      "recognize the exact Finesse LocalMachine signing certificate identity");
 Check(!LiveSigningPreflight.IsOwnedSigner(
           new string('A', 40), "CN=Microsoft Windows") &&
       !LiveSigningPreflight.IsOwnedSigner(
@@ -1000,7 +1006,7 @@ Check(!LiveSigningPreflight.IsOwnedSigner(
       !LiveSigningPreflight.IsOwnedSigner(
           new string('A', 40), "CN=Finesse-Local-Live-arbitrary"),
       "reject non-owned certificate subject or malformed thumbprint");
-if (OperatingSystem.IsWindows())
+if (hostChecks && OperatingSystem.IsWindows())
 {
     var fakeUnsigned = new Amd26111UnsignedCatalogGenerator.Result(
         "UNCREATED_UNSIGNED_MAIN_CATALOG.CAT", new string('C', 64),
@@ -1032,9 +1038,9 @@ if (OperatingSystem.IsWindows())
 }
 
 
-// Parse-only test of the actual PowerShell 5.1 script embedded in the M179
+// Parse-only test of the actual PowerShell 5.1 script embedded in the
 // live-signing port. Never executes New-SelfSignedCertificate or SignTool.
-if (OperatingSystem.IsWindows())
+if (hostChecks && OperatingSystem.IsWindows())
 {
     var signerType = typeof(LiveSigningPreflight).Assembly.GetType(
         "Finesse.Compatibility.LiveCatalogSigner", throwOnError: true)!;
@@ -1049,15 +1055,15 @@ if (OperatingSystem.IsWindows())
     {
         string signerScript = Path.Combine(parseRoot, "read-only-signer-source.ps1");
         File.WriteAllText(signerScript, embeddedScript);
-        string parser = Path.Combine(parseRoot, "parse-only.ps1");
-        File.WriteAllText(parser,
+        // Ask the installed language parser to read the file. No script file is run.
+        const string parseOnly =
             "$ErrorActionPreference='Stop'\r\n" +
             "$tokens=$null; $parseErrors=$null\r\n" +
             "[void][System.Management.Automation.Language.Parser]::ParseFile(" +
             "$env:FINESSE_SCRIPT_PARSE_TARGET,[ref]$tokens,[ref]$parseErrors)\r\n" +
             "if(@($parseErrors).Count -ne 0){" +
             "foreach($entry in @($parseErrors)){Write-Output $entry.ToString()}; exit 1}\r\n" +
-            "Write-Output 'FINESSE_PS51_SCRIPT_PARSE_PASS'\r\n");
+            "Write-Output 'FINESSE_PS51_SCRIPT_PARSE_PASS'\r\n";
         var psi = new System.Diagnostics.ProcessStartInfo(Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.System),
             "WindowsPowerShell", "v1.0", "powershell.exe"))
@@ -1070,7 +1076,7 @@ if (OperatingSystem.IsWindows())
         psi.Environment["FINESSE_SCRIPT_PARSE_TARGET"] = signerScript;
         foreach (string argument in new[] {
             "-NoLogo", "-NoProfile", "-NonInteractive",
-            "-File", parser })
+            "-Command", parseOnly })
             psi.ArgumentList.Add(argument);
         using var parseProcess = System.Diagnostics.Process.Start(psi) ??
             throw new InvalidOperationException("Unable to start Windows PowerShell parser.");
@@ -1083,7 +1089,7 @@ if (OperatingSystem.IsWindows())
         }
         Check(parseProcess.ExitCode == 0 &&
               parseStdout.Contains("FINESSE_PS51_SCRIPT_PARSE_PASS", StringComparison.Ordinal),
-              "M179-derived retained installation signer parses in real Windows PowerShell 5.1");
+              "retained installation signer parses in Windows PowerShell 5.1 " + parseStderr);
         Check(embeddedScript.Contains("LocalMachine", StringComparison.Ordinal) &&
               embeddedScript.Contains("New-SelfSignedCertificate", StringComparison.Ordinal) &&
               embeddedScript.Contains("TrustedPublisher", StringComparison.Ordinal) &&
@@ -1097,13 +1103,13 @@ if (OperatingSystem.IsWindows())
 }
 
 
-// Exact 14 critical graphics file SHA-256 targets recovered from frozen M191.
-// Metadata-only regression: no AMD binary files are checked into the repo.
+// Exact 14 critical graphics file SHA-256 targets recovered from the archived release.
+// Metadata-only compatibility: no AMD binary files are checked into the repo.
 AmdDualTrustTargets.VerifySourceInventory(frozenOriginal);
 Check(AmdDualTrustTargets.For26111.Count == 14 &&
       AmdDualTrustTargets.For26111.Select(t => t.Relative)
           .Distinct(StringComparer.OrdinalIgnoreCase).Count() == 14,
-      "frozen M191 original AMD dual-catalog critical target contract is 14 unique files");
+      "frozen original AMD dual-catalog critical target contract is 14 unique files");
 Check(AmdDualTrustTargets.For26111.Any(t =>
         t.Relative.EndsWith("/amdxc64.dll", StringComparison.OrdinalIgnoreCase) &&
         t.OriginalSha256 ==
@@ -1115,9 +1121,9 @@ Check(AmdDualTrustTargets.For26111.Any(t =>
       "kernel and AMDXC critical graphics hashes are preserved from authenticated original");
 
 
-// Ported frozen M115 native Windows CryptCATAdmin v2c logic: read-only
+// Ported frozen native Windows CryptCATAdmin v2c logic: read-only
 // lookup against a runner system file, never registration or machine mutation.
-if (OperatingSystem.IsWindows())
+if (hostChecks && OperatingSystem.IsWindows())
 {
     string signedCandidate = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.System),
@@ -1137,7 +1143,7 @@ if (OperatingSystem.IsWindows())
 }
 
 
-// M194 M191 full dual-catalog evidence: 14 exact AMD bytes, original + local
+// full dual-catalog evidence: 14 exact AMD bytes, original + local
 // SignTool membership, and original + local Windows registered membership.
 var dualVerifiedMembers = AmdDualTrustTargets.For26111.Select(t =>
     new DualCatalogCoverage.FileEvidence(t.Relative, t.OriginalSha256,
@@ -1152,7 +1158,7 @@ Check(allDual.DualTrustVerified && allDual.OriginalCoverage == 14 &&
       allDual.RegisteredLocalCoverage == 14 &&
       !allDual.OriginalCatalogRegistrationSuggested &&
       allDual.MissingEvidence.Count == 0,
-    "M191 four independent 14/14 coverage proofs produce full dual trust");
+    "four independent 14/14 coverage proofs produce full dual trust");
 
 var missingOriginalRegistration = dualVerifiedMembers.Select(
     m => m with { RegisteredOriginalCatalogFound = false }).ToArray();
@@ -1163,7 +1169,7 @@ Check(!incompleteDual.DualTrustVerified &&
       incompleteDual.RegisteredOriginalCoverage == 0 &&
       incompleteDual.OriginalCatalogRegistrationSuggested &&
       incompleteDual.MissingEvidence.Count == 14,
-    "M191 missing original registered catalog must not claim dual trust, but permits targeted remediation");
+    "missing original registered catalog must not claim dual trust, but permits targeted remediation");
 
 var onlyCatalogFilesPresent = DualCatalogCoverage.Evaluate(
     FullDualSnapshot(dualVerifiedMembers.Select(m => m with {
@@ -1200,9 +1206,9 @@ Reject(() => DualCatalogCoverage.Evaluate(FullDualSnapshot(
     "refuse duplicate critical-file evidence masquerading as 14/14");
 
 
-// Actual M191 SetupAPI driver-store mapping. This is read-only; unlike a
+// Actual SetupAPI driver-store mapping. This is read-only; unlike a
 // same-name local package, a published OEM INF must resolve via Windows.
-if (OperatingSystem.IsWindows())
+if (hostChecks && OperatingSystem.IsWindows())
 {
     string infDirectory = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.Windows), "INF");
@@ -1229,7 +1235,7 @@ if (OperatingSystem.IsWindows())
 }
 
 
-// Exact live bound GPU precondition for native M191 dual-catalog observation.
+// Exact live bound GPU precondition for native dual-catalog observation.
 // A staged OEM INF is not an assigned GPU driver. Code43 pending reboot is
 // permitted for observation but still never counts as postboot Code0.
 foreach (HandheldProfile testProfile in new[] {
@@ -1243,10 +1249,10 @@ foreach (HandheldProfile testProfile in new[] {
     var expectedDevice = new L.Device(observed.InstanceId, testProfile.HardwareId, testProfile);
     WindowsDualCatalogAudit.RequireAssignedTargetDriver(
         expectedDevice, "oem88.inf", gpu);
-    Check(true, "native M191 dual-catalog accepts exact preboot assigned GPU Code43 " + testProfile.Id);
+    Check(true, "native dual-catalog accepts exact preboot assigned GPU Code43 " + testProfile.Id);
     Reject(() => WindowsDualCatalogAudit.RequireAssignedTargetDriver(
         expectedDevice, "oem77.inf", gpu),
-        "reject staged but NOT assigned OEM INF for M191 audit " + testProfile.Id);
+        "reject staged but NOT assigned OEM INF for audit " + testProfile.Id);
     Reject(() => WindowsDualCatalogAudit.RequireAssignedTargetDriver(
         expectedDevice, "oem88.inf",
         gpu with { Display = observed with { Version = "32.0.32015.7029" } }),
@@ -1257,7 +1263,7 @@ foreach (HandheldProfile testProfile in new[] {
 }
 
 
-// Frozen M179 NewDev bind migration: policy tests are PURE and do not call
+// Frozen NewDev bind migration: policy tests are PURE and do not call
 // UpdateDriverForPlugAndPlayDevicesW on GitHub-hosted Windows.
 foreach (HandheldProfile profile in new[] {
     HandheldProfiles.Go1, HandheldProfiles.GoS, HandheldProfiles.Go2
@@ -1303,31 +1309,31 @@ foreach (HandheldProfile profile in new[] {
 
     Check(WindowsNativeBind.ClassifyRecovery(
         true, false, plan, gpu) == "RECOVERY_VERIFIED_CODE0_BASELINE",
-        "M180 rollback requires original active INF/version/device and Code0 " + profile.Id);
+        "rollback requires original active INF/version/device and Code0 " + profile.Id);
     Check(WindowsNativeBind.ClassifyRecovery(
         true, true, plan, gpu) == "RECOVERY_PENDING_RESTART_UNVERIFIED",
-        "M180 rollback Code0 with pending reboot remains UNVERIFIED " + profile.Id);
+        "rollback Code0 with pending reboot remains UNVERIFIED " + profile.Id);
     Check(WindowsNativeBind.ClassifyRecovery(
         false, false, plan, gpu) == "RECOVERY_BIND_API_FAILED",
-        "M180 rollback failed API cannot be claimed healthy " + profile.Id);
+        "rollback failed API cannot be claimed healthy " + profile.Id);
     Check(WindowsNativeBind.ClassifyRecovery(
         true, false, plan, null) == "RECOVERY_DEVICE_NOT_OBSERVED",
-        "M180 rollback missing GPU observation is not healthy " + profile.Id);
+        "rollback missing GPU observation is not healthy " + profile.Id);
     Check(WindowsNativeBind.ClassifyRecovery(
         true, false, plan,
         gpu with { Display = display with { ProblemCode = 43 } }) ==
             "RECOVERY_DEVICE_PROBLEM",
-        "M180 rollback Code43 is never a recovered Code0 baseline " + profile.Id);
+        "rollback Code43 is never a recovered Code0 baseline " + profile.Id);
     Check(WindowsNativeBind.ClassifyRecovery(
         true, false, plan,
         gpu with { Display = display with { Version = "0.0.0.0" } }) ==
             "RECOVERY_BASELINE_MISMATCH",
-        "M180 rollback wrong driver version is not recovery " + profile.Id);
+        "rollback wrong driver version is not recovery " + profile.Id);
     Check(WindowsNativeBind.ClassifyRecovery(
         true, false, plan,
         gpu with { Display = display with { InstanceId = "PCI\\DRIFT" } }) ==
             "RECOVERY_DEVICE_ID_MISMATCH",
-        "M180 rollback altered GPU instance is not recovery " + profile.Id);
+        "rollback altered GPU instance is not recovery " + profile.Id);
 }
 
 
@@ -1357,7 +1363,7 @@ foreach (HandheldProfile testedProfile in new[] {
           !partialResult.Trust.FullDualTrustVerified &&
           partialResult.Trust.Warning is not null &&
           !step8Partial.Calls.Contains("Recover"),
-        "incomplete optional M191 dual-trust evidence is disclosed but not blanket blocker " +
+        "incomplete optional dual-trust evidence is disclosed but not blanket blocker " +
         testedProfile.Id);
 
     var step8AuditFailure = new FakeStep8Phases { AuditThrowsCritical = true };
@@ -1424,7 +1430,7 @@ Check(WindowsBindIdentity.RequireOriginalInf("BasicDisplay.inf") == "basicdispla
 Reject(() => WindowsBindIdentity.RequirePublishedOemInf("basicdisplay.inf"), "target still requires OEM INF");
 
 
-// M169 exact MSI identity and M184 log-authorized fallback. These synthetic
+// exact MSI identity and log-authorized fallback. These synthetic
 // checks NEVER execute msiexec or remove a registered desktop AMD product.
 Check(AmdSettings26111.MsiSha256 ==
       "B1AFF2C1494877E15E23025D6B09F898E8E422777DA00CA013695181D7F116F2" &&
@@ -1434,68 +1440,68 @@ Check(AmdSettings26111.MsiSha256 ==
         "{9E860308-0949-4D1D-BABD-980EEC7CE8CD}" &&
       AmdSettings26111.UpgradeCode ==
         "{A837E2B7-5BA6-4286-BC21-A002FCDD9A85}",
-    "M169 frozen AMD 26.11.1 CCC2/MSI/UpgradeCode pins match original contract");
+    "frozen AMD 26.11.1 CCC2/MSI/UpgradeCode pins match original contract");
 string wixLog = "Action start: FindRelatedProducts.\r\n" +
     "Property(S): WIX_DOWNGRADE_DETECTED = {A8E5B545-3B0F-4A84-B766-EF079C00EAF9}\r\n" +
     "Action ended 12:10:00: LaunchConditions. Return value 3.\r\n";
 string[] blockers = AmdSettings26111.ReadVerifiedDowngradeBlockerCodes(1603, wixLog).ToArray();
 Check(blockers.Length == 1 &&
       blockers[0] == "{A8E5B545-3B0F-4A84-B766-EF079C00EAF9}",
-    "M184 original 1603 WIX_DOWNGRADE_DETECTED parses one precise product identity");
+    "original 1603 WIX_DOWNGRADE_DETECTED parses one precise product identity");
 foreach (int code in new[] { 0, 3010, 1602, 1618, 1638, 5 })
     Check(AmdSettings26111.ReadVerifiedDowngradeBlockerCodes(code, wixLog).Count == 0,
-        "M184 non-1603 MSI code " + code + " cannot authorize removal");
+        "non-1603 MSI code " + code + " cannot authorize removal");
 Check(AmdSettings26111.ReadVerifiedDowngradeBlockerCodes(1603,
         wixLog.Replace("FindRelatedProducts", "AnotherAction")).Count == 0,
-    "M184 missing FindRelatedProducts prevents uninstall fallback");
+    "missing FindRelatedProducts prevents uninstall fallback");
 Check(AmdSettings26111.ReadVerifiedDowngradeBlockerCodes(1603,
         wixLog.Replace("Return value 3", "Return value 1")).Count == 0,
-    "M184 successful LaunchConditions cannot authorize removal");
+    "successful LaunchConditions cannot authorize removal");
 Check(AmdSettings26111.ReadVerifiedDowngradeBlockerCodes(1603,
         wixLog.Replace("WIX_DOWNGRADE_DETECTED", "ANY_OTHER_PROPERTY")).Count == 0,
-    "M184 unrelated MSI properties cannot authorize removal");
+    "unrelated MSI properties cannot authorize removal");
 Check(AmdSettings26111.ReadVerifiedDowngradeBlockerCodes(1603,
         wixLog + wixLog).Count == 0,
-    "M184 multiple candidate blocker properties are ambiguous");
+    "multiple candidate blocker properties are ambiguous");
 Check(AmdSettings26111.ReadVerifiedDowngradeBlockerCodes(1603,
         wixLog.Replace("{A8E5B545-3B0F-4A84-B766-EF079C00EAF9}", "invalid")).Count == 0,
-    "M184 malformed GUID cannot authorize uninstall");
+    "malformed GUID cannot authorize uninstall");
 Check(AmdSettings26111.ReadVerifiedDowngradeBlockerCodes(1603,
         wixLog.Replace("{A8E5B545-3B0F-4A84-B766-EF079C00EAF9}",
             "{A8E5B545-3B0F-4A84-B766-EF079C00EAF9};{A8E5B545-3B0F-4A84-B766-EF079C00EAF9}")).Count == 0,
-    "M184 duplicate MSI blocker code rejected");
+    "duplicate MSI blocker code rejected");
 var nativeRelatedMsi = new AmdSettings26111.RegisteredProduct(
     blockers[0], "AMD Settings", "Advanced Micro Devices, Inc.",
     "2026.1015.1803.2112", true, true);
 Check(AmdSettings26111.RequireVerifiedBlockers(
         blockers, [nativeRelatedMsi]).Count == 1,
-    "M184 real blocker must be registered related AMD Settings with exact publisher");
+    "real blocker must be registered related AMD Settings with exact publisher");
 Reject(() => AmdSettings26111.RequireVerifiedBlockers(
     blockers, [nativeRelatedMsi with { Publisher = "Other Publisher" }]),
-    "M184 foreign vendor product cannot be uninstalled");
+    "foreign vendor product cannot be uninstalled");
 Reject(() => AmdSettings26111.RequireVerifiedBlockers(
     blockers, [nativeRelatedMsi with { Name = "Other AMD Product" }]),
-    "M184 other AMD product cannot be uninstalled");
+    "other AMD product cannot be uninstalled");
 Reject(() => AmdSettings26111.RequireVerifiedBlockers(
     blockers, [nativeRelatedMsi with { RelatedByExactUpgradeCode = false }]),
-    "M184 wrong upgrade code cannot be uninstalled");
+    "wrong upgrade code cannot be uninstalled");
 Reject(() => AmdSettings26111.RequireVerifiedBlockers(
     blockers, [nativeRelatedMsi with { Installed = false }]),
-    "M184 uninstalled stale product cannot be removed again");
+    "uninstalled stale product cannot be removed again");
 Reject(() => AmdSettings26111.RequireVerifiedBlockers(
     blockers, [nativeRelatedMsi with { Code = "{55555555-5555-4555-8555-555555555555}" }]),
-    "M184 unrelated native MSI product identity cannot be removed");
+    "unrelated native MSI product identity cannot be removed");
 Reject(() => AmdSettings26111.RequireVerifiedBlockers(
     blockers, [nativeRelatedMsi, nativeRelatedMsi]),
-    "M184 duplicate related MSI inventory rejected");
+    "duplicate related MSI inventory rejected");
 Reject(() => AmdSettings26111.RequireVerifiedBlockers(
     [AmdSettings26111.ProductCode], [nativeRelatedMsi with {
         Code = AmdSettings26111.ProductCode }]),
-    "M184 MSI target itself cannot be removed");
+    "MSI target itself cannot be removed");
 Check(AmdSettings26111.IsTargetMsiSuccess(0) &&
       AmdSettings26111.IsTargetMsiSuccess(3010) &&
       !AmdSettings26111.IsTargetMsiSuccess(1603),
-    "M169 MSI return codes 0/3010 success while 1603 remains failure");
+    "MSI return codes 0/3010 success while 1603 remains failure");
 
 
 var pinnedSettings = new WindowsAmdSettingsMsiIdentity.PackageIdentity(
@@ -1503,7 +1509,7 @@ var pinnedSettings = new WindowsAmdSettingsMsiIdentity.PackageIdentity(
     AmdSettings26111.ProductName, AmdSettings26111.ProductVersion,
     "Advanced Micro Devices, Inc.");
 WindowsAmdSettingsMsiIdentity.RequirePinned26111(pinnedSettings);
-Check(true, "native MSI property-table matching accepts exact M169 AMD Settings identity");
+Check(true, "native MSI property-table matching accepts exact AMD Settings identity");
 Reject(() => WindowsAmdSettingsMsiIdentity.RequirePinned26111(
     pinnedSettings with { ProductCode = "{11111111-1111-4111-8111-111111111111}" }),
     "native MSI identity refuses wrong ProductCode");
@@ -1527,13 +1533,13 @@ var exactMsiArgs = AmdSettings26111.BuildMsiexecArguments(
 Check(exactMsiArgs.SequenceEqual(new[] {
         "/i", @"C:\\AMD Settings\\ccc-next64.msi",
         "/qn", "/norestart", "/L*V", @"C:\\Evidence\\first-install.log" }),
-    "M140 target MSI first-install command is silent, quoted via ArgumentList, no restart");
+    "target MSI first-install command is silent, quoted via ArgumentList, no restart");
 var exactUninstallArgs = AmdSettings26111.BuildMsiexecArguments(
     false, blockers[0], @"C:\\Evidence\\uninstall.log").ToArray();
 Check(exactUninstallArgs.SequenceEqual(new[] {
         "/x", blockers[0], "/qn", "/norestart", "/L*V",
         @"C:\\Evidence\\uninstall.log" }),
-    "M184 verified blocker-only uninstall command is silent with no restart");
+    "verified blocker-only uninstall command is silent with no restart");
 Reject(() => AmdSettings26111.BuildMsiexecArguments(
     false, AmdSettings26111.ProductCode, "target-uninstall.log"),
     "MSI argument builder refuses removing the exact target ProductCode");
@@ -1550,7 +1556,7 @@ Reject(() => AmdSettings26111.BuildMsiexecArguments(
 
 // Native Windows MSI ProductState / related upgrade family calls are READ-ONLY
 // on a hosted Windows runner; no MSI package, uninstall, or restart is invoked.
-if (OperatingSystem.IsWindows())
+if (hostChecks && OperatingSystem.IsWindows())
 {
     IReadOnlyList<AmdSettings26111.RegisteredProduct> nativeRelatedAmd =
         WindowsAmdSettingsMsiIdentity.EnumerateRelatedDesktopProducts();
@@ -1566,7 +1572,7 @@ if (OperatingSystem.IsWindows())
 }
 
 
-// Finesse M182/M191 postboot immutable transaction + monotonic boot boundary.
+// Finesse postboot immutable transaction + monotonic boot boundary.
 var postbootTicketValid = new L.PendingPostboot(
     "79b8509e5b1d408ab5a36dd0ba833912", "PCI\\FAKE_GPU",
     HandheldProfiles.Go2.HardwareId, "oem71.inf",
@@ -1575,7 +1581,7 @@ var postbootTicketValid = new L.PendingPostboot(
     new string('A', 64), "oem3.inf", "32.0.32015.7029",
     "FAKE_BUT_VERIFIED_EXPORT", true,
     "2026-11-23T00:00:00.0000000+00:00");
-// Synthetic retention regression: no vendor bytes or real user cache touched.
+// Synthetic retention compatibility: no vendor bytes or real user cache touched.
 string retentionTestRoot = Path.Combine(Path.GetTempPath(), "Finesse-Retention-Test-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(retentionTestRoot);
 try
@@ -1647,7 +1653,7 @@ Check(scheduledArguments.StartsWith("//B //Nologo //E:JScript \"", StringCompari
       scheduledArguments.EndsWith(" " + launcherArguments.Split(' ')[^1], StringComparison.Ordinal) &&
       WindowsPostbootRegistration.SilentLauncherScript.Contains("payload, 0, true", StringComparison.Ordinal),
     "GUI-subsystem wrapper retains the exact pinned payload and requests hidden synchronous execution");
-if (OperatingSystem.IsWindows())
+if (hostChecks && OperatingSystem.IsWindows())
 {
     string silentTest = Path.Combine(Path.GetTempPath(), "Finesse-LauncherTest-" + Guid.NewGuid().ToString("N") + ".js");
     try
@@ -1683,10 +1689,10 @@ Check(PostbootTicketContract.TaskName(postbootTicketValid.TransactionId) ==
         "Finesse-26.11.1-Postboot-79b8509e5b1d408ab5a36dd0ba833912",
     "Step11 ticket keeps exact transaction-id task name");
 Check(PostbootTicketContract.MatchesTaskName(
-        "Finesse-M195-Postboot-" + postbootTicketValid.TransactionId,
+        PostbootTicketContract.LegacyTaskPrefix + postbootTicketValid.TransactionId,
         postbootTicketValid.TransactionId, true) &&
       !PostbootTicketContract.MatchesTaskName(
-        "Finesse-M195-Postboot-" + postbootTicketValid.TransactionId,
+        PostbootTicketContract.LegacyTaskPrefix + postbootTicketValid.TransactionId,
         postbootTicketValid.TransactionId, false) &&
       !PostbootTicketContract.MatchesTaskName(
         PostbootTicketContract.TaskName(postbootTicketValid.TransactionId),
@@ -1802,12 +1808,12 @@ Check(!typeof(WindowsFullLifecycleActions).IsPublic,
     "Finesse full Windows installer adapter remains INTERNAL, not a public entrypoint");
 Check(PostbootDispatch.IsExactResumeCommand(
         [PostbootTicketContract.ResumeArgument]) &&
-      PostbootDispatch.IsExactResumeCommand(["--m195-postboot"]) &&
+      PostbootDispatch.IsExactResumeCommand([PostbootTicketContract.LegacyResumeArgument]) &&
       !PostbootDispatch.IsExactResumeCommand(["--POSTBOOT"]) &&
       !PostbootDispatch.IsExactResumeCommand([]) &&
       !PostbootDispatch.IsExactResumeCommand(
         [PostbootTicketContract.ResumeArgument, "--extra"]) &&
-      !PostbootDispatch.IsExactResumeCommand(["--M195-postboot"]) &&
+      !PostbootDispatch.IsExactResumeCommand(["--"+LegacyFormat.Postboot+"-postboot"]) &&
       !PostbootDispatch.IsExactResumeCommand(["--install"]),
     "postboot dispatch only accepts a single exact resume argument");
 int? finesseNoCommand = await PostbootDispatch.TryHandleAsync(
@@ -1910,23 +1916,23 @@ try
     }
     string legacySource = Path.Combine(finesseZipRoot, "LegacyReceipts");
     Directory.CreateDirectory(legacySource);
-    string legacyFirst = "M195-FirstPostboot-" + finesseZipTx + ".json";
+    string legacyFirst = LegacyFormat.FirstReport + finesseZipTx + ".json";
     File.WriteAllText(Path.Combine(legacySource, legacyFirst), "{\"FirstProblemCode\":0}");
-    File.WriteAllText(Path.Combine(legacySource, "M195-Postboot-Outcome.json"), "{\"TargetDriverConfirmed\":true}");
+    File.WriteAllText(Path.Combine(legacySource, LegacyFormat.Outcome), "{\"TargetDriverConfirmed\":true}");
     var legacyArchive = await PostbootEvidenceExporter.ExportAsync(
         legacySource, finesseZipTx, Path.Combine(finesseZipRoot, "LegacyReports"));
     using (var legacyRead = System.IO.Compression.ZipFile.OpenRead(legacyArchive.ZipFile))
     {
         Check(legacyArchive.FilesIncluded == 2 &&
               legacyRead.GetEntry(legacyFirst) is not null &&
-              legacyRead.GetEntry("M195-Postboot-Outcome.json") is not null,
+              legacyRead.GetEntry(LegacyFormat.Outcome) is not null,
             "legacy-only evidence directory exports both original receipt names");
     }
     File.WriteAllText(Path.Combine(legacySource, legacyFirst), "");
     Reject(() => PostbootEvidenceExporter.ExportAsync(legacySource, finesseZipTx,
         Path.Combine(finesseZipRoot, "EmptyLegacyReports")).GetAwaiter().GetResult(),
         "legacy empty first snapshot cannot satisfy evidence export");
-    if (OperatingSystem.IsWindows())
+    if (hostChecks && OperatingSystem.IsWindows())
     {
         string lockedPath = Path.Combine(finesseZipSource, "Finesse-LockedDiagnostic.log");
         File.WriteAllText(lockedPath, "locked diagnostic");
@@ -2051,7 +2057,7 @@ finally
 }
 
 
-// Frozen M192 scoped inactive-package selection. This is a text-only
+// Frozen scoped inactive-package selection. This is a text-only
 // classifier fixture; it never executes PnPUtil or mutates a certificate.
 foreach (var selected in new[] {
     (Profile: HandheldProfiles.Go1, Device: "15BF",
@@ -2068,34 +2074,34 @@ foreach (var selected in new[] {
         "&SUBSYS_" + selected.Subsystem + "\n";
     Check(WindowsScopedCleanup.IsScopedInactiveFinesseInf(
         candidateInf, "oem777.inf", "oem12.inf", selected.Profile),
-        "M192 selects exact inactive Finesse display policy for " + selected.Profile.Id);
+        "selects exact inactive Finesse display policy for " + selected.Profile.Id);
     Check(!WindowsScopedCleanup.IsScopedInactiveFinesseInf(
         candidateInf, "oem12.inf", "oem12.inf", selected.Profile),
-        "M192 never selects active backup oem INF for " + selected.Profile.Id);
+        "never selects active backup oem INF for " + selected.Profile.Id);
     Check(!WindowsScopedCleanup.IsScopedInactiveFinesseInf(
         candidateInf.Replace("Class=Display", "Class=Extension"),
         "oem777.inf", "oem12.inf", selected.Profile),
-        "M192 never selects Lenovo OEM extension class " + selected.Profile.Id);
+        "never selects Lenovo OEM extension class " + selected.Profile.Id);
     Check(!WindowsScopedCleanup.IsScopedInactiveFinesseInf(
         candidateInf.Replace(selected.Subsystem, "00000000"),
         "oem777.inf", "oem12.inf", selected.Profile),
-        "M192 refuses a different Lenovo subsystem " + selected.Profile.Id);
+        "refuses a different Lenovo subsystem " + selected.Profile.Id);
     Check(!WindowsScopedCleanup.IsScopedInactiveFinesseInf(
         candidateInf.Replace("LegionGo_Finesse_", "LegionGo_OEM_"),
         "oem777.inf", "oem12.inf", selected.Profile),
-        "M192 refuses non-Finesse display packages " + selected.Profile.Id);
+        "refuses non-Finesse display packages " + selected.Profile.Id);
     Check(!WindowsScopedCleanup.IsScopedInactiveFinesseInf(
         candidateInf, "amd-installed.inf", "oem12.inf", selected.Profile),
-        "M192 refuses non-oem driver package names " + selected.Profile.Id);
+        "refuses non-oem driver package names " + selected.Profile.Id);
 }
 Check(!WindowsScopedCleanup.IsScopedInactiveFinesseInf(
     "[Version]\nClass=Display\n[LegionGo_Finesse_Go1_Policy]\n" +
     "DEV_15BF\nSUBSYS_381217AA\n",
     "oem71.inf", "oem3.inf", HandheldProfiles.Go2),
-    "M192 Go1 stale package cannot be misclassified as Go2");
+    "Go1 stale package cannot be misclassified as Go2");
 
 
-// Exact functional Lenovo policy rows extracted from the frozen supplied M194
+// Exact functional Lenovo policy rows extracted from the original
 // three-device inputs. No vendor INF, CAT, DAT or driver binary is embedded.
 foreach (var group in new[] {
     (Profile: HandheldProfiles.Go1,
@@ -2110,7 +2116,7 @@ foreach (var group in new[] {
     Check(policy.Split('\n').Length == group.Profile.ExpectedLenovoPolicyCount &&
           Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
               System.Text.Encoding.Latin1.GetBytes(policy))) == group.ExpectedSha,
-        "M194 frozen exact profile HKR rows match independent SHA for " + group.Profile.Id);
+        "frozen exact profile HKR rows match independent SHA for " + group.Profile.Id);
 }
 Check(PinnedToolBootstrap.RequiredPortableInf2CatFiles == 6 &&
       PinnedToolBootstrap.FrozenDownloadPins.Count == 4 &&
@@ -2121,9 +2127,10 @@ Check(PinnedToolBootstrap.RequiredPortableInf2CatFiles == 6 &&
         Amd26111ArchiveExtraction.Pinned7zrSha256 &&
       PinnedToolBootstrap.FrozenDownloadPins[3].Sha256 ==
         AmdSettings26111.Portable7zipReleaseSha256,
-    "M138/M140 downloader contains exact pinned SDK/WDK and two 7-Zip sources");
+    "downloader contains exact pinned SDK/WDK and two 7-Zip sources");
 
 Console.WriteLine($"OFFLINE_COMPATIBILITY_TESTS_PASS={passed}");
+if (hostChecks) Console.WriteLine("WINDOWS_INTEGRATION_CHECKS_PASS");
 
 
 sealed class FakeFinesseLifecycle : L.IWindowsInstallationActions, L.IPostbootActions
@@ -2335,7 +2342,7 @@ sealed class FakeStep8Phases : Step8Sequence.IActions
         return Task.FromResult(new Step8Sequence.TrustEvidence(
             14, 14, AuditIncomplete ? 13 : 14, 14,
             !AuditIncomplete, true, "FAKE_STEP8_AUDIT",
-            AuditIncomplete ? "M191 registration unverified" : null));
+            AuditIncomplete ? "registration unverified" : null));
     }
 
     public Task RestoreAfterPostBindFailureAsync(

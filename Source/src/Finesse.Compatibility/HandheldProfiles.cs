@@ -1,7 +1,7 @@
 namespace Finesse.Compatibility;
 
 /// <summary>
-/// Exact hardware identification contract from frozen M194. No prefix or
+/// Exact hardware identification contract from the archived release. No prefix or
 /// partial-model fallback: revisions, subsystems and device IDs are mandatory.
 /// </summary>
 public sealed record HandheldProfile(

@@ -121,7 +121,7 @@ public static class Amd26111ArchiveExtraction
                 throw;
             }
             int code = process.ExitCode;
-            // Frozen M194 accepted 7zr exit 1 only after independent, complete
+            // The archived installer accepted 7zr exit 1 only after independent, complete
             // file-level validation. Exit 1 alone is NEVER treated as success.
             if (code is not (0 or 1))
                 throw new InvalidDataException("FINESSE_7ZR_PROCESS_FAILED: " + code);

@@ -1,0 +1,19 @@
+name: Finesse public wording
+on:
+  pull_request:
+  push:
+    branches: [main, development, 'development/**', 'feature/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  wording:
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check file names, source, text and documentation
+        shell: pwsh
+        run: ./Release/Test-PublicNames.ps1

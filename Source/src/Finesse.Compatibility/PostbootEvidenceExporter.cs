@@ -48,7 +48,7 @@ internal static class PostbootEvidenceExporter
         {
             string name = Path.GetFileName(path);
             if (!IsDiagnosticFile(name) ||
-                !(name.StartsWith("Finesse-", StringComparison.Ordinal) || name.StartsWith("M195-", StringComparison.Ordinal)))
+                !(name.StartsWith("Finesse-", StringComparison.Ordinal) || name.StartsWith(LegacyFormat.ReportPrefix, StringComparison.Ordinal)))
                 continue;
             included.Add((path, name));
             firstFound |= IsFirstSnapshot(name) &&
@@ -276,7 +276,7 @@ internal static class PostbootEvidenceExporter
 
     private static bool IsPrebootReceiptName(string name) =>
         name.StartsWith("Finesse-", StringComparison.Ordinal) ||
-        name.StartsWith("M195-", StringComparison.Ordinal) ||
+        name.StartsWith(LegacyFormat.ReportPrefix, StringComparison.Ordinal) ||
         name.Equals("SHA256SUMS.txt", StringComparison.OrdinalIgnoreCase) ||
         name.Equals("SelectedOriginalAMD.txt", StringComparison.OrdinalIgnoreCase) ||
         name.Equals("7zr-stdout.txt", StringComparison.OrdinalIgnoreCase) ||
@@ -298,6 +298,6 @@ internal static class PostbootEvidenceExporter
     }
     private static bool IsFirstSnapshot(string name) =>
         name.StartsWith("Finesse-FirstPostboot-", StringComparison.Ordinal) ||
-        name.StartsWith("M195-FirstPostboot-", StringComparison.Ordinal);
+        name.StartsWith(LegacyFormat.FirstReport, StringComparison.Ordinal);
 
 }

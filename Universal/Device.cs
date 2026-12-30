@@ -118,6 +118,15 @@ internal sealed class DeviceSnapshot
     internal string InstanceId;
     internal bool NeedsProfileUpdate;
     internal BackupStatus Backup { get { return DeviceRules.Backup(ProblemCode, Service, PublishedInf); } }
+    internal bool SupportedHandheld
+    {
+        get
+        {
+            var model = DeviceRules.Profile(InstanceId);
+            return WindowsSupported && Matches == 1 && model != null && model.Name == Profile &&
+                !InstanceId.EndsWith("\\", StringComparison.Ordinal);
+        }
+    }
     internal bool CanUseBasicDisplay
     {
         get

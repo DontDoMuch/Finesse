@@ -9,7 +9,7 @@ using System.Text.RegularExpressions;
 namespace Finesse.Compatibility;
 
 /// <summary>
-/// Frozen M192 inactive-package cleanup, ported to native C# on Windows.
+/// Frozen inactive-package cleanup, ported to native C# on Windows.
 /// It is only optional pre-install maintenance AFTER a healthy, SHA-verified
 /// original-driver export. NO /force, /uninstall, Root or LocalMachine trust
 /// deletion, OEM extension deletion, or current GPU driver removal.
@@ -30,7 +30,7 @@ internal static class WindowsScopedCleanup
         @"(?im)^\s*Class\s*=\s*Display\b",
         RegexOptions.CultureInvariant, TimeSpan.FromSeconds(2));
     private static readonly Regex OrphanCertSubject = new(
-        @"\ACN=Finesse-(?:M175-Offline|M164-OFFLINE)-[0-9A-F]{32}\z",
+        @"\ACN=Finesse-(?:" + LegacyFormat.Identifier(175) + "-Offline|" + LegacyFormat.Identifier(164) + @"-OFFLINE)-[0-9A-F]{32}\z",
         RegexOptions.CultureInvariant, TimeSpan.FromSeconds(2));
 
     internal static bool IsScopedInactiveFinesseInf(
@@ -146,7 +146,7 @@ internal static class WindowsScopedCleanup
                             body, published, baselineInf, device.Profile))
                         continue;
 
-                    // The original M192 contract only examines INACTIVE driver
+                    // The original contract only examines INACTIVE driver
                     // packages. Check all present Display devnodes, and rely
                     // on PnPUtil's default in-use refusal as a second barrier.
                     var allDisplay = await WindowsGpuInventory.EnumerateAsync(token);

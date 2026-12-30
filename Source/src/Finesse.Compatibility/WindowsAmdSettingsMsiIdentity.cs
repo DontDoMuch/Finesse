@@ -5,7 +5,7 @@ namespace Finesse.Compatibility;
 
 /// <summary>
 /// Read-only MSI database and installed product inspection; no MSI mutation.
-/// Native identity is compared to the independent, pinned M169 source hash.
+/// Native identity is compared to the independent, pinned source hash.
 /// </summary>
 public static class WindowsAmdSettingsMsiIdentity
 {

@@ -7,7 +7,7 @@ namespace Finesse.Compatibility;
 
 /// <summary>
 /// Read-only audit of the actual published AMD 26.11.1 Driver Store package.
-/// Mirrors frozen M194 M191's original/local SignTool membership tests and
+/// Mirrors the original/local SignTool membership tests and
 /// registered catalog enumeration for all 14 unchanged graphics members.
 /// No certificate changes, catalog registration, GPU bind or reboot.
 /// </summary>
@@ -30,7 +30,7 @@ public static class WindowsDualCatalogAudit
             throw new PlatformNotSupportedException("Catalog audit needs Windows.");
         ArgumentNullException.ThrowIfNull(expectedDevice);
         ArgumentException.ThrowIfNullOrWhiteSpace(freshEvidenceFile);
-        // M191 examined the active GPU. A staged but UNBOUND OEM INF must not
+        // examined the active GPU. A staged but UNBOUND OEM INF must not
         // be reported as installed catalog trust for the selected handheld.
         var detected = WindowsGpuInventory.RequireUniqueExactGpu(
             await WindowsGpuInventory.EnumerateAsync(token));
@@ -155,7 +155,7 @@ public static class WindowsDualCatalogAudit
     private static Task<bool> VerifyWhcpIdentityAsync(
         string originalCat, List<object> receipts, CancellationToken token)
     {
-        // Frozen M191 uses Get-AuthenticodeSignature + exact WHCP subject.
+        // Finesse uses Get-AuthenticodeSignature + exact WHCP subject.
         string powershell = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.System),
             "WindowsPowerShell", "v1.0", "powershell.exe");

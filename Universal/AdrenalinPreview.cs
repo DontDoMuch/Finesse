@@ -215,6 +215,49 @@ internal static class AdrenalinPreview
             (File.Exists(path) && File.ReadAllText(path) == ActivationPreview.BootTime());
     }
 
+    internal static bool CanUpdate(DeviceSnapshot d, string inf, string instance)
+    {
+        return d != null && !String.IsNullOrWhiteSpace(inf) && Matches(d,inf,instance) && !d.NeedsProfileUpdate && d.ComponentsReady &&
+            d.AdrenalinVerified && d.MsiIssue == null && d.SupportedHandheld;
+    }
+
+    // Updates never stage the graphics driver or reinstall core MSIs.
+    internal static int UpdateExisting(string inf,string instance)
+    {
+        using (var identity = WindowsIdentity.GetCurrent())
+            if (!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator)) return 5;
+        var d = DeviceProbe.Read();
+        if (!CanUpdate(d,inf,instance)) return 13;
+        var plan=ActivationPreview.Find(d);
+        if (plan == null && DeviceProfile.IsNative(d.Profile)) return 13;
+        if (plan != null ? plan.RestartPending() : DeviceProbe.ComponentRestartPending()) return DriverRestart;
+        if (RestartPending()) return 3010;
+        if (AdrenalinRollback.PendingProfiles()!=null || AdrenalinRollback.UpgradeNeedsResume()) return 13;
+        var receipt=new XElement("HandheldUpdate",new XAttribute("driverInf",inf));
+        string path=Path.Combine(DriverBackup.FinesseRoot(),"Reports","Update-"+Guid.NewGuid().ToString("N"));
+        DriverBackup.RequireOrdinaryPath(path);
+        Directory.CreateDirectory(path);
+        try
+        {
+            int result=AdrenalinRollback.FinishHandheldSetup(0,true,instance,inf,receipt);
+            receipt.Add(new XElement("Result",result));
+            return result;
+        }
+        finally { ActivationPreview.SaveReceipt(receipt,Path.Combine(path,"InstallResult.xml")); }
+    }
+
+    internal static int FinishExtras(string inf,string instance)
+    {
+        var active=DeviceProbe.Read();
+        if(!CanUpdate(active,inf,instance))return GoMetrics.Failed;
+        if(GoMetrics.Current(active))return 0;
+        int code=GoMetrics.Complete(0,true,true,()=>GoMetrics.Run(inf,instance));
+        if (code==3010) File.WriteAllText(RestartFile(),ActivationPreview.BootTime());
+        if (code!=0) return code;
+        active=DeviceProbe.Read();
+        return CanUpdate(active,inf,instance) && GoMetrics.Current(active) ? 0 : GoMetrics.Failed;
+    }
+
     internal static int Install(string publishedInf, string instance, string upgradeRecovery)
     {
         using (var identity = WindowsIdentity.GetCurrent())
@@ -222,11 +265,12 @@ internal static class AdrenalinPreview
         var before = DeviceProbe.Read();
         if (!Matches(before, publishedInf, instance)) return 13;
         var plan = ActivationPreview.Find(before);
+        if (plan == null && DeviceProfile.IsNative(before.Profile)) return 13;
         if (plan != null ? plan.RestartPending() : DeviceProbe.ComponentRestartPending()) return DriverRestart;
         if (RestartPending()) return 3010;
         if (!before.ComponentsReady) return 13;
         if (before.MsiIssue != null) return MsiReadException.ExitCode;
-        if (before.AdrenalinVerified) return 0;
+        if (before.AdrenalinVerified) return UpdateExisting(publishedInf,instance);
         string folder = Path.Combine(DriverBackup.FinesseRoot(), "Reports", "Adrenalin-" + Guid.NewGuid().ToString("N"));
         DriverBackup.RequireOrdinaryPath(folder);
         Directory.CreateDirectory(folder);
@@ -255,7 +299,12 @@ internal static class AdrenalinPreview
             if (after.MsiIssue != null) throw new MsiReadException(after.MsiIssue);
             bool verified = Matches(after, publishedInf, instance) && after.ComponentsReady && after.AdrenalinVerified;
             receipt.Add(new XElement("Verified", verified), new XElement("RestartRequested", false));
-            return verified ? 0 : 13;
+            if (!verified) return 13;
+            if (!CanUpdate(after,publishedInf,instance)) return 13;
+            int status=AdrenalinRollback.FinishHandheldSetup(0,true,instance,publishedInf,receipt);
+            receipt.Add(new XElement("Result",status));
+            if(status==3010)receipt.SetElementValue("RestartRequested",true);
+            return status;
         }
         catch (Exception ex)
         {

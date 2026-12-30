@@ -35,7 +35,7 @@ Finesse checks your device automatically. If your exact model is missing or the 
 
 We recommend backing up before changing drivers. Keep the **Finesse** folder in Downloads. Before restoring, check what your backup includes. A driver backup alone won’t restore your Adrenalin settings.
 
-Choose **Restore selected driver** to keep your apps in place. If available, **Restore driver and AMD Software** can also recover matching apps and profiles. See the [release notes for your version](https://github.com/DontDoMuch/Finesse/releases).
+Choose **Restore selected driver** to keep your apps in place. If available, **Restore driver and AMD Software** can also recover matching apps and profiles. See the [backup and feature guide](docs/Recovery.md) or the [release notes for your version](https://github.com/DontDoMuch/Finesse/releases).
 
 ## Windows or antivirus warnings
 

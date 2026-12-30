@@ -9,7 +9,7 @@
     <AssemblyName>Finesse</AssemblyName>
     <Product>Finesse</Product>
     <Title>Finesse</Title>
-    <Description>BYOF Finesse AMD driver installer</Description>
+    <Description>Finesse AMD driver installer</Description>
     <RootNamespace>Finesse.WindowsHost</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>

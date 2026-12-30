@@ -4,7 +4,7 @@ using System.Security.Cryptography;
 namespace Finesse.Compatibility;
 
 /// <summary>
-/// Official AMD 26.11.1 acquisition only. Uses the exact M194 installer pin,
+/// Official AMD 26.11.1 acquisition only. Uses the exact installer pin,
 /// HTTPS host/path allowlist, explicit redirects, source length, SHA-256 and
 /// WinVerifyTrust. Does not run the installer or modify GPU/Windows trust.
 /// </summary>

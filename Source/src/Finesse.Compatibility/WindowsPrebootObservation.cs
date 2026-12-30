@@ -1,7 +1,7 @@
 namespace Finesse.Compatibility;
 
 /// <summary>
-/// Real read-only SetupAPI observation for M182 lifecycle Step 9.
+/// Real read-only SetupAPI observation for lifecycle Step 9.
 /// A Code 43 here is PROVISIONAL pending one planned reboot, never target
 /// success. Does not change any device state.
 /// </summary>

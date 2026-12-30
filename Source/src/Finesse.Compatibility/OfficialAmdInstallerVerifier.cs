@@ -8,7 +8,7 @@ namespace Finesse.Compatibility;
 /// Read-only Windows verification of the exact AMD 26.11.1 installer identity.
 /// No downloads, execution, extraction, registry writes, certificate changes,
 /// test-signing, driver installation, or reboot.
-/// The original Windows WinVerifyTrust code path follows frozen M194.
+/// The original Windows WinVerifyTrust code path follows the archived release.
 /// </summary>
 public static class OfficialAmdInstallerVerifier
 {
@@ -221,7 +221,7 @@ public static class OfficialAmdInstallerVerifier
             dwStateAction = 0;
             hWVTStateData = IntPtr.Zero;
             pwszURLReference = null;
-            dwProvFlags = 0x00000010; // WTD_REVOCATION_CHECK_NONE (same intended policy as frozen M194)
+            dwProvFlags = 0x00000010; // WTD_REVOCATION_CHECK_NONE (same intended policy as the archived release)
             dwUIContext = 0;
             pSignatureSettings = IntPtr.Zero;
         }

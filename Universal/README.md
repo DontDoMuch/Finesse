@@ -1,10 +1,24 @@
-# Finesse 26.12.1 universal Windows candidate
+# Finesse 26.12.1 for Windows
 
-This directory contains the .NET Framework installer for the Go 1, Go S Z1 Extreme, and Go 2 Z2 Extreme. It is built separately from the .NET 10 host in Source. Keep Secure Boot and antivirus enabled. Fresh driver staging requires consent to add a separate local driver signing certificate to machine Root and Trusted Publishers. That trust remains after successful staging.
+Looking for the installer? [Download the official release](https://github.com/DontDoMuch/Finesse/releases/latest) or [read the installation guide](../README.md). The instructions below are for maintainers.
+
+This directory contains the .NET Framework installer for the Go 1, Go S Z1 Extreme, Go 2 Z2, and Go 2 Z2 Extreme. It is built separately from the .NET 10 host in Source. Keep Secure Boot and antivirus enabled. Fresh driver staging requires consent to add a separate local driver signing certificate to machine Root and Trusted Publishers. That trust remains after successful staging.
 
 ## Maintainer workflow
 
-Run Universal/build.ps1 with PowerShell 7 and VS 2022 or newer MSBuild on Windows. The tests run in an isolated workspace. The universal-26121 workflow checks two source trees, compares both unsigned executables and uploads the unsigned candidate with its build evidence. No installation or signing runs in this job.
+Run Universal/build.ps1 with PowerShell 7.4+ and VS 2022 or newer MSBuild on Windows. The tests run in an isolated workspace. The universal-26121 workflow checks two source trees, compares both unsigned executables and uploads the unsigned candidate with its build evidence. No installation or signing runs in this job.
+
+### Repair build inputs
+
+Use one of these commands from the repository root. The build checks SHA-256 before compiling and embeds the SDK and audio resources in the unsigned executable. Building does not install these components.
+
+- `./Universal/build.ps1 -FetchComponents` downloads 7-Zip 26.04 (7zr.exe) and the AMD 26.12.1 and 26.11.2 Windows packages from their upstream sources. GitHub Actions selects this mode automatically.
+- `./Universal/build.ps1 -PackageDirectory C:\BuildInputs` uses those same three files offline. Keep the original filenames, including `whql-amd-software-adrenalin-edition-26.12.1-win11-c.exe` and `whql-amd-software-adrenalin-edition-26.11.2-win11-c.exe`.
+- `./Universal/build.ps1 -ComponentDirectory C:\RepairInputs` accepts extracted `RyzenMasterSDK.msi`, `PreviousSDK.msi`, `amdsafd.inf`, `amdsafd.sys` and `amdsafd.cat`. Use the 26.12.1 files except for PreviousSDK.msi, which is the 26.11.2 RyzenMasterSDK.msi renamed for rollback. Keep these inputs outside the repository.
+
+The elevated repair checks the device and installed components again. An unknown or partial SDK installation, an OEM audio device conflict, or an unrecognized staged filter can block repair. If Windows Installer requests a restart, reboot before retrying. On other installation errors Finesse attempts to restore the previous SDK and audio state.
+
+### Signing and verification
 
 Use the unsigned artifact from the approved commit and independently check its SHA-256. For local signing use Release/Sign-FinesseRelease.ps1 with -ReleaseVersion 26.12.1, that commit and the approved BYOF identity. Keep private keys offline. Follow VERIFYING.md for the four draft assets. After review and merge, dispatch attest-universal-26121 from main with the matching source build run, signed hash, certificate fingerprint, draft tag and physical evidence. Publication is a separate maintainer action.
 
@@ -20,11 +34,16 @@ On an already current device choose Install AMD Driver, Install driver only, the
 
 ## Display and recording options
 
-After **Check current Driver Store catalogs** succeeds, the following optional controls are available on eligible devices. Restart Windows after applying changes.
+On supported handhelds, installing or updating Adrenalin 26.12.1 includes the 16:10 display profile and Record & Stream support. **Fix Adrenalin** shows the package plan on the main installer page and runs the same setup after repair. There is no separate recording dialog. Close games and AMD Software before installing. Use the built-in panel at native resolution for display setup.
 
-- **Display resolutions** applies a profile for the internal panel or restores the saved list. The Legion Go 1 profile includes 1280×800, 1600×1000, 1920×1200 and 2560×1600. The supported Go S and Go 2 profiles include the first three resolutions. Finesse leaves unrecognized custom lists alone.
-- **Recording defaults** requires a verified Adrenalin installation on the Legion Go 1 with Ryzen Z1 Extreme. Close games and disable capture and replay first. Finesse enables recording support and fills missing preferences for AV1, in-game resolution and landscape capture. Existing choices are preserved. The action does not start recording or enable Instant Replay, desktop capture, the microphone or the camera.
+- **Update existing installation** checks Ryzen Master SDK, AMD Streaming Audio and recording support. Close AMD Software and stop noise suppression before updating.
+- **Display resolutions** remains available under **Check current Driver Store catalogs** to restore the previous display list. The Go 1 profile includes 1280×800, 1600×1000, 1920×1200 and 2560×1600. The Go S and Go 2 profiles include the first three resolutions. Unrecognized custom lists are preserved.
+- **Record & Stream** is enabled for the verified adapter. Finesse fills missing AV1, in-game resolution and landscape preferences for the interactive account. Existing choices, including previous FPS overrides, are preserved. Setup does not start recording or enable desktop capture, replay, microphone or camera.
 
-At 1600×1000, AV1 may pad the video to 1600×1008. Select AVC (H.264) in Adrenalin if exact dimensions are required.
+Review the result and restart Windows. If an installer requires a restart before completion, resume installation after reboot. If display or recording setup was skipped, check the reported reason before retrying **Fix Adrenalin**.
 
-After you select **Display resolutions**, Finesse remembers the profile for this adapter across driver upgrades and rollbacks. It checks that Windows activated the expected driver before restoring the profile. If Windows finishes the switch after a restart, reopen Finesse to confirm the saved profile. Restart Windows after the display list changes. Restoring the previous list clears the saved selection. An existing Finesse profile is recognized by its active list and valid backup. If an earlier driver switch already reset the list, select the profile once again.
+### Recording FPS in AMD Software
+
+Check **Record & Stream → Settings → Recording FPS**. The installed 26.12.1 interface can show an empty list on integrated graphics. Finesse does not add entries to that list. The encoder override used in earlier 120 and 144 FPS tests does not populate the menu. Automatic setup leaves the rate unchanged. At 1600×1000, AV1 may pad video to 1600×1008.
+
+Only the Go 1 has physical test coverage. In one Gears 5 benchmark per target at 2560×1600 capture, gameplay averaged 50 FPS at 120 and 46.6 FPS at 144 versus 96.05 FPS across two baseline runs. The 144 target yielded about 140 encoded FPS. Results vary by workload and resolution.

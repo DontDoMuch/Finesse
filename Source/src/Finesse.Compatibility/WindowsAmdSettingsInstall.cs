@@ -7,7 +7,7 @@ using System.Text.Json;
 namespace Finesse.Compatibility;
 
 /// <summary>
-/// Frozen M140/M184 Step 10 native AMD Settings MSI transaction (internal).
+/// Frozen Step 10 native AMD Settings MSI transaction (internal).
 /// The target driver must ALREADY be assigned. Does not sign, stage or bind a
 /// GPU, reboot Windows, install VC++, or execute the AMD full installer.
 /// This is disconnected from the GUI until Steps 11-12 are complete.
@@ -180,7 +180,7 @@ internal static class WindowsAmdSettingsInstall
                 return attempt;
             }
 
-            // Frozen M184 correction: install target normally FIRST.
+            // Frozen correction: install target normally FIRST.
             // Do NOT pre-remove based on fragile MSI version comparison.
             Attempt first = await RunOnceAsync("INSTALL_FIRST", msi, 1, true,
                 TimeSpan.FromMinutes(30));

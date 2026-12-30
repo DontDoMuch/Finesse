@@ -84,7 +84,7 @@ internal sealed class WindowsFullLifecycleActions :
         if (_baseline is not null)
             throw new InvalidOperationException("FINESSE_FULL_BASELINE_ALREADY_EXPORTED");
         _baseline = await _preparation.ExportBaselineAsync(device, assigned, token);
-        // Exact M194/M192 maintenance runs only AFTER the original driver is
+        // Exact maintenance runs only AFTER the original driver is
         // preserved. No wildcard cleanups, /uninstall, /force, or live trust
         // removal. A maintenance warning is evidence, not an extra install gate.
         try

@@ -2,7 +2,7 @@ namespace Finesse.Compatibility;
 
 /// <summary>
 /// The public Finesse preparation boundary intended to replace the *ordering*
-/// of frozen M194's M80Recipe.LoadForM194-before-download dependency.
+/// of the older dependency on a local recipe before downloading.
 ///
 /// Step 1: authenticate the exact original AMD EXE with Windows trust and
 /// frozen file identity. Step 2: validate already-extracted official source,
