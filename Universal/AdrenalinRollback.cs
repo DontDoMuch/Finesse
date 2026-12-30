@@ -32,15 +32,19 @@ internal sealed partial class AdrenalinRollback
     private static readonly string[] ProfileFiles = { "cmdb.blb", "gallery.blb", "GExDb.blb", "gmdb.blb" };
     private const string Manifest = "SoftwareBackup.xml";
     private readonly Release release;
+    private readonly Release manager;
+    private Release Component(int index) { return index == InstallManager.Index ? manager : release; }
+    internal bool Mixed { get { return release.Driver != (string)profiles.Attribute("driver") || manager != release; } }
     private readonly string folder;
     private readonly XElement profiles;
     internal string ReceiptHash { get; private set; }
-    internal string Description { get { return "AMD Settings " + release.Versions[0] + ", AMD DVR " + release.Versions[1] + ", AMD Install Manager " + release.Versions[2]; } }
+    internal string Description { get { return release.Name + " / AMD Settings " + release.Versions[0] + ", AMD DVR " + release.Versions[1] + ", AMD Install Manager " + manager.Versions[2]; } }
     internal int ProfileCount { get { return profiles.Elements("Profile").Count(); } }
 
-    private AdrenalinRollback(Release release, string folder, XElement profiles, string digest)
+    private AdrenalinRollback(Release release, string folder, XElement profiles, string digest, Release manager = null)
     {
         this.release = release;
+        this.manager = manager ?? release;
         this.folder = folder;
         this.profiles = profiles;
         ReceiptHash = digest;
@@ -297,13 +301,77 @@ internal sealed partial class AdrenalinRollback
             Installed(prior, 0) && Installed(prior, 1) && Installed(prior, InstallManager.Index);
     }
 
+    // A driver-only switch leaves the installed applications unchanged.
+    // Never infer their product IDs from the active display INF.
+    private static int[] InstalledPackages()
+    {
+        return Enumerable.Range(0, InstallManager.Count).Select(i => {
+            var item = Current(i);
+            if (item == null) return -1;
+            if (!Installed(item, i)) throw new MsiReadException(AdrenalinPreview.ComponentNames[i]);
+            return Array.IndexOf(Releases, item);
+        }).ToArray();
+    }
+
+    private static void RequirePackages(int[] ids)
+    {
+        // Settings and DVR must be a known pair. Manager has its own upgrade family.
+        if (ids.Length != InstallManager.Count || ids.Any(i => i < 0 || i >= Releases.Length) || ids[0] != ids[1])
+            throw new InvalidDataException(Strings.Get("incompleteBackup"));
+    }
+
+    internal static XElement SoftwareManifest(string driver, string receipt, int[] ids)
+    {
+        RequirePackages(ids);
+        var manifest = new XElement("AdrenalinBackup", new XAttribute("driverReceipt", receipt),
+            new XAttribute("driver", driver), new XAttribute("origin", "current"), new XAttribute("schema", "2"));
+        for (int i = 0; i < ids.Length; i++)
+        {
+            var item = Releases[ids[i]];
+            manifest.Add(new XElement("Package", new XAttribute("index", i),
+                new XAttribute("product", item.Products[i]), new XAttribute("version", item.Versions[i]),
+                new XAttribute("sha256", item.Hashes[i])));
+        }
+        return manifest;
+    }
+
+    internal static int[] ReadPackages(XElement manifest, string driver, string receipt)
+    {
+        int original = Array.FindIndex(Releases, r => r.Driver == driver);
+        var invalid = new InvalidDataException("The AMD Software backup does not match the selected driver receipt or supported packages.");
+        if (original < 0 || manifest.Name != "AdrenalinBackup" || String.IsNullOrEmpty(receipt) ||
+            (string)manifest.Attribute("driverReceipt") != receipt || (string)manifest.Attribute("driver") != driver)
+            throw invalid;
+        var packages = manifest.Elements("Package").ToArray();
+        string schema = (string)manifest.Attribute("schema");
+        if (schema == null && packages.Length == 0) return Enumerable.Repeat(original, InstallManager.Count).ToArray();
+        if (schema != "2" || packages.Length != InstallManager.Count ||
+            manifest.Elements().Any(e => e.Name != "Package" && e.Name != "Profile")) throw invalid;
+        var ids = new int[InstallManager.Count];
+        for (int i = 0; i < ids.Length; i++)
+        {
+            var p = packages[i];
+            if ((string)p.Attribute("index") != i.ToString(System.Globalization.CultureInfo.InvariantCulture)) throw invalid;
+            ids[i] = Array.FindIndex(Releases, r => (string)p.Attribute("product") == r.Products[i] &&
+                (string)p.Attribute("version") == r.Versions[i] && (string)p.Attribute("sha256") == r.Hashes[i]);
+        }
+        RequirePackages(ids);
+        return ids;
+    }
+
     internal static AdrenalinRollback Capture(BackupReceipt backup, string historicalProfiles = null)
     {
         var existing = Open(backup);
         if (existing != null) return existing;
         var release = Releases.SingleOrDefault(item => item.Driver == backup.DriverVersion);
         if (release == null) return null;
-        if (historicalProfiles == null && (!Installed(release, 0) || !Installed(release, 1))) return null;
+        int[] ids = null;
+        if (historicalProfiles == null)
+        {
+            ids = InstalledPackages();
+            if (ids[0] < 0 && ids[1] < 0) return null;
+            RequirePackages(ids);
+        }
         if (historicalProfiles != null)
         {
             string expected = Path.Combine(DriverBackup.FinesseRoot(), "Preparation", "Recovery-26.11.2");
@@ -320,15 +388,20 @@ internal sealed partial class AdrenalinRollback
         {
             for (int i = 0; i < InstallManager.Count; i++)
             {
-                string source = i == InstallManager.Index ? ManagerFromBackup(backup) : Source(release, i);
-                VerifyMsi(source, release, i);
+                var item = ids == null ? release : Releases[ids[i]];
+                string source = i == InstallManager.Index && item == release ? ManagerFromBackup(backup) : Source(item, i);
+                VerifyMsi(source, item, i);
                 string copy = Path.Combine(pending, MsiName(i));
                 File.Copy(source, copy);
-                VerifyMsi(copy, release, i);
+                VerifyMsi(copy, item, i);
             }
-            var manifest = new XElement("AdrenalinBackup", new XAttribute("driverReceipt", backup.ReceiptHash),
-                new XAttribute("driver", release.Driver), new XAttribute("origin", historicalProfiles == null ? "current" : "historical"));
+            var manifest = ids != null ? SoftwareManifest(backup.DriverVersion, backup.ReceiptHash, ids) :
+                new XElement("AdrenalinBackup", new XAttribute("driverReceipt", backup.ReceiptHash),
+                new XAttribute("driver", release.Driver), new XAttribute("origin", "historical"));
             CaptureProfiles(historicalProfiles ?? ProfileFolder(), pending, manifest);
+            if (ids != null && !ids.SequenceEqual(InstalledPackages()))
+                throw new InvalidDataException(Strings.Get("reviewAgain"));
+            ValidateProfiles(pending, manifest);
             manifest.Save(Path.Combine(pending, Manifest));
             Directory.Move(pending, folder);
         }
@@ -350,10 +423,10 @@ internal sealed partial class AdrenalinRollback
         return FinesseRuntime.WorkspacePath(Path.Combine(backup.Folder, InstallManager.RelativePath(backup.DriverVersion)));
     }
 
-    private static string ArchivedMsi(string folder, BackupReceipt backup, int index)
+    private static string ArchivedMsi(string folder, BackupReceipt backup, int index, bool legacy)
     {
         string path = FinesseRuntime.WorkspacePath(Path.Combine(folder, MsiName(index)));
-        return index == InstallManager.Index && !File.Exists(path) ? ManagerFromBackup(backup) : path;
+        return legacy && index == InstallManager.Index && !File.Exists(path) ? ManagerFromBackup(backup) : path;
     }
 
     internal static AdrenalinRollback Open(BackupReceipt backup)
@@ -370,14 +443,11 @@ internal sealed partial class AdrenalinRollback
                 DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 20000
             })) manifest = XElement.Load(reader);
         }
-        var release = Releases.SingleOrDefault(item => item.Driver == backup.DriverVersion);
-        if (manifest.Name != "AdrenalinBackup" || release == null ||
-            (string)manifest.Attribute("driverReceipt") != backup.ReceiptHash ||
-            (string)manifest.Attribute("driver") != backup.DriverVersion)
-            throw new InvalidDataException("The AMD Software backup does not belong to the selected driver backup.");
-        for (int i = 0; i < InstallManager.Count; i++) VerifyMsi(ArchivedMsi(folder, backup, i), release, i);
+        var ids = ReadPackages(manifest, backup.DriverVersion, backup.ReceiptHash);
+        for (int i = 0; i < InstallManager.Count; i++)
+            VerifyMsi(ArchivedMsi(folder, backup, i, manifest.Attribute("schema") == null), Releases[ids[i]], i);
         ValidateProfiles(folder, manifest);
-        return new AdrenalinRollback(release, folder, manifest, digest);
+        return new AdrenalinRollback(Releases[ids[0]], folder, manifest, digest, Releases[ids[InstallManager.Index]]);
     }
 
     private static void ValidateProfiles(string folder, XElement manifest)
@@ -645,7 +715,7 @@ internal sealed partial class AdrenalinRollback
             if (installed == null) continue;
             snapshot.Add(new XElement("Installed", new XAttribute("product", installed.Products[i]),
                 new XAttribute("version", installed.Versions[i])));
-            if (installed == release) continue;
+            if (installed == Component(i)) continue;
             string source = Source(installed, i);
             VerifyMsi(source, installed, i);
             string copy = RecoveryMsi(log, installed, i);
@@ -706,26 +776,30 @@ internal sealed partial class AdrenalinRollback
             if (!DriverRestore.CheckBackup(backup, DeviceProbe.Read()))
                 throw new InvalidOperationException("The exact driver from the backup must be active before software restore.");
             var reviewed = new[] { Current(0), Current(1), Current(InstallManager.Index) };
+            // Check every replacement and recovery package before removing the first product.
+            for (int i = 0; i < InstallManager.Count; i++)
+                if (reviewed[i] != null && reviewed[i] != target.Component(i))
+                    VerifyMsi(RecoveryMsi(log, reviewed[i], i), reviewed[i], i);
             for (int i = 0; i < InstallManager.Count; i++)
             {
                 var current = Current(i);
                 if (current != reviewed[i]) throw new MsiReadException(AdrenalinPreview.ComponentNames[i]);
-                if (current == target.release && Installed(current, i)) continue;
-                string archived = ArchivedMsi(target.folder, backup, i);
+                if (current == target.Component(i) && Installed(current, i)) continue;
+                string archived = ArchivedMsi(target.folder, backup, i, target.profiles.Attribute("schema") == null);
                 using (File.OpenRead(archived))
                 {
-                    VerifyMsi(archived, target.release, i);
+                    VerifyMsi(archived, target.Component(i), i);
                     if (i == InstallManager.Index)
                     {
                         // The Manager MSI removes its predecessor in the upgrade transaction.
                         // A separate /x would trigger its standalone uninstall cleanup.
-                        if (current != null && current != target.release)
+                        if (current != null && current != target.Component(i))
                             VerifyMsi(RecoveryMsi(log, current, i), current, i);
-                        string reinstall = current == target.release ? " REINSTALL=ALL REINSTALLMODE=amus" : "";
+                        string reinstall = current == target.Component(i) ? " REINSTALL=ALL REINSTALLMODE=amus" : "";
                         int managerCode = RunStep("/i \"" + archived + "\"" + reinstall, i, "install", log, result);
                         if (managerCode == 3010) RecordRestart(backup);
                         if (managerCode != 0) return managerCode;
-                        if (!Installed(target.release, i)) return 13;
+                        if (!Installed(target.Component(i), i)) return 13;
                         continue;
                     }
                     if (current != null)
@@ -749,9 +823,11 @@ internal sealed partial class AdrenalinRollback
                         }
                     }
                     if (installed != 0) return installed;
-                    if (!Installed(target.release, i)) return 13;
+                    if (!Installed(target.Component(i), i)) return 13;
                 }
             }
+            for (int i = 0; i < InstallManager.Count; i++)
+                if (Current(i) != target.Component(i) || !Installed(target.Component(i), i)) return 13;
             result.Add(new XElement("RegistrationsVerified", true));
             bool settingsRestored = false;
             try
@@ -878,7 +954,7 @@ internal sealed partial class AdrenalinRollback
     internal bool RestoreProfilesAndOpen(string approvedHash, AdrenalinRollback current, Action<string> report, Func<bool> confirmRetry)
     {
         string manifest = FinesseRuntime.WorkspacePath(Path.Combine(folder, Manifest));
-        if (DriverBackup.Hash(manifest) != approvedHash || !Installed(release, 0) || !Installed(release, 1) || !Installed(release, InstallManager.Index))
+        if (DriverBackup.Hash(manifest) != approvedHash || !Installed(release, 0) || !Installed(release, 1) || !Installed(manager, InstallManager.Index))
             throw new InvalidDataException("The restored AMD Software registrations could not be confirmed.");
         if (current == null) return ApplyProfiles(report, confirmRetry);
         if (current.release != release || !OfferCurrentProfiles(profiles, current.profiles))

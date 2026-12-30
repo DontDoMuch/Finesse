@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Xml.Linq;
 
 internal static class RecoveryChecks
 {
@@ -162,6 +164,52 @@ internal static class RecoveryChecks
         Console.WriteLine("PASS component restart and restore "+model.Name);
     }
 
+    private static void Reject(Action action)
+    {
+        try { action(); }
+        catch (InvalidDataException) { return; }
+        throw new Exception("Unsafe software backup accepted");
+    }
+
+    private static void CheckSoftware(DeviceProfile model)
+    {
+        foreach (string driver in new[] { DeviceRules.Target, DeviceProbe.PreviousDriver })
+        {
+            string receipt = "receipt-" + model.HardwareId;
+            var legacy = new XElement("AdrenalinBackup", new XAttribute("driver", driver),
+                new XAttribute("driverReceipt", receipt));
+            int original = driver == DeviceRules.Target ? 0 : 1;
+            Check(AdrenalinRollback.ReadPackages(legacy, driver, receipt).All(id => id == original));
+            foreach (int apps in new[] {0,1})
+            foreach (int manager in new[] {0,1})
+            {
+                int[] ids = {apps, apps, manager};
+                var xml = AdrenalinRollback.SoftwareManifest(driver, receipt, ids);
+                Func<XElement,int[]> read = x => AdrenalinRollback.ReadPackages(x, driver, receipt);
+                Check(read(XElement.Parse(xml.ToString())).SequenceEqual(ids));
+                Reject(() => AdrenalinRollback.ReadPackages(xml, driver, receipt + "changed"));
+                Reject(() => AdrenalinRollback.ReadPackages(xml, "unknown", receipt));
+                foreach (string attribute in new[] {"product","version","sha256","index"})
+                {
+                    var bad = new XElement(xml);
+                    bad.Elements("Package").Last().SetAttributeValue(attribute, "changed");
+                    Reject(() => read(bad));
+                }
+                var missing = new XElement(xml);
+                missing.Elements("Package").Last().Remove();
+                Reject(() => read(missing));
+                var duplicate = new XElement(xml);
+                duplicate.Add(new XElement(xml.Elements("Package").First()));
+                Reject(() => read(duplicate));
+                xml.SetAttributeValue("schema", "9");
+                Reject(() => read(xml));
+            }
+            Reject(() => AdrenalinRollback.SoftwareManifest(driver, receipt, new[]{0,1,0}));
+            Reject(() => AdrenalinRollback.SoftwareManifest(driver, receipt, new[]{1,1,-1}));
+        }
+        Console.WriteLine("PASS mixed software backup " + model.Name);
+    }
+
     internal static void Run()
     {
         Check(!PreviewForm.SetupResult(AdrenalinRollback.AuditStopped));
@@ -188,6 +236,7 @@ internal static class RecoveryChecks
         Check(!repair.Accept(InstallSession.Step.Repair,new[]{"version","oem1.inf","device","CCC"}));
         foreach (var model in DeviceProfile.Supported)
         {
+            CheckSoftware(model);
             CheckComponents(model);
             var data = new Dictionary<string,object>();
             Func<string,object> read = k => data.ContainsKey(k) ? data[k] : null;
@@ -239,6 +288,7 @@ internal static class RecoveryChecks
             Check(!SettingRecovery.SameTarget(model.HardwareId,"a","other","a"));
         }
         Check(DeviceProfile.Supported.Length==4);
+        Console.WriteLine("PASS Finesse.MixedBackup.v1");
         Console.WriteLine("PASS Finesse.ComponentRestart.v1");
         Console.WriteLine("PASS Finesse.Recovery.v1");
     }

@@ -1639,6 +1639,8 @@ internal sealed class PreviewForm : Form
                     choiceDescription.Text += Environment.NewLine + (software == null
                         ? Strings.Get("noMedia")
                         : String.Format(Strings.Get("savedApps"), software.ProfileCount));
+                    if (software != null && software.Mixed)
+                        choiceDescription.Text += Environment.NewLine + software.Description + Environment.NewLine + Strings.Get("mixedApps");
                 }
                 catch (Exception ex)
                 {
@@ -1812,6 +1814,7 @@ internal sealed class PreviewForm : Form
                 if (software != null)
                 {
                     choiceDescription.Text += Environment.NewLine + Environment.NewLine + String.Format(Strings.Get("restoreAppsWarning"), software.Description, software.ProfileCount);
+                    if (software.Mixed) choiceDescription.Text += Environment.NewLine + Strings.Get("mixedApps");
                     fullRestore = ActionButton(Strings.Get("restoreAll"), true);
                     fullRestore.Click += async (sender, args) => await RestoreSelectedBackupAsync(selected, before, software);
                 }

@@ -14,6 +14,12 @@ The backup covers the current graphics driver and, when available, matching AMD 
 
 A saved driver may still require a manual reinstall. Finesse has matching graphics component lists for **26.11.2 and 26.12.1**. It checks the selected backup again before making changes. Files from an unsupported driver can be kept for reference.
 
+## When the driver and Adrenalin versions differ
+
+A driver-only restore leaves AMD Software installed. On all supported handhelds, Finesse checks the active driver separately from AMD Settings, DVR and Install Manager. For 26.11.2 and 26.12.1 it can save the installed software even when it belongs to the other release. Settings and DVR must form a supported pair. Install Manager is checked separately. Missing or unrecognized packages can leave a backup incomplete.
+
+Before switching drivers, keep a verified backup with matching software. Restoring a mixed backup recreates the saved combination. Adrenalin may fail to open until the releases match. Use **Check selected backup** to review the saved versions and profile count. For a working matched setup, choose a verified backup with the driver and software from the same release. Older backups remain readable. A driver-only backup cannot supply missing software.
+
 ## If something is missing
 
 - **Driver works, but Adrenalin needs attention** — Select **Install AMD Driver** → **Fix Adrenalin**. The repair checks the AMD packages and offers supported setup steps for your installed version.
