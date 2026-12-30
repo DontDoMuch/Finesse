@@ -1,0 +1,40 @@
+name: Remove merged feature branches
+on:
+  pull_request:
+    types: [closed]
+    branches: [development, main]
+permissions:
+  contents: write
+  pull-requests: read
+jobs:
+  cleanup:
+    if: >-
+      github.repository == 'DontDoMuch/Finesse' &&
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.event.pull_request.head.ref, 'feature/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Remove only the merged revision if no open pull requests use it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+          MERGED_HEAD: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$BRANCH" == feature/* && "$MERGED_HEAD" =~ ^[a-f0-9]{40}$ ]] || exit 0
+          ref="refs/heads/$BRANCH"
+          git check-ref-format "$ref"
+          gh auth setup-git
+          url="https://github.com/$GITHUB_REPOSITORY.git"
+          current=$(git ls-remote --refs "$url" "$ref" | cut -f1)
+          if [[ "$current" != "$MERGED_HEAD" ]]; then
+            echo 'Branch is gone or has moved. Nothing to remove.'
+            exit 0
+          fi
+          open=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" | jq -r --arg branch "$BRANCH" '.[] | select(.base.ref == $branch or .head.ref == $branch) | .number')
+          [[ -z "$open" ]] || exit 0
+          git init -q
+          git push --force-with-lease="$ref:$MERGED_HEAD" "$url" ":$ref"
