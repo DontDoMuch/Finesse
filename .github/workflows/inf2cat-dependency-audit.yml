@@ -3,7 +3,7 @@ name: Finesse portable Inf2Cat dependency audit (no GPU changes)
 on:
   workflow_dispatch:
   push:
-    branches: [finesse-development]
+    branches: [main, development, 'development/**', 'feature/**']
     paths:
       - '.github/workflows/inf2cat-dependency-audit.yml'
       - 'Source/src/Finesse.Compatibility/PinnedToolBootstrap.cs'

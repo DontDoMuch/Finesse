@@ -80,7 +80,7 @@ jobs:
           $release = $matches[0]
           Write-Host "FINESSE_DRAFT_FOUND id=$($release.id)"
           $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:BUILD_RUN" | ConvertFrom-Json
-          if ($run.head_branch -notin @('main','release/26.12.1-universal') -or $LASTEXITCODE -ne 0 -or $run.conclusion -ne 'success' -or
+          if ($run.head_branch -cne 'main' -or $LASTEXITCODE -ne 0 -or $run.conclusion -ne 'success' -or
               $run.head_sha -ine $env:SOURCE_COMMIT -or
               $run.event -notin @('push','workflow_dispatch') -or
               $run.head_repository.full_name -ine $env:GITHUB_REPOSITORY -or

@@ -2,7 +2,7 @@ name: Finesse signing checks
 on:
   workflow_dispatch:
   push:
-    branches: [finesse-development]
+    branches: [main, development, 'development/**', 'feature/**']
     paths: ['Release/**', '.github/workflows/release-signing-validation.yml']
   pull_request:
     paths: ['Release/**', '.github/workflows/release-signing-validation.yml']

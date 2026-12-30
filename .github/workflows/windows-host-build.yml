@@ -3,16 +3,18 @@ name: Finesse Windows executable build (not a release)
 on:
   workflow_dispatch:
   push:
-    branches: [finesse-development]
+    branches: [main, development, 'development/**', 'feature/**']
     paths:
       - 'Source/**'
       - '.github/workflows/windows-host-build.yml'
+      - '.github/workflows/attest-signed-candidate.yml'
       - 'global.json'
       - 'verify-public-source.ps1'
   pull_request:
     paths:
       - 'Source/**'
       - '.github/workflows/windows-host-build.yml'
+      - '.github/workflows/attest-signed-candidate.yml'
       - 'global.json'
       - 'verify-public-source.ps1'
 
@@ -106,7 +108,7 @@ jobs:
             Schema = 'Finesse.IndependentUnsignedBuild.v1'
             SourceCommit = $actual
             Event = $env:GITHUB_EVENT_NAME
-            ReleaseEligibleSource = ($env:GITHUB_EVENT_NAME -in @('push','workflow_dispatch'))
+            ReleaseEligibleSource = ($env:GITHUB_EVENT_NAME -in @('push','workflow_dispatch') -and $env:GITHUB_REF -ceq 'refs/heads/main')
             SdkVersion = $sdk
             Runner = $env:ImageOS
             RunnerImageVersion = $env:ImageVersion

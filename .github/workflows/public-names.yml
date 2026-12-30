@@ -2,7 +2,7 @@ name: Finesse public wording
 on:
   pull_request:
   push:
-    branches: [main, 'development/**', 'release/**']
+    branches: [main, development, 'development/**', 'feature/**']
   workflow_dispatch:
 permissions:
   contents: read
