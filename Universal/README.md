@@ -12,7 +12,7 @@ Run Universal/build.ps1 with PowerShell 7.4+ and VS 2022 or newer MSBuild on Win
 
 Use one of these commands from the repository root. The build checks SHA-256 before compiling and embeds the SDK and audio resources in the unsigned executable. Building does not install these components.
 
-- `./Universal/build.ps1 -FetchComponents` downloads 7-Zip 26.04 (7zr.exe) and the AMD 26.12.1 and 26.11.2 Windows packages from their upstream sources. GitHub Actions selects this mode automatically.
+- `./Universal/build.ps1 -FetchComponents` downloads 7-Zip 26.04 (7zr.exe) and the AMD 26.12.1 and 26.11.2 Windows packages from their upstream sources. GitHub Actions selects this mode automatically. Each download allows up to three attempts for transient connection errors, timeouts and selected HTTP errors. The build discards partial transfers and waits 5 seconds before the second attempt and 10 seconds before the third. A SHA-256 mismatch stops the build immediately. Run ./Universal/Checks/Test-ComponentDownload.ps1 to test this behavior offline.
 - `./Universal/build.ps1 -PackageDirectory C:\BuildInputs` uses those same three files offline. Keep the original filenames, including `whql-amd-software-adrenalin-edition-26.12.1-win11-c.exe` and `whql-amd-software-adrenalin-edition-26.11.2-win11-c.exe`.
 - `./Universal/build.ps1 -ComponentDirectory C:\RepairInputs` accepts extracted `RyzenMasterSDK.msi`, `PreviousSDK.msi`, `amdsafd.inf`, `amdsafd.sys` and `amdsafd.cat`. Use the 26.12.1 files except for PreviousSDK.msi, which is the 26.11.2 RyzenMasterSDK.msi renamed for rollback. Keep these inputs outside the repository.
 

@@ -21,6 +21,9 @@ jobs:
         with:
           persist-credentials: false
           path: second
+      - name: Check download retries offline
+        shell: pwsh
+        run: ./first/Universal/Checks/Test-ComponentDownload.ps1
       - name: Run isolated tests and compare independent builds
         shell: pwsh
         env:
