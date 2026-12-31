@@ -152,7 +152,7 @@ internal static class DriverBackup
     }
 
     internal static System.Collections.Generic.Dictionary<string, string> VerifyExport(string sourceInf, string destination,
-        bool hasReceipt = false)
+        bool hasReceipt = false, BackupReceipt restore = null)
     {
         string infName = Path.GetFileName(sourceInf);
         string exported = destination;
@@ -169,7 +169,7 @@ internal static class DriverBackup
         var hashes = new System.Collections.Generic.Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         string root = Path.GetFullPath(destination).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         VerifyFiles(Path.GetDirectoryName(sourceInf), exported, root, hashes,
-            hasReceipt ? Path.Combine(root, BackupReceipt.ReceiptName) : null);
+            hasReceipt ? Path.Combine(root, BackupReceipt.ReceiptName) : null, restore, sourceInf, Path.Combine(exported, infName));
         return hashes;
     }
 
@@ -195,7 +195,8 @@ internal static class DriverBackup
     }
 
     private static void VerifyFiles(string source, string exported, string root,
-        System.Collections.Generic.Dictionary<string, string> hashes, string receipt)
+        System.Collections.Generic.Dictionary<string, string> hashes, string receipt,
+        BackupReceipt restore, string storeInf, string savedInf)
     {
         RequireOrdinaryPath(source);
         RequireOrdinaryPath(exported);
@@ -206,12 +207,19 @@ internal static class DriverBackup
             if (!File.Exists(original) || (File.GetAttributes(copy) & FileAttributes.ReparsePoint) != 0)
                 throw new IOException("FINESSE_BACKUP_FILE_MISSING_OR_DIFFERENT: " + Path.GetFileName(original));
             string hash = Hash(copy);
-            if (Hash(original) != hash)
-                throw new IOException("FINESSE_BACKUP_FILE_MISSING_OR_DIFFERENT: " + Path.GetFileName(original));
+            string installed = Hash(original);
+            if (installed != hash)
+            {
+#if FINESSE_LOCAL
+                if (restore == null || receipt == null ||
+                    !LocalCatalog.Equivalent(restore, savedInf, storeInf, original, copy, installed, hash))
+#endif
+                    throw new IOException("FINESSE_BACKUP_FILE_MISSING_OR_DIFFERENT: " + Path.GetFileName(original));
+            }
             hashes.Add(copy.Substring(root.Length), hash);
         }
         foreach (string folder in Directory.GetDirectories(exported))
-            VerifyFiles(Path.Combine(source, Path.GetFileName(folder)), folder, root, hashes, receipt);
+            VerifyFiles(Path.Combine(source, Path.GetFileName(folder)), folder, root, hashes, receipt, restore, storeInf, savedInf);
     }
 
     internal static string Hash(string path)

@@ -248,7 +248,7 @@ internal static class DriverRestore
             string storeInf = DriverBackup.ResolveDriverStoreInf(published);
             if (!String.Equals(Path.GetFileName(storeInf), Path.GetFileName(sourceInf), StringComparison.OrdinalIgnoreCase) ||
                 DriverBackup.Hash(storeInf) != DriverBackup.Hash(sourceInf)) return null;
-            DriverBackup.VerifyExport(storeInf, backup.Folder, hasReceipt: true);
+            DriverBackup.VerifyExport(storeInf, backup.Folder, hasReceipt: true, restore: backup);
             return storeInf;
         }
         catch (Win32Exception) { return null; }

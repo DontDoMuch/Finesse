@@ -64,6 +64,7 @@ internal static class StagingPreview
 #if FINESSE_LOCAL
         bool native = DeviceProfile.IsNative(before.Profile);
         byte[] localBytes = null;
+        bool reused = false;
         if (native)
         {
             if (approvedHash != AmdExtraction.Inventory()[catalogName])
@@ -76,7 +77,9 @@ internal static class StagingPreview
             // Never place a caller-supplied certificate into the machine stores.
             if (bindCatalog == null || approvedHash != LocalRelease.HashFor(before.Profile))
                 throw new InvalidDataException("The device catalog template could not be confirmed.");
-            localBytes = CatalogSigning.SignContent(LocalRelease.Template(before.Profile), () => { });
+            localBytes = LocalCatalog.Reusable(Path.Combine(root, "Preparation"), before.Profile);
+            reused = localBytes != null;
+            if (!reused) localBytes = CatalogSigning.SignContent(LocalRelease.Template(before.Profile), () => { });
             signedHash = LocalRelease.Digest(localBytes);
             using (var output = File.Open(catalog, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 output.Write(localBytes, 0, localBytes.Length);
@@ -140,7 +143,13 @@ internal static class StagingPreview
                 evidence.Add(new XElement("TestSigner", signer.Thumbprint));
 #if FINESSE_LOCAL
                 LocalRelease.RequireCurrent(signer, DateTime.UtcNow);
-                trust.Add(signer, signedHash, name => evidence.Add(new XElement("TrustAdded", name)));
+                if (reused)
+                {
+                    if (LocalCatalog.ReadTrusted(Path.Combine(driver, catalogName), signedHash, before.Profile) == null)
+                        throw new InvalidDataException("Catalog trust changed before staging.");
+                    evidence.Add(new XElement("ReusedCatalog", true));
+                }
+                else trust.Add(signer, signedHash, name => evidence.Add(new XElement("TrustAdded", name)));
 #else
                 foreach (StoreName name in new[] { StoreName.Root, StoreName.TrustedPublisher })
                     using (var store = new X509Store(name, StoreLocation.LocalMachine))
@@ -165,7 +174,12 @@ internal static class StagingPreview
             var errors = process.StandardError.ReadToEndAsync();
             process.WaitForExit();
 #if FINESSE_LOCAL
-            if (!native && process.ExitCode == 0) trust.Confirm();
+            if (!native && process.ExitCode == 0)
+            {
+                if (!reused) trust.Confirm();
+                else if (!LocalTrust.Published(signedHash))
+                    throw new IOException("Windows did not publish the reused catalog.");
+            }
 #elif !FINESSE_RELEASE
             accepted = process.ExitCode == 0;
 #endif
