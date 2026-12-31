@@ -56,7 +56,7 @@ internal sealed class LocalTrust : IDisposable
         return keep;
     }
 
-    private static bool Published(string hash)
+    internal static bool Published(string hash)
     {
         // An orphaned child can outlive its elevated parent. Defer until import has stopped.
         bool busy = false;
@@ -82,6 +82,19 @@ internal sealed class LocalTrust : IDisposable
         return store.Certificates.Cast<X509Certificate2>().SingleOrDefault(c =>
             c.Subject == "CN=BYOF Finesse Catalog Preview" && c.Issuer == c.Subject &&
             LocalRelease.Digest(c.RawData) == digest);
+    }
+
+    internal static bool InBothStores(X509Certificate2 cert)
+    {
+        string digest = LocalRelease.Digest(cert.RawData);
+        foreach (var name in Stores)
+            using (var store = new X509Store(name, StoreLocation.LocalMachine))
+            {
+                store.Open(OpenFlags.ReadOnly | OpenFlags.OpenExistingOnly);
+                var match = Find(store, digest);
+                if (match == null || match.HasPrivateKey) return false;
+            }
+        return true;
     }
 
     private static void Remove(StoreName name, string digest)
@@ -145,8 +158,16 @@ internal sealed class LocalTrust : IDisposable
 
     internal void Confirm()
     {
-        if (!Reconcile(intent, Published, Remove, Clear))
-            throw new IOException("Windows did not publish the exact signed Go 1 catalog.");
+        string record = intent;
+        if (!Reconcile(record, Published, Remove, Clear))
+            throw new IOException("Windows did not publish the exact signed device catalog.");
+        // Only a completed install can establish cleanup ownership. Never infer it
+        // from a certificate subject or an editable report in Downloads.
+        using (var owned = journal.CreateSubKey("OwnedV1"))
+        {
+            owned.SetValue(record.Substring(0, 64), record.Substring(64), RegistryValueKind.String);
+            owned.Flush();
+        }
     }
 
     private void Close()

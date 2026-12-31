@@ -2,7 +2,17 @@
 
 Looking for the installer? [Download the official release](https://github.com/DontDoMuch/Finesse/releases/latest) or [read the installation guide](../README.md). The instructions below are for maintainers.
 
-This directory contains the .NET Framework installer for the Go 1, Go S Z1 Extreme, Go 2 Z2, and Go 2 Z2 Extreme. It is built separately from the .NET 10 host in Source. Keep Secure Boot and antivirus enabled. Fresh driver staging requires consent to add a separate local driver signing certificate to machine Root and Trusted Publishers. That trust remains after successful staging.
+This directory contains the .NET Framework installer for the Go 1, Go S Z1 Extreme, Go 2 Z2, and Go 2 Z2 Extreme. It is built separately from the .NET 10 host in Source. Keep Secure Boot and antivirus enabled. On modified profiles, Finesse first looks for a staged package, then checks saved successful staging catalogs for the exact template, a valid signature, current trust in both machine stores and more than 30 days of validity. A new local signer requires consent and remains in Trusted Root and Trusted Publishers after successful staging. The native Go 2 Z2 uses the original AMD catalog.
+
+### Local certificate maintenance
+
+Run `./Universal/Manage-CatalogTrust.ps1 | Format-List` from PowerShell 7.4 or later for a read-only inventory. Published, Prepared and Backups count matching catalog files, including duplicate staging copies. A reference protects the certificate even if its backup has no usable receipt. These counts do not certify that a backup is restorable.
+
+Only successful new local signers with a machine ownership record can be reviewed for removal. Unknown owners, private keys, incomplete store pairs, pending work and known dependencies block removal. Close Finesse and wait for Windows driver operations to finish. Review other users, relocated backups and offline archives manually. If any might depend on the certificate, retain it. The tool does not search external archives.
+
+For an unreferenced entry marked Review, use elevated 64-bit PowerShell as the same user. Supply its full certificate SHA-256 digest to `-RemoveDigest` with `-ExternalBackupsReviewed -WhatIf`. Omitting `-WhatIf` requests interactive approval and a second scan. Never delete certificates by display name. The installer never runs this maintenance tool automatically.
+
+Restore checks the original receipt first. Two locally signed catalogs can represent the same current device template. Finesse verifies both against the embedded template and Windows trust and checks the driver payload before using the already staged package. This does not rewrite the saved backup or extend expired trust.
 
 ## Maintainer workflow
 
@@ -36,7 +46,7 @@ On an already current device choose Install AMD Driver, Install driver only, the
 
 On supported handhelds, installing or updating Adrenalin 26.12.1 includes the 16:10 display profile and Record & Stream support. **Fix Adrenalin** shows the package plan on the main installer page and runs the same setup after repair. There is no separate recording dialog. Close games and AMD Software before installing. Use the built-in panel at native resolution for display setup.
 
-- **Update existing installation** checks Ryzen Master SDK, AMD Streaming Audio and recording support. Close AMD Software and stop noise suppression before updating.
+- Already on 26.12.1? Choose **Install AMD Driver** then **Install with Adrenalin**. If Finesse offers **Continue setup**, review the proposed changes and keep the recommended backup. Finesse can refresh an older device profile while keeping verified AMD Software, or finish missing display, recording, audio and metrics setup. Stop recording, replay and noise suppression and close AMD Software first. If all checks pass, no further setup is offered.
 - **Display resolutions** remains available under **Check current Driver Store catalogs** to restore the previous display list. The Go 1 profile includes 1280×800, 1600×1000, 1920×1200 and 2560×1600. The Go S and Go 2 profiles include the first three resolutions. Unrecognized custom lists are preserved.
 - **Record & Stream** is enabled for the verified adapter. Finesse fills missing AV1, in-game resolution and landscape preferences for the interactive account. Existing choices, including previous FPS overrides, are preserved. Setup does not start recording or enable desktop capture, replay, microphone or camera.
 

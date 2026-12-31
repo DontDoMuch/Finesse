@@ -14,6 +14,30 @@ internal static class LocalTrustTests
 
     internal static void Run()
     {
+        foreach (var model in DeviceProfile.Supported)
+        {
+            if (DeviceProfile.IsNative(model.Name))
+            {
+                Check(!LocalCatalog.MatchesTemplate(new byte[0], model.Name, c => true));
+                Check(LocalCatalog.Reusable(".", model.Name) == null);
+                continue;
+            }
+            var first = CatalogSigning.SignContent(LocalRelease.Template(model.Name), () => {});
+            var second = CatalogSigning.SignContent(LocalRelease.Template(model.Name), () => {});
+            Check(LocalRelease.Digest(first) != LocalRelease.Digest(second));
+            Check(LocalCatalog.MatchesTemplate(first, model.Name, c => true));
+            Check(LocalCatalog.MatchesTemplate(second, model.Name, c => true));
+            Check(!LocalCatalog.MatchesTemplate(first, model.Name, c => false));
+            foreach (var other in AmdCandidate.Profiles)
+                if (other != model.Name) Check(!LocalCatalog.MatchesTemplate(first, other, c => true));
+            Check(!LocalCatalog.MatchesTemplate(LocalRelease.Template(model.Name), model.Name, c => true));
+            first[first.Length - 1] ^= 1;
+            bool accepted = false;
+            try { accepted = LocalCatalog.MatchesTemplate(first, model.Name, c => true); }
+            catch (System.Security.Cryptography.CryptographicException) { }
+            Check(!accepted);
+        }
+        Console.WriteLine("PASS Finesse.CatalogIdentity.v1");
         var signed = CatalogSigning.SignContent(LocalRelease.Template("Legion Go 1"), () => {});
         var cms = new SignedCms();
         cms.Decode(signed);

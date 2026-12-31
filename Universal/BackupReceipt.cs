@@ -79,6 +79,15 @@ internal sealed class BackupReceipt
         return results.OrderByDescending(entry => entry.CreatedUtc).ToArray();
     }
 
+    internal bool Records(string path, string digest)
+    {
+        string prefix = Path.GetFullPath(Folder).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        string full = Path.GetFullPath(path);
+        string expected;
+        return full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
+            files.TryGetValue(full.Substring(prefix.Length), out expected) && expected == digest;
+    }
+
     internal void Verify()
     {
         string root = Path.GetFullPath(Folder) + Path.DirectorySeparatorChar;
